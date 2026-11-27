@@ -32,9 +32,21 @@ Văn bản test: hợp đồng tín dụng giả, có 11 mục nhạy cảm (tê
 | 🤖 NER (`NlpHUST/ner-vietnamese-electra-base`) | cả 2 tên (kể cả VIẾT HOA, họ "Khổng"), địa chỉ | mọi loại số, bệnh án, thu nhập |
 | 🧠 LLM (`Qwen3-4B-Instruct-2507`, 5,1s, 7,7GB VRAM) | 8/11, **là lớp duy nhất bắt được bệnh án + thu nhập** | **bỏ sót tên "Khổng Thị Lan Hương"**, địa chỉ |
 | NER + rules | 8/11 | tên gọi tắt, bệnh án, thu nhập |
-| **NER + LLM + rules + lan truyền** | **11/11** (dự kiến, đo chính thức ở step 3) | |
+| **NER + LLM + rules + lan truyền** | **11/11** | |
 
 Không lớp nào đủ một mình. Lớp "lan truyền" tự che "anh Anh" sau khi đã biết "NGUYỄN VĂN ANH".
+
+### Đánh giá chính thức trên 3 fixture (step 3, `backend/scripts/eval_layers.py`)
+
+```
+layers                 recall  prec   giây   Customer  Health  Income
+rules                    0.67  1.00    0.0      0.40    0.00    0.00
+ner                      0.37  0.92    0.1      0.90    0.00    0.00
+fast: rules+ner+prop     0.87  0.96    0.1      1.00    0.00    0.00
+llm                      0.93  1.00   22.3      0.80    1.00    1.00
+deep: all + prop         1.00  0.97   22.5      1.00    1.00    1.00
+```
+Deep scan: hợp đồng 2 trang (3.700 ký tự) 16,9s, hồ sơ 1 trang 5,3s. False positive duy nhất ("số 1 Lê Lợi, TP Huế", địa chỉ cửa hàng) được gắn cờ `uncertain` vì LLM không xác nhận. Bộ fixture nhỏ (3 tài liệu) nên đây là kiểm chứng, chưa phải số liệu thống kê.
 
 **Nguyên tắc bất biến**
 - Không gọi AI đám mây ở bất kỳ đâu. AI nhận diện chạy trên máy, AI chat chỉ là giả lập.
@@ -82,7 +94,7 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 0. Lập kế hoạch + skills | ✅ | 2026-11-28 | Đổi sang hướng AI làm lõi sau benchmark 3 model. Bỏ chat thật. Model đã tải sẵn |
 | 1 | ✅ | 2026-11-28 | 21 test xanh (gồm GPU), chạy trong `.venv` cách ly (torch 2.14 cu130). 2 model load offline trong ~4s, VRAM 8,05GB. Chưa commit git |
 | 2 | ✅ | 2026-11-28 | Fast mode (rules+NER+lan truyền): recall 1,00 (tên: rules 0,40 → 1,00), precision 0,96, 64ms. 44 test xanh. Tái cấu trúc BE/FE + Makefile + git |
-| 3 | ⬜ | | |
+| 3 | ✅ | 2026-11-28 | Deep mode: recall 1,00 mọi nhãn (bệnh án/thu nhập 0 → 1,00), precision 0,97, 16,9s/hợp đồng. Prompt v5 tốt nhất trong 5 bản. 60 test xanh |
 | 4 | ⬜ | | |
 
 ## Cách làm mỗi ngày

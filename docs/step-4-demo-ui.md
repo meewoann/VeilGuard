@@ -43,6 +43,8 @@ make dev        # hoặc: make serve (người khác trong mạng truy cập)
 ```
 
 ## Rủi ro / ghi chú
+- Từ step 3: deep scan ~17s cho hợp đồng 2 trang. UI bắt buộc gọi `mode=fast` (~0,1s) để mở modal ngay, rồi `mode=deep` và trộn kết quả (so khớp theo `id`, entity mới của 🧠 nháy sáng). Request deep giữ GPU lock nên request fast của người khác sẽ phải chờ: chấp nhận cho demo.
+- Từ step 3: response có `warnings` (LLM lỗi/quá giờ → `mode: "fast"`) và `entities[].uncertain` (AI không đồng thuận). UI hiện ❓ "AI nghi đây là địa chỉ công cộng", vẫn che theo mặc định.
 - Từ step 2: `/api/chat` phải mask câu gõ tay bằng `pii.detect` + `vault.known_entities()` rồi `pii.merge`, áp `apply_overrides` cho attachment, và lúc đó mới gọi `vault.mask` thật (scan chỉ preview trên bản sao vault).
 - `/api/scan` đã trả `entities[].id/source/sources/score/page`, `page_starts`, `conversation_id`, `attachment_id`: UI dùng trực tiếp.
 - Highlight theo offset: ký tự tiếng Việt NFC đều nằm trong BMP nên offset Python ↔ JS khớp. Nếu có emoji thì phải chuyển đổi.

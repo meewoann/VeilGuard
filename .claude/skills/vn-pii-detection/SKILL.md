@@ -76,10 +76,11 @@ class Entity:
 `backend/fixtures/expected.json` holds gold entities per fixture. Report recall/precision **per layer and per combination**, which is the headline result of the demo:
 
 ```
-layer combo        recall  precision      (illustrative format; real numbers come from the eval)
-rules              0.64    0.95
-rules+ner          0.82    0.93
-rules+ner+llm      0.97    0.90   ← target: ≥ 0.95 recall overall, 1.00 on IdentityNumber/Phone/Email/BankAccount
+layers                 recall  prec   Customer  Health  Income      (measured 2026-11-28, 3 fixtures)
+rules                    0.67  1.00      0.40    0.00    0.00
+fast: rules+ner+prop     0.87  0.96      1.00    0.00    0.00
+llm                      0.93  1.00      0.80    1.00    1.00
+deep: all + prop         1.00  0.97      1.00    1.00    1.00   ← target: ≥ 0.95, 1.00 on ID/Phone/Email/BankAccount
 ```
 
 The LLM layer is non-deterministic only in theory (greedy decoding), but mark LLM-dependent tests `@pytest.mark.gpu` so the rest of the suite runs anywhere.

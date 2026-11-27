@@ -16,7 +16,7 @@ Benchmark on a fake Vietnamese loan contract with 11 sensitive items (`docs/READ
 | Layer | Model | Caught | Latency | VRAM |
 |---|---|---|---|---|
 | NER | `NlpHUST/ner-vietnamese-electra-base` | both names (incl. ALL-CAPS, rare surname "Khổng"), address parts | ~50 ms | ~0.5 GB |
-| LLM | `Qwen/Qwen3-4B-Instruct-2507` fp16 | 8/11: IDs, phone, email, bank, DOB, **health, income**; all spans verbatim | 5.1 s / ~1k chars | 7.7 GB |
+| LLM | `Qwen/Qwen3-4B-Instruct-2507` fp16 | prompt v5: recall 0.92 alone, precision 1.00; only layer for **health, income** | 16.9 s for a 3.7k-char contract (4 chunks, 1 batch) | 7.7 GB |
 | Rules | `vn-pii-detection/patterns.py` | all structured IDs + anchored address | <1 ms | none |
 
 The LLM **missed a full name and the address** that NER caught, and NER can't see health or income. That is why the pipeline is an ensemble (see `vn-pii-detection`).
@@ -66,16 +66,7 @@ def llm_entities(chunk: str) -> list[dict]:
         return []          # caller logs "llm_parse_fail"; NER + rules still cover the chunk
 ```
 
-System prompt (the version that produced the benchmark):
-
-```
-Bạn là bộ lọc dữ liệu nhạy cảm (PII) cho văn bản tiếng Việt. Trả về DUY NHẤT một JSON:
-{"entities":[{"label":..., "text":...}]}
-label thuộc: Customer (tên người, kể cả tên gọi tắt như "anh Anh" nếu chỉ người đã nêu), IdentityNumber,
-Phone, Email, BankAccount, TaxCode, Address (địa chỉ cụ thể của cá nhân, không phải tên tỉnh/thành đứng riêng),
-DateOfBirth, Health (bệnh, tình trạng sức khỏe), Income (thu nhập, lương cá nhân).
-"text" phải được chép NGUYÊN VĂN từ văn bản. Không đưa tên công ty, ngân hàng, bệnh viện, cơ quan nhà nước, địa danh công cộng.
-```
+System prompt: **the source of truth is `SYSTEM_PROMPT` in `backend/app/ai_llm.py`** (v5, chosen from 5 variants; the comparison is in `docs/step-3-ai-llm-context.md`). Lessons: this 4B model is very sensitive to layout (a bulleted label list made it silently drop dates of birth until the categories were repeated in the first sentence). Use generic example values, never fixture data. Re-run `backend/scripts/eval_layers.py` after any prompt change.
 
 **Never trust LLM output blindly:**
 - **Verbatim check:** keep an entity only if `text` occurs in the chunk. Map it to offsets by finding every occurrence. This doubles as the hallucination filter.
