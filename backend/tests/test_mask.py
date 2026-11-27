@@ -77,17 +77,21 @@ def test_overrides_disable_add_and_validate():
 
 
 @pytest.mark.gpu
-def test_no_gold_value_leaks_in_fast_mode():
-    """The most important test: nothing from expected.json survives masking (except LLM-only labels)."""
-    torch = pytest.importorskip("torch")
-    if not torch.cuda.is_available():
-        pytest.skip("CUDA not available")
+def test_no_gold_value_leaks_in_fast_mode(docs, ner_model):
+    """Fast mode: nothing from expected.json survives masking, except LLM-only labels."""
     import eval_layers
-    from app import ai_ner
-    ner = ai_ner.load(0)
-    for name, text, gold in eval_layers.load_fixtures():
-        masked = Vault().mask(text, pii.detect(text, ner)[0])
+    for name, text, gold in docs:
+        masked = Vault().mask(text, pii.detect(text, ner_model)[0])
         for g in gold:
-            if g["label"] in eval_layers.CONTEXT_LABELS:
-                continue  # Health/Income: covered by the LLM layer in step 3
+            if g["label"] not in eval_layers.CONTEXT_LABELS:
+                assert g["text"] not in masked, (name, g)
+
+
+@pytest.mark.gpu
+def test_no_gold_value_leaks_in_deep_mode(docs, deep_results):
+    """The most important test: in deep mode no gold value of ANY label survives masking."""
+    for name, _, gold in docs:
+        text, ents, _ = deep_results[name]
+        masked = Vault().mask(text, ents)
+        for g in gold:
             assert g["text"] not in masked, (name, g)

@@ -95,24 +95,12 @@ def test_ner_only_address_flagged_when_llm_disagrees():
     assert flagged["Số 12 ngõ 34 Kim Mã, Hà Nội"] > pii.UNCERTAIN  # NER + LLM agree
 
 
-# ---------------------------------------------------------------- with the real NER model
-
-@pytest.fixture(scope="module")
-def evaluation():
-    torch = pytest.importorskip("torch")
-    if not torch.cuda.is_available():
-        pytest.skip("CUDA not available")
-    import eval_layers
-    from app import ai_ner
-    ner = ai_ner.load(0)
-    fixtures = eval_layers.load_fixtures()
-    return eval_layers, fixtures, ner
-
+# ---------------------------------------------------------------- with the real models (shared via conftest)
 
 @pytest.mark.gpu
-def test_fast_mode_recall_targets(evaluation):
-    ev, fixtures, ner = evaluation
-    r = ev.score(fixtures, lambda t: pii.detect(t, ner)[0])
+def test_fast_mode_recall_targets(docs, ner_model):
+    import eval_layers as ev
+    r = ev.score(docs, lambda t: pii.detect(t, ner_model)[0])
     assert r["by_label"]["Customer"] >= 0.95
     for label in ("IdentityNumber", "Phone", "Email", "BankAccount"):
         assert r["by_label"][label] == 1.0, label
@@ -120,16 +108,45 @@ def test_fast_mode_recall_targets(evaluation):
 
 
 @pytest.mark.gpu
-def test_ai_layer_adds_over_rules(evaluation):
-    ev, fixtures, ner = evaluation
-    rules_only = ev.score(fixtures, ev.combos(None)["rules"])
-    fast = ev.score(fixtures, lambda t: pii.detect(t, ner)[0])
+def test_ai_layer_adds_over_rules(docs, ner_model):
+    import eval_layers as ev
+    rules_only = ev.score(docs, ev.combos(None)["rules"])
+    fast = ev.score(docs, lambda t: pii.detect(t, ner_model)[0])
     assert fast["by_label"]["Customer"] > rules_only["by_label"]["Customer"]
 
 
 @pytest.mark.gpu
-def test_non_sensitive_report_has_no_people_or_ids(evaluation):
-    _, fixtures, ner = evaluation
-    text = next(t for name, t, _ in fixtures if name == "bao_cao_khong_nhay_cam.pdf")
-    labels = {e.label for e in pii.detect(text, ner)[0]}
+def test_non_sensitive_report_has_no_people_or_ids(docs, ner_model):
+    text = next(t for name, t, _ in docs if name == "bao_cao_khong_nhay_cam.pdf")
+    labels = {e.label for e in pii.detect(text, ner_model)[0]}
     assert not labels & {"Customer", "IdentityNumber", "Phone", "Email", "BankAccount"}
+
+
+@pytest.mark.gpu
+def test_deep_mode_recall_targets(docs, deep_results):
+    import eval_layers as ev
+    by_text = {text: ents for text, ents, _ in deep_results.values()}
+    r = ev.score(docs, by_text.__getitem__)  # reuse the session's deep scan instead of re-running the LLM
+    assert r["recall_all"] >= 0.95 and r["precision"] >= 0.9
+    for label in ("IdentityNumber", "Phone", "Email", "BankAccount"):
+        assert r["by_label"][label] == 1.0, label
+    assert r["by_label"]["Health"] >= 0.9 and r["by_label"]["Income"] >= 0.9
+
+
+@pytest.mark.gpu
+def test_deep_mode_catches_context_only_items(deep_results):
+    text, ents, info = deep_results["hop_dong_tin_dung.pdf"]
+    assert info["mode"] == "deep" and info["layers"] == ["rule", "ner", "llm"] and not info["warnings"]
+    got = {(e.label, e.text) for e in ents}
+    assert ("Health", "viêm gan B") in got and ("Income", "35.000.000 đồng/tháng") in got
+    anh = text.index("Anh Anh") + 4  # short reference to the borrower
+    assert any(e.label == "Customer" and e.start <= anh < e.end for e in ents)
+
+
+@pytest.mark.gpu
+def test_deep_mode_leaves_public_places_alone(deep_results):
+    text, ents, _ = deep_results["bao_cao_khong_nhay_cam.pdf"]
+    masked = {e.text for e in ents if e.score > pii.UNCERTAIN}
+    for public in ("Bệnh viện Bạch Mai", "Hà Nội", "Vietcombank", "Đà Nẵng"):
+        assert not any(public in m for m in masked), public
+    assert all(e.score <= pii.UNCERTAIN for e in ents)  # anything left is flagged for the user, not trusted

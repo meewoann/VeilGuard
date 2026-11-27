@@ -40,9 +40,10 @@ def test_scan_ok_rules_only_without_models():
     assert body["stats"]["IdentityNumber"] == 2
 
 
-def test_scan_deep_request_reports_actual_mode():
+def test_scan_deep_without_llm_says_fast_with_warning():
     body = upload("hop_dong_tin_dung.pdf", mode="deep").json()
     assert body["mode_requested"] == "deep" and body["mode"] == "fast"
+    assert any("LLM" in w for w in body["warnings"])
 
 
 def test_conversation_ids_issued_by_server_and_preview_has_no_side_effects():
@@ -88,16 +89,38 @@ def test_scan_too_large(monkeypatch):
 
 
 @pytest.mark.gpu
-def test_scan_with_ner_layer(monkeypatch):
-    torch = pytest.importorskip("torch")
-    if not torch.cuda.is_available():
-        pytest.skip("CUDA not available")
+def test_scan_with_ner_layer(monkeypatch, ner_model):
     import app.main as m
-    from app import ai_ner
-    monkeypatch.setitem(m.MODELS, "ner", ai_ner.load(0))
+    monkeypatch.setitem(m.MODELS, "ner", ner_model)
     body = upload("hop_dong_tin_dung.pdf").json()
     assert body["layers"] == ["rule", "ner"]
     names = {e["text"]: e for e in body["entities"] if e["label"] == "Customer"}
     assert "ner" in names["Khổng Thị Lan Hương"]["sources"]
     for raw in ("NGUYỄN VĂN ANH", "Khổng Thị Lan Hương", "Anh Anh", "chị Hương", "Phạm Quốc Bảo"):
         assert raw not in body["masked_preview"], raw
+
+
+@pytest.mark.gpu
+def test_scan_deep_mode_end_to_end(monkeypatch, ner_model, llm_model):
+    import app.main as m
+    monkeypatch.setitem(m.MODELS, "ner", ner_model)
+    monkeypatch.setitem(m.MODELS, "llm", llm_model)
+    body = upload("hop_dong_tin_dung.pdf", mode="deep").json()
+    assert body["mode"] == "deep" and body["layers"] == ["rule", "ner", "llm"] and body["warnings"] == []
+    assert {"Health", "Income"} <= set(body["stats"])
+    for raw in ("viêm gan B", "35.000.000 đồng/tháng", "NGUYỄN VĂN ANH", "001090012345"):
+        assert raw not in body["masked_preview"], raw
+
+
+def test_scan_deep_timeout_returns_fast_with_warning(monkeypatch):
+    import app.main as m
+    from app import ai_llm
+
+    class SlowLLM:
+        def detect(self, text, deadline=None):
+            raise ai_llm.DeadlineExceeded("deep scan quá thời gian (0/4 đoạn)")
+    monkeypatch.setitem(m.MODELS, "llm", SlowLLM())
+    body = upload("hop_dong_tin_dung.pdf", mode="deep").json()
+    assert body["blocked"] is False and body["mode"] == "fast"
+    assert any("quá thời gian" in w for w in body["warnings"])
+    assert "001090012345" not in body["masked_preview"]

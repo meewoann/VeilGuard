@@ -3,24 +3,18 @@ import pytest
 
 pytestmark = pytest.mark.gpu
 
-torch = pytest.importorskip("torch")
-if not torch.cuda.is_available():
-    pytest.skip("CUDA not available", allow_module_level=True)
-
 TEXT = ("BÊN VAY: NGUYỄN VĂN ANH, CCCD số 001090012345. Người bảo lãnh: bà Khổng Thị Lan Hương. "
         "Bên vay có tiền sử điều trị viêm gan B, thu nhập 35.000.000 đồng/tháng.")
 
 
-@pytest.fixture(scope="module")
-def ner():
-    from app import ai_ner
-    return ai_ner.load(0)
+@pytest.fixture
+def ner(ner_model):
+    return ner_model
 
 
-@pytest.fixture(scope="module")
-def llm():
-    from app import ai_llm
-    return ai_llm.LLM()
+@pytest.fixture
+def llm(llm_model):
+    return llm_model
 
 
 def test_ner_finds_vietnamese_names(ner):
