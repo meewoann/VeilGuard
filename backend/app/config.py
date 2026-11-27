@@ -1,0 +1,18 @@
+"""All runtime settings come from environment variables (see .env.example). No secrets live in code."""
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _list(name: str) -> list[str]:
+    return [x.strip() for x in os.environ.get(name, "").split(",") if x.strip()]
+
+
+# "off" skips loading AI models (API-only tests, machines without GPU).
+LOAD_MODELS = os.environ.get("VEILGUARD_MODELS", "on") != "off"
+MAX_UPLOAD_BYTES = int(os.environ.get("VEILGUARD_MAX_UPLOAD_MB", "20")) * 1024 * 1024
+# Frontend is served by the backend from this folder; set to "" to run API-only (FE hosted elsewhere).
+FRONTEND_DIR = os.environ.get("VEILGUARD_FRONTEND_DIR", str(ROOT / "frontend"))
+# Only needed when the frontend is hosted on a different origin than the API.
+CORS_ORIGINS = _list("VEILGUARD_CORS_ORIGINS")
