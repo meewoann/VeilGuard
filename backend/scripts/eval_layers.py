@@ -13,7 +13,7 @@ BACKEND = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND))
 sys.path.insert(0, str(BACKEND / "fixtures"))
 
-from app import ai_ner, pii, rules  # noqa: E402
+from app import ai_llm, ai_ner, pii, rules  # noqa: E402
 from app.pdf import extract_text  # noqa: E402
 
 FIXTURES = BACKEND / "fixtures"
@@ -38,12 +38,17 @@ def gold_spans(text: str, gold: list[dict]) -> list[tuple[str, int, int]]:
     return spans
 
 
-def combos(ner) -> dict:
+def combos(ner, llm=None) -> dict:
     out = {"rules": lambda t: rules.detect(t)}
     if ner is not None:
         out["ner"] = lambda t: ai_ner.detect(ner, t)
         out["rules+ner"] = lambda t: pii.merge(rules.detect(t, names=False) + ai_ner.detect(ner, t))
-        out["rules+ner+propagation"] = lambda t: pii.detect(t, ner)[0]
+        out["fast: rules+ner+prop"] = lambda t: pii.detect(t, ner)[0]
+    if llm is not None:
+        out["llm"] = lambda t: llm.detect(t)
+        out["rules+ner+llm"] = lambda t: pii.merge(rules.detect(t, names=False) + ai_ner.detect(ner, t)
+                                                    + llm.detect(t))
+        out["deep: all + prop"] = lambda t: pii.detect(t, ner, llm)[0]
     return out
 
 
@@ -62,6 +67,7 @@ def score(fixtures, detect) -> dict:
     scope = [lb for lb in total if lb not in CONTEXT_LABELS]
     return {
         "recall": sum(hit[lb] for lb in scope) / sum(total[lb] for lb in scope),
+        "recall_all": sum(hit.values()) / sum(total.values()),
         "precision": tp / n_det if n_det else 1.0,
         "by_label": {lb: hit[lb] / total[lb] for lb in sorted(total)},
         "ms": round((time.perf_counter() - t0) * 1000),
@@ -71,14 +77,24 @@ def score(fixtures, detect) -> dict:
 def main():
     import torch
     fixtures = load_fixtures()
-    ner = ai_ner.load(0) if torch.cuda.is_available() else None
-    results = {name: score(fixtures, fn) for name, fn in combos(ner).items()}
+    gpu = torch.cuda.is_available()
+    ner = ai_ner.load(0) if gpu else None
+    llm = ai_llm.LLM() if gpu else None
+    if llm:
+        llm.generate(["warm-up"], 5)
+    results = {name: score(fixtures, fn) for name, fn in combos(ner, llm).items()}
     labels = sorted({lb for r in results.values() for lb in r["by_label"]})
-    print(f"{'layers':24} {'recall*':>8} {'precision':>9} {'ms':>6}  " + " ".join(f"{lb[:8]:>8}" for lb in labels))
+    print(f"{'layers':22} {'recall':>6} {'recall*':>7} {'prec':>5} {'sec':>5}  " + " ".join(f"{lb[:7]:>7}" for lb in labels))
     for name, r in results.items():
-        print(f"{name:24} {r['recall']:8.2f} {r['precision']:9.2f} {r['ms']:6}  "
-              + " ".join(f"{r['by_label'][lb]:8.2f}" for lb in labels))
-    print("* recall excludes Health/Income (context-only labels, added by the LLM layer in step 3)")
+        print(f"{name:22} {r['recall_all']:6.2f} {r['recall']:7.2f} {r['precision']:5.2f} {r['ms'] / 1000:5.1f}  "
+              + " ".join(f"{r['by_label'][lb]:7.2f}" for lb in labels))
+    print("recall = all labels; recall* = without Health/Income (context-only labels only the LLM can see)")
+    if llm:
+        print("\ndeep scan time per file:")
+        for name, text, _ in fixtures:
+            t0 = time.perf_counter()
+            pii.detect(text, ner, llm)
+            print(f"  {name:28} {len(text):5} chars  {time.perf_counter() - t0:5.1f} s")
 
 
 if __name__ == "__main__":
