@@ -1,33 +1,139 @@
-"""Local LLM (on-device) for contextual PII. Step 1: load + raw call. Chunking/validation comes in step 3."""
+"""Local LLM (on-device): the contextual layer. Finds what only understanding reveals (health, income,
+roles), validated so it can never invent text. Runs on the GPU; nothing leaves the machine."""
 import json
+import logging
+import re
+import time
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-MODEL = "Qwen/Qwen3-4B-Instruct-2507"
+from app.entity import LABELS, Entity
 
-# The exact prompt used in the 2026-11-28 benchmark (see local-ai-models skill).
-SYSTEM_PROMPT = """Bạn là bộ lọc dữ liệu nhạy cảm (PII) cho văn bản tiếng Việt. Trả về DUY NHẤT một JSON:
+log = logging.getLogger("veilguard.llm")
+
+MODEL = "Qwen/Qwen3-4B-Instruct-2507"
+CHUNK_CHARS = 1200
+BATCH = 4
+MAX_NEW_TOKENS = 700
+
+# Prompt v5: best of 5 variants on the fixtures (docs/step-3-ai-llm-context.md has the comparison).
+# Examples use generic values, not fixture data, to avoid tuning to the test set.
+SYSTEM_PROMPT = """Bạn là bộ lọc dữ liệu nhạy cảm (PII) cho văn bản tiếng Việt. Đọc từng dòng và liệt kê MỌI thông tin nhạy cảm (tên người, ngày sinh, số giấy tờ, SĐT, email, tài khoản, mã số thuế, địa chỉ, bệnh, thu nhập), kể cả người thứ hai, thứ ba và mọi lần xuất hiện. Trả về DUY NHẤT một JSON:
 {"entities":[{"label":..., "text":...}]}
-label thuộc: Customer (tên người, kể cả tên gọi tắt như "anh Anh" nếu chỉ người đã nêu), IdentityNumber, Phone, Email, BankAccount, TaxCode, Address (địa chỉ cụ thể của cá nhân, không phải tên tỉnh/thành đứng riêng), DateOfBirth, Health (bệnh, tình trạng sức khỏe), Income (thu nhập, lương cá nhân).
-"text" phải được chép NGUYÊN VĂN từ văn bản. Không đưa tên công ty, ngân hàng, bệnh viện, cơ quan nhà nước, địa danh công cộng."""
+label thuộc:
+- Customer: tên người (cả bên ký, người bảo lãnh, cán bộ, người quản lý) và tên gọi tắt như "anh Tuấn", "chị Mai"
+- IdentityNumber: số CCCD/CMND/hộ chiếu · Phone · Email · BankAccount: số tài khoản · TaxCode: chỉ phần số của mã số thuế
+- Address: địa chỉ cụ thể của một cá nhân (không phải tỉnh/thành đứng riêng, không phải địa chỉ cửa hàng/công ty)
+- DateOfBirth: ngày sinh của một người, chép phần ngày (ví dụ "05/09/1979")
+- Health: tên bệnh hoặc tình trạng sức khỏe, chép ngắn gọn (ví dụ "đái tháo đường")
+- Income: số tiền lương/thu nhập của một cá nhân, chép kèm đơn vị (ví dụ "12.000.000 đồng/tháng")
+"text" phải được chép NGUYÊN VĂN từ văn bản. Không đưa tên công ty, ngân hàng, bệnh viện, cơ quan nhà nước, địa danh công cộng, doanh thu công ty."""
+
+# Tolerant parsing: pull every complete {"label": .., "text": ..} object, even from truncated/malformed JSON.
+OBJ = re.compile(r'\{\s*"label"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}')
+
+# Format checks for labels where a wrong guess is detectable; failing ones stay masked as "Sensitive".
+FORMAT = {
+    "IdentityNumber": re.compile(r"^(\d{9}|\d{12}|[A-Z]\d{7,8})$"),
+    "Phone": re.compile(r"^\+?\d{9,12}$"),
+    "Email": re.compile(r"^[\w.+-]+@[\w-]+(\.[\w-]+)+$"),
+    "BankAccount": re.compile(r"^\d{6,20}$"),
+    "TaxCode": re.compile(r"^\d{10}(-\d{3})?$"),
+    "DateOfBirth": re.compile(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\b(19|20)\d{2}\b"),
+}
+COMPACT = {"IdentityNumber", "Phone", "BankAccount"}  # ignore spaces/dots/dashes before the format check
+
+
+class DeadlineExceeded(Exception):
+    pass
+
+
+def parse(raw: str) -> list[tuple[str, str]] | None:
+    """[(label, text)] or None if nothing parseable came back."""
+    found = []
+    for m in OBJ.finditer(raw):
+        try:
+            found.append((json.loads(f'"{m.group(1)}"'), json.loads(f'"{m.group(2)}"')))
+        except json.JSONDecodeError:
+            continue
+    if found or '"entities"' in raw:
+        return found
+    return None
+
+
+def validate(chunk: str, offset: int, items: list[tuple[str, str]]) -> list[Entity]:
+    """Anti-hallucination: keep only spans copied verbatim from the chunk, at every place they occur."""
+    out = []
+    for label, text in items:
+        text = text.strip()
+        if len(text) < 2 or text not in chunk:
+            continue  # invented or paraphrased -> dropped
+        if label not in LABELS:
+            label = "Sensitive"
+        elif label in FORMAT:
+            probe = re.sub(r"[\s.\-]", "", text) if label in COMPACT else text
+            if not FORMAT[label].search(probe):
+                label = "Sensitive"  # still masked (recall first), but not trusted as that type
+        for m in re.finditer(re.escape(text), chunk):
+            out.append(Entity(label, text, offset + m.start(), offset + m.end(), "llm", 0.9))
+    return out
+
+
+def chunks(text: str) -> list[tuple[int, str]]:
+    """Line-aligned (offset, chunk) pieces of <= CHUNK_CHARS; each repeats the previous chunk's last line so
+    a name sitting on the seam is seen whole at least once."""
+    lines, pos = [], 0
+    for line in text.splitlines(keepends=True):
+        while len(line) > CHUNK_CHARS:  # ponytail: hard split of very long lines; seam names may be missed
+            lines.append((pos, line[:CHUNK_CHARS]))
+            pos, line = pos + CHUNK_CHARS, line[CHUNK_CHARS:]
+        lines.append((pos, line))
+        pos += len(line)
+    out, cur = [], []
+    for item in lines:
+        if cur and sum(len(t) for _, t in cur) + len(item[1]) > CHUNK_CHARS:
+            out.append(cur)
+            cur = [cur[-1]] if len(cur) > 1 else []
+        cur.append(item)
+    if cur and (not out or cur != out[-1][-1:]):
+        out.append(cur)
+    return [(c[0][0], "".join(t for _, t in c)) for c in out if "".join(t for _, t in c).strip()]
 
 
 class LLM:
     def __init__(self, name: str = MODEL):
         self.tok = AutoTokenizer.from_pretrained(name)
+        self.tok.padding_side = "left"  # batched generation
         self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16).to("cuda")
 
-    def raw_entities(self, chunk: str, max_new_tokens: int = 600) -> list[dict]:
-        """Unvalidated [{label, text}] from the model; [] if the output isn't parseable JSON."""
-        msgs = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": chunk}]
-        ids = self.tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt",
-                                           return_dict=True).to("cuda")
+    def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS) -> list[str]:
+        prompts = [self.tok.apply_chat_template(
+            [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": t}],
+            tokenize=False, add_generation_prompt=True) for t in texts]
+        enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
         with torch.inference_mode():
-            out = self.model.generate(**ids, max_new_tokens=max_new_tokens, do_sample=False)
-        raw = self.tok.decode(out[0][ids["input_ids"].shape[1]:], skip_special_tokens=True)
-        try:
-            ents = json.loads(raw[raw.index("{"):raw.rindex("}") + 1])["entities"]
-        except (ValueError, KeyError, TypeError):
-            return []
-        return [e for e in ents if isinstance(e, dict) and isinstance(e.get("text"), str)]
+            out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False)
+        return self.tok.batch_decode(out[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
+
+    def raw_entities(self, chunk: str, max_new_tokens: int = MAX_NEW_TOKENS) -> list[dict]:
+        """Unvalidated [{label, text}] for one chunk (smoke tests / warm-up)."""
+        return [{"label": lb, "text": tx} for lb, tx in parse(self.generate([chunk], max_new_tokens)[0]) or []]
+
+    def detect(self, text: str, deadline: float | None = None) -> list[Entity]:
+        """Validated entities for the whole text. Raises DeadlineExceeded between batches (never mid-GPU-call)."""
+        pieces = chunks(text)
+        ents, parse_fail = [], 0
+        for i in range(0, len(pieces), BATCH):
+            if deadline is not None and time.monotonic() > deadline:
+                raise DeadlineExceeded(f"deep scan quá thời gian ({i}/{len(pieces)} đoạn)")
+            batch = pieces[i:i + BATCH]
+            for (off, chunk), raw in zip(batch, self.generate([c for _, c in batch])):
+                items = parse(raw)
+                if items is None:
+                    parse_fail += 1
+                    continue
+                ents += validate(chunk, off, items)
+        if parse_fail:
+            log.warning("llm_parse_fail chunks=%d/%d", parse_fail, len(pieces))  # count only, never content
+        return ents

@@ -1,0 +1,43 @@
+"""LLM layer logic that needs no GPU: parsing, anti-hallucination validation, chunking."""
+from app import ai_llm
+
+
+def test_parse_tolerates_truncated_and_noisy_output():
+    raw = 'Đây là kết quả: {"entities":[{"label":"Customer","text":"Lò Văn Sơn"},{"label":"Phone","text":"09'
+    assert ai_llm.parse(raw) == [("Customer", "Lò Văn Sơn")]
+    assert ai_llm.parse('{"entities": []}') == []
+    assert ai_llm.parse("Xin lỗi, tôi không thể") is None  # nothing parseable -> counted as parse failure
+    assert ai_llm.parse('{"entities":[{"label":"Customer","text":"A \\"B\\""}]}') == [("Customer", 'A "B"')]
+
+
+def test_validate_drops_invented_spans():
+    chunk = "Bên vay: Lò Văn Sơn, CCCD 014088007788."
+    out = ai_llm.validate(chunk, 100, [
+        ("Customer", "Lò Văn Sơn"),
+        ("Customer", "Nguyễn Văn Bịa"),          # not in the text -> hallucination, dropped
+        ("IdentityNumber", "014 088 007 788"),   # paraphrased formatting -> not verbatim, dropped
+        ("Phone", "x"),                          # too short
+    ])
+    assert [(e.label, e.text, e.start, e.source) for e in out] == [("Customer", "Lò Văn Sơn", 109, "llm")]
+
+
+def test_validate_relabels_bad_format_and_unknown_labels_as_sensitive():
+    chunk = "MST 8012345678. Mật khẩu: abc123. SĐT 0912 345 678"
+    out = {e.text: e.label for e in ai_llm.validate(chunk, 0, [
+        ("TaxCode", "MST 8012345678"), ("Password", "abc123"), ("Phone", "0912 345 678")])}
+    assert out == {"MST 8012345678": "Sensitive", "abc123": "Sensitive", "0912 345 678": "Phone"}
+
+
+def test_validate_maps_every_occurrence():
+    chunk = "viêm gan B ... điều trị viêm gan B"
+    assert [e.start for e in ai_llm.validate(chunk, 0, [("Health", "viêm gan B")])] == [0, chunk.rindex("viêm")]
+
+
+def test_chunks_cover_text_with_one_line_overlap(monkeypatch):
+    monkeypatch.setattr(ai_llm, "CHUNK_CHARS", 70)  # ~3 lines per chunk
+    text = "".join(f"dòng số {i} có nội dung\n" for i in range(8))
+    pieces = ai_llm.chunks(text)
+    assert all(text[o:o + len(c)] == c for o, c in pieces)          # offsets are exact
+    assert pieces[0][0] == 0 and pieces[-1][0] + len(pieces[-1][1]) == len(text)  # full coverage
+    for (o1, c1), (o2, _) in zip(pieces, pieces[1:]):
+        assert o2 < o1 + len(c1)                                       # consecutive chunks overlap
