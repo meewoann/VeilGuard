@@ -1,0 +1,81 @@
+"""Reversible pseudonymization: value -> [Label_N], consistent per conversation; never sent to the AI or logs."""
+import re
+from collections import defaultdict
+
+from app.entity import LABELS, Entity
+from app.pii import TITLES
+
+PLACEHOLDER = re.compile(r"\[([A-Za-z]+)_(\d+)\]")
+NUMERIC = {"Phone", "IdentityNumber", "BankAccount", "TaxCode"}
+
+
+def normalize(label: str, value: str) -> str:
+    if label in NUMERIC:
+        return re.sub(r"[\s.\-]", "", value)
+    return " ".join(value.split()).casefold()
+
+
+class Vault:
+    def __init__(self):
+        self.by_key: dict[tuple[str, str], str] = {}  # (label, normalized value) -> placeholder
+        self.by_ph: dict[str, str] = {}               # placeholder -> display value
+        self.forms: dict[str, set[str]] = defaultdict(set)  # placeholder -> every surface form seen
+        self.counters: dict[str, int] = defaultdict(int)
+
+    def placeholder(self, label: str, value: str, ref: str | None = None) -> str:
+        canonical = ref or value
+        key = (label, normalize(label, canonical))
+        if key not in self.by_key:
+            self.counters[label] += 1
+            ph = f"[{label}_{self.counters[label]}]"
+            self.by_key[key] = ph
+            self.by_ph[ph] = canonical
+        ph = self.by_key[key]
+        self.forms[ph].add(value)
+        return ph
+
+    def mask(self, text: str, entities: list[Entity]) -> str:
+        ents = sorted(entities, key=lambda e: e.start)
+        phs = [self.placeholder(e.label, e.text, e.ref) for e in ents]  # number in reading order
+        for e, ph in reversed(list(zip(ents, phs))):                    # splice right-to-left
+            text = text[:e.start] + ph + text[e.end:]
+        return text
+
+    def unmask(self, text: str) -> str:
+        return PLACEHOLDER.sub(lambda m: self.by_ph.get(m.group(0), m.group(0)), text)
+
+    def known_entities(self, text: str) -> list[Entity]:
+        """Values already in this conversation, found literally in new text even if detection misses them."""
+        out = []
+        for ph, forms in self.forms.items():
+            label = PLACEHOLDER.match(ph).group(1)
+            for form in forms:
+                if len(form.split()) >= 2 or label != "Customer":
+                    flags = re.I if label == "Customer" else 0
+                    rx = rf"(?<!\w){re.escape(form)}(?!\w)"
+                    group = 0
+                else:  # a bare given name ("Anh") only counts after a title, or every "Anh" would be masked
+                    flags, rx, group = 0, rf"(?i:\b(?:{TITLES}))\s+({re.escape(form)})\b", 1
+                for m in re.finditer(rx, text, flags):
+                    out.append(Entity(label, m.group(group), m.start(group), m.end(group), "vault",
+                                      ref=self.by_ph[ph]))
+        return out
+
+
+# ponytail: in-memory, per process, lost on restart and never evicted; move to Redis with a TTL for multi-worker.
+VAULTS: dict[str, Vault] = {}
+
+
+def apply_overrides(text: str, entities: list[Entity], overrides: dict | None) -> list[Entity]:
+    """User review: drop entities they un-ticked, add spans they selected. Offsets are re-validated server-side."""
+    if not overrides:
+        return entities
+    disabled = set(overrides.get("disabled", []))
+    out = [e for e in entities if e.id not in disabled]
+    for a in overrides.get("added", []):
+        s, t, label = a.get("start"), a.get("end"), a.get("label")
+        if not (isinstance(s, int) and isinstance(t, int) and 0 <= s < t <= len(text) and label in LABELS):
+            raise ValueError(f"override không hợp lệ: {a}")
+        out = [e for e in out if not (e.start < t and s < e.end)]  # user's span replaces anything it overlaps
+        out.append(Entity(label, text[s:t], s, t, "user"))
+    return sorted(out, key=lambda e: e.start)
