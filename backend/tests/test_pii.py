@@ -1,6 +1,6 @@
 import pytest
 
-from app import pii
+from app import ai_llm, pii
 from app.entity import Entity
 
 
@@ -50,8 +50,49 @@ def test_page_mapping():
 
 def test_rules_only_fallback_reports_layers():
     ents, info = pii.detect("Họ và tên: Nguyễn Văn Anh. CCCD 001090012345", ner=None)
-    assert info == {"mode": "fast", "layers": ["rule"]}
+    assert info == {"mode": "fast", "layers": ["rule"], "warnings": []}
     assert {e.label for e in ents} == {"Customer", "IdentityNumber"}  # surname fallback active without NER
+
+
+def test_merge_prefers_specific_label_over_sensitive():
+    t = "Mã số thuế: MST 8012345678."
+    out = pii.merge([E("Sensitive", "MST 8012345678", t, "llm"), E("TaxCode", "8012345678", t, "rule")])
+    assert [(e.label, e.text) for e in out] == [("TaxCode", "8012345678")]
+
+
+class FakeLLM:
+    def __init__(self, result=None, error=None):
+        self.result, self.error = result or [], error
+
+    def detect(self, text, deadline=None):
+        if self.error:
+            raise self.error
+        return self.result
+
+
+def test_deep_mode_adds_llm_entities_and_reports_layers():
+    t = "Bên vay có tiền sử viêm gan B."
+    ents, info = pii.detect(t, llm=FakeLLM([E("Health", "viêm gan B", t, "llm")]))
+    assert info["mode"] == "deep" and info["layers"] == ["rule", "llm"]
+    assert [(e.label, e.text, e.sources) for e in ents] == [("Health", "viêm gan B", ("llm",))]
+
+
+@pytest.mark.parametrize("error", [ai_llm.DeadlineExceeded("quá thời gian"), RuntimeError("CUDA out of memory")])
+def test_llm_failure_falls_back_to_fast_and_says_so(error):
+    ents, info = pii.detect("CCCD 001090012345", llm=FakeLLM(error=error))
+    assert info["mode"] == "fast" and "llm" not in info["layers"] and info["warnings"]
+    assert [e.label for e in ents] == ["IdentityNumber"]  # fast result still masks
+
+
+def test_ner_only_address_flagged_when_llm_disagrees():
+    t = "Cửa hàng số 1 Lê Lợi, TP Huế. Địa chỉ: Số 12 ngõ 34 Kim Mã, Hà Nội"
+    shop = E("Address", "số 1 Lê Lợi, TP Huế", t, "ner")
+    home = E("Address", "Số 12 ngõ 34 Kim Mã, Hà Nội", t, "ner")
+    # NER isn't loaded here, so feed its spans through merge/flag directly
+    flagged = {e.text: e.score for e in pii.flag_disagreements(pii.merge([shop, home] + [
+        E("Address", "Số 12 ngõ 34 Kim Mã, Hà Nội", t, "llm")]))}
+    assert flagged["số 1 Lê Lợi, TP Huế"] == pii.UNCERTAIN       # still masked, but marked for review
+    assert flagged["Số 12 ngõ 34 Kim Mã, Hà Nội"] > pii.UNCERTAIN  # NER + LLM agree
 
 
 # ---------------------------------------------------------------- with the real NER model

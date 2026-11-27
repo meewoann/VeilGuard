@@ -1,10 +1,14 @@
 """Detection orchestrator: run layers -> merge -> propagate. AI layers are the core; rules are the safety net."""
 import bisect
+import logging
 import re
 from dataclasses import replace
 
-from app import ai_ner, rules
+from app import ai_llm, ai_ner, rules
 from app.entity import Entity
+
+log = logging.getLogger("veilguard.pii")
+UNCERTAIN = 0.3  # score for spans the AI layers disagree on: still masked, flagged for the user to review
 
 TITLES = r"anh|chị|ông|bà|em|cô|chú|bác|cậu|dì|mợ|thím"
 # Boundary tie-break only (after agreement and length): rules have exact formats, NER cleaner spans than LLM.
@@ -25,11 +29,13 @@ def page_of(starts: list[int], offset: int) -> int:
 
 
 def merge(cands: list[Entity]) -> list[Entity]:
-    """Union of all layers. On overlap keep the span more layers agree on, then the longer, then by priority."""
+    """Union of all layers. On overlap keep the span more layers agree on, then a specific label over the generic
+    "Sensitive", then the longer span, then layer priority."""
     def agreeing(e: Entity) -> set[str]:  # keeps sources from an earlier merge when merging again
         return {s for c in cands if c.label == e.label and c.overlaps(e) for s in (c.sources or (c.source,))}
 
-    ranked = sorted(cands, key=lambda e: (-len(agreeing(e)), -(e.end - e.start), -PRIORITY.get(e.source, 0), e.start))
+    ranked = sorted(cands, key=lambda e: (-len(agreeing(e)), e.label == "Sensitive", -(e.end - e.start),
+                                          -PRIORITY.get(e.source, 0), e.start))
     accepted: list[Entity] = []
     for e in ranked:
         if not any(e.overlaps(a) for a in accepted):
@@ -69,11 +75,32 @@ def propagate(text: str, ents: list[Entity]) -> list[Entity]:
     return merge(new)
 
 
-def detect(text: str, ner=None) -> tuple[list[Entity], dict]:
-    """fast scan = rules + NER (+ propagation). Without the NER model it degrades to rules-only and says so."""
-    layers = ["rule"]
+def flag_disagreements(ents: list[Entity]) -> list[Entity]:
+    """An Address only the NER saw (no label anchor, and the LLM read it without confirming) is likely a public
+    or business place ("số 1 Lê Lợi, TP Huế"). Keep it masked, lower the score so the UI asks the user."""
+    return [replace(e, score=UNCERTAIN) if e.label == "Address" and e.sources == ("ner",) else e for e in ents]
+
+
+def detect(text: str, ner=None, llm=None, deadline: float | None = None) -> tuple[list[Entity], dict]:
+    """fast = rules + NER (+ propagation); deep = fast + the local LLM. Reports what actually ran: without NER it
+    degrades to rules-only, and an LLM failure/timeout returns the fast result with a warning, never "deep"."""
+    layers, warnings = ["rule"], []
     cands = rules.detect(text, names=ner is None)  # surname regex is only the fallback when NER is missing
     if ner is not None:
         cands += ai_ner.detect(ner, text)
         layers.append("ner")
-    return propagate(text, merge(cands)), {"mode": "fast", "layers": layers}
+    deep = False
+    if llm is not None:
+        try:
+            cands += llm.detect(text, deadline)
+            layers.append("llm")
+            deep = True
+        except ai_llm.DeadlineExceeded as e:
+            warnings.append(str(e))
+        except Exception as e:
+            log.exception("llm layer failed")
+            warnings.append(f"Lớp LLM lỗi ({type(e).__name__}), chỉ có kết quả fast")
+    ents = propagate(text, merge(cands))
+    if deep:
+        ents = flag_disagreements(ents)
+    return ents, {"mode": "deep" if deep else "fast", "layers": layers, "warnings": warnings}

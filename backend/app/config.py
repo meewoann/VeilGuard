@@ -16,3 +16,5 @@ MAX_UPLOAD_BYTES = int(os.environ.get("VEILGUARD_MAX_UPLOAD_MB", "20")) * 1024 *
 FRONTEND_DIR = os.environ.get("VEILGUARD_FRONTEND_DIR", str(ROOT / "frontend"))
 # Only needed when the frontend is hosted on a different origin than the API.
 CORS_ORIGINS = _list("VEILGUARD_CORS_ORIGINS")
+# Deep scan (local LLM) budget per file; on timeout the fast result is returned with a warning.
+DEEP_TIMEOUT_S = float(os.environ.get("VEILGUARD_DEEP_TIMEOUT_S", "120"))

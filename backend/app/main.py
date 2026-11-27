@@ -102,10 +102,16 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
         return {"blocked": True, "reason": str(e)}
 
     text, starts = pii.join_pages(pages)
+    llm, pre_warnings = None, []
+    if mode == "deep":
+        llm = MODELS["llm"]
+        if llm is None:
+            pre_warnings.append(f"Lớp LLM không khả dụng ({MODELS['status']['llm']}), chỉ có kết quả fast")
     t0 = time.perf_counter()
     try:
-        async with GPU_LOCK:
-            ents, info = await run_in_threadpool(pii.detect, text, MODELS["ner"])
+        async with GPU_LOCK:  # the deadline starts once we hold the GPU, not while queueing
+            deadline = time.monotonic() + config.DEEP_TIMEOUT_S if llm else None
+            ents, info = await run_in_threadpool(pii.detect, text, MODELS["ner"], llm, deadline)
     except Exception:  # fail closed: a detection error must never let the file through
         log.exception("detection failed")
         return {"blocked": True, "reason": "Lỗi khi nhận diện dữ liệu nhạy cảm, file bị chặn để an toàn"}
@@ -120,21 +126,22 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
     ATTACHMENTS[attachment_id] = {"conversation_id": conversation_id, "text": text, "entities": ents}
 
     stats = dict(Counter(e.label for e in ents))
-    log.info("scan ok: %d pages, %d chars, %s, layers=%s, %d ms", len(pages), len(text), stats,
-             info["layers"], took_ms)  # labels + counts only, never values
+    log.info("scan ok: %d pages, %d chars, %s, layers=%s, mode=%s, %d ms", len(pages), len(text), stats,
+             info["layers"], info["mode"], took_ms)  # labels + counts only, never values
     return {
         "blocked": False,
         "conversation_id": conversation_id,
         "attachment_id": attachment_id,
-        "mode": info["mode"],                 # what actually ran; "deep" (LLM layer) arrives in step 3
+        "mode": info["mode"],                 # what actually ran (never claims deep if the LLM didn't finish)
         "mode_requested": mode,
+        "warnings": pre_warnings + info["warnings"],
         "layers": info["layers"],
         "took_ms": took_ms,
         "pages": pages,
         "page_starts": starts,
         "entities": [{"id": e.id, "label": e.label, "text": e.text, "start": e.start, "end": e.end,
                       "page": pii.page_of(starts, e.start), "source": e.source, "sources": list(e.sources),
-                      "score": e.score} for e in ents],
+                      "score": e.score, "uncertain": e.score <= pii.UNCERTAIN} for e in ents],
         "masked_preview": preview,
         "stats": stats,
     }
