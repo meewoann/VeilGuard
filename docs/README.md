@@ -1,0 +1,101 @@
+# VeilGuard: Dùng AI chặn rò rỉ dữ liệu nhạy cảm khi upload PDF lên AI
+
+## Bài toán
+
+Nhân viên hay upload PDF (hợp đồng, hồ sơ khách hàng, hồ sơ nhân sự…) lên ChatGPT/Claude để nhờ tóm tắt, soát lỗi, trả lời câu hỏi. Dữ liệu nhạy cảm trong đó (họ tên, CCCD, SĐT, STK, bệnh án, thu nhập…) bị gửi ra ngoài.
+
+**VeilGuard** là một gateway đứng giữa người dùng và AI:
+
+1. **Chặn** file PDF trước khi nó tới AI.
+2. **AI chạy ngay trên máy tự nhận diện** thông tin nhạy cảm, kể cả loại cần hiểu ngữ cảnh ("anh Anh" chính là bên vay, "viêm gan B" là bệnh án).
+3. **Ẩn danh hóa**: `Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`.
+4. Chỉ gửi **bản đã ẩn danh** cho AI bên ngoài (trong demo là AI giả lập, không có chat thật).
+5. **Khôi phục** giá trị thật trong câu trả lời, chỉ hiển thị cho người dùng.
+
+## Kiến trúc: AI làm lõi, rule làm lưới an toàn
+
+```
+                         Gateway (FastAPI, chạy hoàn toàn trên máy, GPU RTX 3060)
+PDF ─▶ trích text ─┬─▶ 🤖 NER transformer (tên người, địa chỉ)        ~50 ms  ┐
+                   ├─▶ 🧠 LLM local Qwen3-4B (ngữ cảnh: bệnh án,      ~5 s    ├─▶ kiểm chứng ─▶ gộp ─▶ lan truyền ─▶ mask ─▶ AI giả lập
+                   │      thu nhập, tên gọi tắt, địa chỉ cá nhân?)            │   (chống bịa)          ("anh Anh")   [Label_N]  (echo / local)
+                   └─▶ 📏 Rules (CCCD, SĐT, email, STK, MST)          <1 ms   ┘
+```
+
+### Vì sao cần ghép cả ba lớp: benchmark ngày 2026-11-28
+
+Văn bản test: hợp đồng tín dụng giả, có 11 mục nhạy cảm (tên VIẾT HOA, họ hiếm "Khổng", tên gọi tắt "Anh Anh", bệnh án, thu nhập, CCCD, địa chỉ…).
+
+| Cách | Bắt được | Bỏ sót |
+|---|---|---|
+| Chỉ regex + rule | 6/11 | **cả 3 tên** (VIẾT HOA, họ hiếm, gọi tắt), bệnh án, thu nhập |
+| 🤖 NER (`NlpHUST/ner-vietnamese-electra-base`) | cả 2 tên (kể cả VIẾT HOA, họ "Khổng"), địa chỉ | mọi loại số, bệnh án, thu nhập |
+| 🧠 LLM (`Qwen3-4B-Instruct-2507`, 5,1s, 7,7GB VRAM) | 8/11, **là lớp duy nhất bắt được bệnh án + thu nhập** | **bỏ sót tên "Khổng Thị Lan Hương"**, địa chỉ |
+| NER + rules | 8/11 | tên gọi tắt, bệnh án, thu nhập |
+| **NER + LLM + rules + lan truyền** | **11/11** (dự kiến, đo chính thức ở step 3) | |
+
+Không lớp nào đủ một mình. Lớp "lan truyền" tự che "anh Anh" sau khi đã biết "NGUYỄN VĂN ANH".
+
+**Nguyên tắc bất biến**
+- Không gọi AI đám mây ở bất kỳ đâu. AI nhận diện chạy trên máy, AI chat chỉ là giả lập.
+- Fail closed: lỗi đọc file / PDF scan / có mật khẩu → chặn. LLM không chạy được → báo rõ là scan `fast`.
+- Giá trị thật không rời gateway, không vào log.
+- Server luôn tự mask mọi tin nhắn đi ra, không tin client.
+
+## Cấu trúc thư mục
+
+```
+backend/                     FastAPI: API + serve frontend
+  app/        main.py · config.py · pdf.py · rules.py · ai_ner.py · ai_llm.py · pii.py (điều phối) · mask.py · assistant.py
+  tests/      conftest.py (tự sinh fixture) · test_*.py
+  fixtures/   make_fixtures.py → *.pdf + expected.json (dữ liệu GIẢ, không commit)
+  scripts/    download_models.py · eval_layers.py
+  requirements.txt · pytest.ini
+frontend/     index.html · app.js · style.css (HTML/JS thuần, không build)
+Makefile · .env.example · CLAUDE.md
+```
+
+## Deploy cho người khác truy cập
+
+- **Trong mạng LAN:** `make serve` mở cổng 8000 trên `0.0.0.0`, người khác vào `http://<IP máy>:8000` (đã thử qua IP LAN).
+- **Cấu hình chỉ qua biến môi trường** (`.env.example`): tắt model, giới hạn upload, CORS khi FE host riêng, chạy chỉ API (`VEILGUARD_FRONTEND_DIR=` để trống).
+- **FE tách được:** `frontend/` là file tĩnh, host ở nginx/CDN nào cũng được, chỉ cần trỏ API + đặt `VEILGUARD_CORS_ORIGINS`.
+- **Chưa làm (khi cần):** Dockerfile + compose có GPU (máy chưa có Docker nên chưa test được), HTTPS/reverse proxy, đăng nhập. Hiện vault nằm trong RAM, chạy 1 process vì GPU dùng chung.
+
+## Stack
+
+Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 · HTML/CSS/JS thuần. Model (đã tải sẵn vào `~/.cache/huggingface`): `NlpHUST/ner-vietnamese-electra-base` (~0,5GB), `Qwen/Qwen3-4B-Instruct-2507` (~8GB).
+
+## Lộ trình 4 bước (mỗi ngày 1 bước)
+
+| Bước | File | Kết quả cuối ngày |
+|---|---|---|
+| 1 | [step-1-foundation-pdf.md](step-1-foundation-pdf.md) | Khung dự án, PDF test giả + đáp án, trích xuất PDF, model AI load được trên GPU |
+| 2 | [step-2-ai-ner-core.md](step-2-ai-ner-core.md) | Pipeline nhận diện: NER + rules + gộp + lan truyền, ẩn danh hóa/khôi phục, scan `fast` |
+| 3 | [step-3-ai-llm-context.md](step-3-ai-llm-context.md) | Lớp LLM ngữ cảnh, chống bịa, scan `deep`, bảng so sánh từng lớp AI |
+| 4 | [step-4-demo-ui.md](step-4-demo-ui.md) | UI chat mô phỏng: chặn → review (hiện lớp AI nào phát hiện) → gửi bản ẩn danh, AI giả lập, payload inspector |
+
+## Tiến độ
+
+| Bước | Trạng thái | Ngày | Ghi chú |
+|---|---|---|---|
+| 0. Lập kế hoạch + skills | ✅ | 2026-11-28 | Đổi sang hướng AI làm lõi sau benchmark 3 model. Bỏ chat thật. Model đã tải sẵn |
+| 1 | ✅ | 2026-11-28 | 21 test xanh (gồm GPU), chạy trong `.venv` cách ly (torch 2.14 cu130). 2 model load offline trong ~4s, VRAM 8,05GB. Chưa commit git |
+| 2 | ⬜ | | |
+| 3 | ⬜ | | |
+| 4 | ⬜ | | |
+
+## Cách làm mỗi ngày
+
+Mở Claude Code trong thư mục dự án và gõ: **`làm step N`** (hoặc "tiếp tục"). Skill `veilguard-daily-step` sẽ kiểm tra bước trước, làm checklist, chạy "Definition of Done" và cập nhật bảng tiến độ ở trên.
+
+## Skills (`.claude/skills/`)
+
+| Skill | Dùng cho |
+|---|---|
+| `veilguard-daily-step` | Quy trình làm 1 step/ngày + luật chung của dự án |
+| `pdf-text-extraction` | Đọc PDF (PyMuPDF), chặn PDF scan/mật khẩu, sinh PDF test tiếng Việt |
+| `local-ai-models` | Chạy NER + LLM trên GPU: snippet đã kiểm chứng, prompt, lỗi cài đặt của máy này, hiệu năng |
+| `vn-pii-detection` | Pipeline AI-first: các lớp, nhãn, luật gộp, lan truyền, đánh giá; `patterns.py` = lớp rule |
+| `pseudonymization` | Vault `[Label_N]`, mask/unmask, nhất quán theo hội thoại |
+| `chat-ui-simulator` | UI chat, luồng chặn + review, AI giả lập, payload inspector |

@@ -1,0 +1,41 @@
+# Step 3: Lớp LLM hiểu ngữ cảnh (scan `deep`)
+
+**Mục tiêu:** Thêm LLM chạy trên máy (Qwen3-4B-Instruct) để bắt những thứ chỉ AI hiểu ngữ cảnh mới thấy: bệnh án, thu nhập, tên gọi tắt, địa chỉ cá nhân hay địa danh công cộng. Có lớp chống bịa và bảng số liệu chứng minh mỗi lớp AI đóng góp gì.
+
+**Skills dùng:** `veilguard-daily-step`, `local-ai-models`, `vn-pii-detection`
+
+## Checklist
+
+### LLM layer (`backend/app/ai_llm.py`)
+- [ ] Prompt hệ thống theo `local-ai-models` (bản đã benchmark), để trong 1 hằng số
+- [ ] Chia chunk theo đoạn (≤ ~1000–1500 ký tự, chồng 1 câu giữa các chunk để không cắt đôi tên)
+- [ ] Parse JSON chịu lỗi; parse fail → log `llm_parse_fail` (không log nội dung), chunk đó vẫn có NER + rules
+- [ ] **Kiểm chứng:** giữ entity chỉ khi `text` có nguyên văn trong chunk → map ra mọi offset; label lạ hoặc ID sai format → `Sensitive`
+- [ ] Batched generation (left padding, 4–8 chunk/lượt) nếu PDF 2 trang mất > 15s
+
+### Tích hợp
+- [ ] `detect(mode="deep")` thêm lớp LLM vào gộp + lan truyền; `sources` hiện `["ner","llm"]` khi cả hai đồng ý
+- [ ] `/api/scan?mode=deep`, hoặc gọi 2 lần (UI lấy `fast` trước, `deep` sau)
+- [ ] `asyncio.Lock` + `run_in_threadpool` quanh GPU; timeout cho deep scan (vd. 120s) → trả kết quả `fast` + cờ `deep_failed`, **không** im lặng
+- [ ] `GET /api/config` báo thời gian warm-up, VRAM
+
+### Đánh giá (kết quả chính của dự án)
+- [ ] `backend/scripts/eval_layers.py` thêm cột `llm`, `rules+ner+llm`, `all` (+lan truyền); in bảng recall/precision theo nhãn + thời gian chạy
+- [ ] Ghi bảng kết quả thật vào `docs/README.md` (thay dòng "dự kiến" trong bảng benchmark)
+- [ ] Thử 2–3 biến thể prompt, giữ bản tốt nhất, ghi lại số liệu từng bản trong bảng tiến độ
+- [ ] `backend/tests/test_pii.py` (`@pytest.mark.gpu`): deep mode bắt `Health`, `Income`, tên gọi tắt trong `hop_dong_tin_dung.pdf`; file không nhạy cảm không bị che "Bệnh viện Bạch Mai", "Hà Nội"
+- [ ] Leak test chạy ở deep mode với **toàn bộ** nhãn trong `expected.json`
+- [ ] Test chống bịa: giả lập LLM trả span không có trong text → bị loại
+
+## Definition of Done
+
+```bash
+make test                         # gồm test gpu
+.venv/bin/python backend/scripts/eval_layers.py               # all: recall ≥ 0.95 tổng, 1.00 cho ID/Phone/Email/BankAccount,
+                                             #      Health/Income ≥ 0.9; in thời gian deep scan mỗi file
+curl -s -F file=@backend/fixtures/hop_dong_tin_dung.pdf "localhost:8000/api/scan?mode=deep" | .venv/bin/python -m json.tool | grep -E '"(label|source)"' | sort | uniq -c
+```
+
+## Rủi ro / ghi chú
+- Deep scan chậm (~5s/1000 ký tự). Nếu batching chưa đủ thì giữ trải nghiệm "fast trước, deep sau" ở UI. llama.cpp/vLLM chỉ làm khi thực sự cần.
+- LLM bỏ sót tên mà NER bắt được (đã thấy lúc benchmark), nên tuyệt đối không bỏ lớp NER khi đã có LLM.

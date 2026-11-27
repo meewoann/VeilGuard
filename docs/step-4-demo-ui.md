@@ -1,0 +1,47 @@
+# Step 4: UI chat mô phỏng + demo end-to-end
+
+**Mục tiêu:** Giao diện chat kiểu ChatGPT/Claude (thương hiệu riêng "VeilGuard Chat") để demo trọn tính năng: upload PDF → bị chặn → review (thấy rõ **lớp AI nào** phát hiện cái gì) → gửi bản ẩn danh → AI giả lập trả lời → bật xem dữ liệu thật. Không có chat với AI thật.
+
+**Skills dùng:** `veilguard-daily-step`, `chat-ui-simulator`, `pseudonymization`
+
+## Checklist
+
+### Layout (`frontend/index.html`, `style.css`)
+- [ ] Sidebar: "+ New chat", danh sách hội thoại (localStorage), badge `deep: NER + Qwen3-4B + rules` / `fast`, GPU
+- [ ] Cột tin nhắn giữa, bubble user phải / AI trái, composer dính đáy (📎, kéo-thả, Enter gửi)
+- [ ] Light/dark, màn hình hẹp dùng được
+
+### Luồng chặn + review (`frontend/app.js`)
+- [ ] Chọn PDF → `/api/scan?mode=fast` → mở review modal ngay; song song gọi `mode=deep`, có thanh "🧠 AI đang phân tích ngữ cảnh…", kết quả mới nháy sáng khi về
+- [ ] `blocked` → modal đỏ + lý do
+- [ ] Review modal: text gốc tô màu theo nhãn; badge nguồn 🤖 NER · 🧠 LLM · 📏 rule · 🔁 lan truyền (+ score khi hover); thanh lọc bật/tắt từng lớp; click để bỏ che; bôi đen → "Ẩn thêm"; preview bản AI sẽ thấy; chip đếm theo nhãn; "Gửi bản đã ẩn danh" / "Hủy"
+- [ ] Escape HTML mọi chuỗi từ server/AI
+
+### Chat với AI giả lập
+- [ ] `backend/app/assistant.py`: chế độ `echo` (mặc định, trích lại payload đã nhận) và `local` (dùng Qwen đã load để trả lời thật trên bản ẩn danh)
+- [ ] `POST /api/chat` → NDJSON stream (`delta` … `done` với `masked`, `display`, `payload`); server mask cả câu gõ tay
+- [ ] Tin nhắn AI: token thành pill màu + toggle "👁 Hiện dữ liệu thật"
+
+### Payload inspector
+- [ ] Panel phải: JSON chính xác đã "gửi ra ngoài" ở lượt cuối; cảnh báo đỏ nếu thấy giá trị thật
+
+### E2E + hoàn thiện
+- [ ] `backend/tests/test_e2e.py`: scan (deep) → chat 2 lượt (lượt 2 gõ tên thật + hỏi về bệnh án) → payload cả 2 lượt sạch, `display` có giá trị thật
+- [ ] Log (`logs/audit.jsonl`: thời gian, số entity theo nhãn + nguồn, mode, thời gian scan), test quét log không chứa giá trị thật
+- [ ] `README.md` gốc: cài đặt, chạy, **kịch bản demo 3 phút**, bảng benchmark các lớp AI, giới hạn (OCR, tốc độ deep scan, vault in-memory)
+
+## Definition of Done
+
+```bash
+make test
+make dev        # hoặc: make serve (người khác trong mạng truy cập)
+# Mở http://localhost:8000, chạy kịch bản demo:
+# 1. Upload hop_dong_tin_dung.pdf → tên/CCCD hiện ngay (🤖📏), vài giây sau bệnh án/thu nhập hiện thêm (🧠)
+# 2. Tắt lớp 🧠 trên thanh lọc → thấy bệnh án/thu nhập sẽ bị lọt nếu chỉ dùng rule/NER
+# 3. Gửi "Tóm tắt hợp đồng, bên vay có rủi ro sức khỏe gì không?" → AI trả lời với [Customer_1], [Health_1]; bật 👁
+# 4. Payload inspector sạch; upload scan_gia_lap.pdf → bị chặn
+```
+
+## Rủi ro / ghi chú
+- Highlight theo offset: ký tự tiếng Việt NFC đều nằm trong BMP nên offset Python ↔ JS khớp. Nếu có emoji thì phải chuyển đổi.
+- Giữ 3 file tĩnh, không framework. `app.js` > ~600 dòng thì tách `review.js`.

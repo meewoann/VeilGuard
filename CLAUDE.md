@@ -1,0 +1,29 @@
+# VeilGuard
+
+Gateway dùng AI chạy trên máy để chặn PDF chứa dữ liệu nhạy cảm trước khi gửi lên AI: NER + LLM local (lõi) + rules (lưới an toàn) → thay bằng `[Label_N]` → gửi bản ẩn danh cho AI giả lập → khôi phục trong câu trả lời. Kèm UI chat mô phỏng để demo.
+
+- Kế hoạch + tiến độ: `docs/README.md`. Mỗi ngày làm 1 step (`docs/step-N-*.md`) qua skill `veilguard-daily-step`.
+- Trả lời người dùng bằng tiếng Việt.
+
+## Git
+- **Chỉnh sửa gì cũng commit** (mỗi commit một thay đổi logic, prefix `feat:/fix:/test:/docs:/chore:/refactor:`, message tiếng Anh, test xanh trước khi commit).
+- Repo **chỉ ở local**: không thêm remote, không push.
+- File sinh ra không commit: `.venv/`, `.env`, `logs/`, PDF fixture + `expected.json` (test tự sinh lại).
+
+## Cấu trúc
+```
+backend/    app/ (FastAPI: main, config, pdf, ai_ner, ai_llm, …) · tests/ · fixtures/ · scripts/ · requirements.txt
+frontend/   index.html (+ app.js, style.css): HTML/JS thuần, backend serve hoặc host riêng
+docs/       kế hoạch + tiến độ          .claude/skills/   skill của dự án
+Makefile    setup · models · dev · serve · test · test-fast · fixtures
+.env.example  mọi cấu hình qua biến môi trường (backend/app/config.py)
+```
+
+## Chạy
+- **Luôn dùng `.venv`**, không cài gì bằng `pip3 install --user` (`~/.local` dùng chung với ROS). `make setup` tạo venv (máy thiếu ensurepip, không có sudo: pip được khởi tạo từ wheel).
+- `make dev` (127.0.0.1:8000) · `make serve` (0.0.0.0, người khác trong mạng truy cập) · `make test` · `make test-fast` (không cần GPU).
+- Model (cache ở `~/.cache/huggingface`): `NlpHUST/ner-vietnamese-electra-base`, `Qwen/Qwen3-4B-Instruct-2507`. Makefile đặt sẵn `HF_HUB_OFFLINE=1`.
+- Tắt server: `kill $(ss -ltnp | grep :8000 | grep -oP 'pid=\K\d+')` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell).
+
+## Luật cứng
+Không gọi AI đám mây ở đâu cả; fail closed; giá trị thật không rời gateway, không vào log; server tự mask mọi tin nhắn đi ra.
