@@ -81,7 +81,7 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 |---|---|---|---|
 | 0. Lập kế hoạch + skills | ✅ | 2026-11-28 | Đổi sang hướng AI làm lõi sau benchmark 3 model. Bỏ chat thật. Model đã tải sẵn |
 | 1 | ✅ | 2026-11-28 | 21 test xanh (gồm GPU), chạy trong `.venv` cách ly (torch 2.14 cu130). 2 model load offline trong ~4s, VRAM 8,05GB. Chưa commit git |
-| 2 | ⬜ | | |
+| 2 | ✅ | 2026-11-28 | Fast mode (rules+NER+lan truyền): recall 1,00 (tên: rules 0,40 → 1,00), precision 0,96, 64ms. 44 test xanh. Tái cấu trúc BE/FE + Makefile + git |
 | 3 | ⬜ | | |
 | 4 | ⬜ | | |
 

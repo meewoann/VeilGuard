@@ -37,5 +37,7 @@ curl -s -F file=@backend/fixtures/hop_dong_tin_dung.pdf "localhost:8000/api/scan
 ```
 
 ## Rủi ro / ghi chú
+- Từ step 2: `pii.detect(text, ner)` cần thêm tham số `llm`; `merge()` đã giữ `sources` qua nhiều lần gộp, chỉ cần thêm ứng viên `source="llm"`. `/api/scan` đã có tham số `mode` và trả `mode` thực tế.
+- Từ step 2: phép gộp là union nên LLM chưa "phủ quyết" được NER. Ca "số 1 Lê Lợi, TP Huế" (địa chỉ cửa hàng) cần cơ chế: Address chỉ do NER bắt, không có nhãn neo, và LLM nói không phải địa chỉ cá nhân → hạ `score`, UI để sẵn trạng thái bỏ chọn (vẫn ưu tiên recall: không tự xóa).
 - Deep scan chậm (~5s/1000 ký tự). Nếu batching chưa đủ thì giữ trải nghiệm "fast trước, deep sau" ở UI. llama.cpp/vLLM chỉ làm khi thực sự cần.
 - LLM bỏ sót tên mà NER bắt được (đã thấy lúc benchmark), nên tuyệt đối không bỏ lớp NER khi đã có LLM.

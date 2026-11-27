@@ -43,5 +43,7 @@ make dev        # hoặc: make serve (người khác trong mạng truy cập)
 ```
 
 ## Rủi ro / ghi chú
+- Từ step 2: `/api/chat` phải mask câu gõ tay bằng `pii.detect` + `vault.known_entities()` rồi `pii.merge`, áp `apply_overrides` cho attachment, và lúc đó mới gọi `vault.mask` thật (scan chỉ preview trên bản sao vault).
+- `/api/scan` đã trả `entities[].id/source/sources/score/page`, `page_starts`, `conversation_id`, `attachment_id`: UI dùng trực tiếp.
 - Highlight theo offset: ký tự tiếng Việt NFC đều nằm trong BMP nên offset Python ↔ JS khớp. Nếu có emoji thì phải chuyển đổi.
 - Giữ 3 file tĩnh, không framework. `app.js` > ~600 dòng thì tách `review.js`.
