@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -8,8 +9,10 @@ FX = Path(__file__).parent.parent / "fixtures"
 client = TestClient(app)  # no `with` => lifespan (model loading) doesn't run; these tests need no GPU
 
 
-def upload(name: str, data: bytes | None = None, ctype: str = "application/pdf"):
-    return client.post("/api/scan", files={"file": (name, data if data is not None else (FX / name).read_bytes(), ctype)})
+def upload(name: str, data: bytes | None = None, ctype: str = "application/pdf", conversation_id=None, mode="fast"):
+    payload = data if data is not None else (FX / name).read_bytes()
+    form = {"conversation_id": conversation_id} if conversation_id else {}
+    return client.post(f"/api/scan?mode={mode}", files={"file": (name, payload, ctype)}, data=form)
 
 
 def test_health():
@@ -26,10 +29,40 @@ def test_config_without_models():
     assert cfg["ner"] == "not_loaded" and cfg["llm"] == "not_loaded"
 
 
-def test_scan_ok():
+def test_scan_ok_rules_only_without_models():
     body = upload("hop_dong_tin_dung.pdf").json()
     assert body["blocked"] is False
     assert len(body["pages"]) == 2 and "001090012345" in body["pages"][0]
+    assert body["mode"] == "fast" and body["layers"] == ["rule"]  # honest about what ran
+    cccd = next(e for e in body["entities"] if e["text"] == "001090012345")
+    assert cccd["label"] == "IdentityNumber" and cccd["page"] == 1 and cccd["sources"] == ["rule"]
+    assert "001090012345" not in body["masked_preview"] and "[IdentityNumber_1]" in body["masked_preview"]
+    assert body["stats"]["IdentityNumber"] == 2
+
+
+def test_scan_deep_request_reports_actual_mode():
+    body = upload("hop_dong_tin_dung.pdf", mode="deep").json()
+    assert body["mode_requested"] == "deep" and body["mode"] == "fast"
+
+
+def test_conversation_ids_issued_by_server_and_preview_has_no_side_effects():
+    first = upload("hop_dong_tin_dung.pdf").json()
+    again = upload("hop_dong_tin_dung.pdf", conversation_id=first["conversation_id"]).json()
+    assert again["conversation_id"] == first["conversation_id"]
+    assert again["masked_preview"] == first["masked_preview"]  # preview didn't consume placeholders
+    assert again["attachment_id"] != first["attachment_id"]
+    forged = upload("hop_dong_tin_dung.pdf", conversation_id="attacker-chosen").json()
+    assert forged["conversation_id"] != "attacker-chosen"
+
+
+def test_detection_error_blocks_file(monkeypatch):
+    import app.main as m
+
+    def boom(*a, **k):
+        raise RuntimeError("model crashed")
+    monkeypatch.setattr(m.pii, "detect", boom)
+    body = upload("hop_dong_tin_dung.pdf").json()
+    assert body["blocked"] is True and "pages" not in body
 
 
 def test_scan_txt_renamed_to_pdf():
@@ -52,3 +85,19 @@ def test_scan_too_large(monkeypatch):
     monkeypatch.setattr(config, "MAX_UPLOAD_BYTES", 1000)
     body = upload("hop_dong_tin_dung.pdf").json()
     assert body["blocked"] is True and "quá lớn" in body["reason"]
+
+
+@pytest.mark.gpu
+def test_scan_with_ner_layer(monkeypatch):
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA not available")
+    import app.main as m
+    from app import ai_ner
+    monkeypatch.setitem(m.MODELS, "ner", ai_ner.load(0))
+    body = upload("hop_dong_tin_dung.pdf").json()
+    assert body["layers"] == ["rule", "ner"]
+    names = {e["text"]: e for e in body["entities"] if e["label"] == "Customer"}
+    assert "ner" in names["Khổng Thị Lan Hương"]["sources"]
+    for raw in ("NGUYỄN VĂN ANH", "Khổng Thị Lan Hương", "Anh Anh", "chị Hương", "Phạm Quốc Bảo"):
+        assert raw not in body["masked_preview"], raw
