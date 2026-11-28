@@ -1,0 +1,479 @@
+"use strict";
+// VeilGuard Chat: demo UI. All masking happens on the server; this page only shows and reviews it.
+
+const API = document.querySelector('meta[name="veilguard-api"]').content.replace(/\/$/, "");
+const $ = (sel) => document.querySelector(sel);
+const LABELS = ["Customer", "IdentityNumber", "Phone", "Email", "BankAccount", "TaxCode", "Address",
+  "DateOfBirth", "Health", "Income", "Sensitive"];
+const SOURCES = {
+  ner: { icon: "🤖", name: "NER" }, llm: { icon: "🧠", name: "LLM" }, rule: { icon: "📏", name: "Rule" },
+  propagated: { icon: "🔁", name: "Lan truyền" }, vault: { icon: "🗂", name: "Đã biết" }, user: { icon: "✋", name: "Bạn" },
+};
+const PLACEHOLDER = /\[([A-Za-z]+)_(\d+)\]/g;
+
+// Every string from the server, the PDF or the AI goes through esc() before touching innerHTML.
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pills = (html) => html.replace(PLACEHOLDER, (m, label) => `<span class="pill lb-${label}" title="${label}">${m}</span>`);
+
+/** Escape, then a tiny markdown subset: **bold**, `code`, whole-line _italic_, "- " lists, paragraphs. */
+function md(text, withPills = true) {
+  let h = esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  if (withPills) h = pills(h);
+  const out = [];
+  let list = null, para = [];
+  const flushPara = () => { if (para.length) out.push(`<p>${para.join("<br>")}</p>`); para = []; };
+  const flushList = () => { if (list) out.push(`<ul>${list.join("")}</ul>`); list = null; };
+  for (const line of h.split("\n")) {
+    if (/^\s*[-*] /.test(line)) { flushPara(); (list ||= []).push(`<li>${line.replace(/^\s*[-*] /, "")}</li>`); }
+    else if (!line.trim()) { flushList(); flushPara(); }
+    else { flushList(); para.push(line.replace(/^_(.+)_$/, "<em>$1</em>")); }
+  }
+  flushList(); flushPara();
+  return out.join("");
+}
+
+// ---------------------------------------------------------------- persisted conversations (this browser only)
+const store = {
+  load() { try { return JSON.parse(localStorage.getItem("veilguard.convs") || "[]"); } catch { return []; } },
+  save(convs) { try { localStorage.setItem("veilguard.convs", JSON.stringify(convs.slice(0, 30))); } catch { /* private mode */ } },
+};
+let convs = store.load();
+let current = null;
+let cfg = {};
+let pending = null;          // reviewed attachment waiting to be sent with the next message
+let lastPayload = null;
+const knownRaw = new Map();  // conversation key -> Set of raw values seen in its scans (for the inspector check)
+
+function newConv() {
+  const c = { key: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()), id: null, title: "Cuộc trò chuyện mới", messages: [] };
+  convs.unshift(c);
+  return c;
+}
+function save() { store.save(convs); renderConvList(); }
+
+// ---------------------------------------------------------------- sidebar + status
+function renderConvList() {
+  $("#convList").innerHTML = convs.map((c) =>
+    `<button type="button" data-key="${esc(c.key)}" aria-current="${c === current}">${esc(c.title)}</button>`).join("");
+}
+$("#convList").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-key]");
+  if (!b) return;
+  switchTo(convs.find((c) => c.key === b.dataset.key));
+  $("#sidebar").classList.remove("open");
+});
+$("#newChat").addEventListener("click", () => { switchTo(newConv()); save(); });
+$("#menuBtn").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+function switchTo(c) {
+  current = c;
+  pending = null;
+  lastPayload = null;
+  renderChip();
+  renderMessages();
+  renderInspector();
+  renderConvList();
+}
+
+async function loadConfig() {
+  try {
+    cfg = await (await fetch(`${API}/api/config`)).json();
+  } catch {
+    $("#status").innerHTML = `<span class="badge bad">Không kết nối được backend</span>`;
+    return;
+  }
+  const deep = cfg.ner === "ready" && cfg.llm === "ready";
+  const det = deep ? ["ok", "deep: NER + Qwen3-4B + rules"] : cfg.ner === "ready" ? ["mid", "fast: NER + rules"] : ["bad", "chỉ rules (không có AI)"];
+  $("#status").innerHTML = [
+    `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
+    `<span class="badge ${cfg.gpu ? "ok" : "bad"}">${cfg.gpu ? "GPU: " + esc(cfg.gpu_name) : "Không có GPU"}</span>`,
+    `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>`,
+    `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
+  ].join("");
+}
+
+// ---------------------------------------------------------------- messages
+function renderMessages() {
+  $("#convTitle").textContent = current.title;
+  const box = $("#messages");
+  if (!current.messages.length) {
+    box.innerHTML = `<div class="welcome">
+      <h2>Thử VeilGuard</h2>
+      <p>Đính kèm một PDF (📎 hoặc kéo thả). File sẽ <strong>bị chặn lại</strong> để AI chạy ngay trên máy tìm dữ liệu nhạy cảm;
+      bạn xem lại, rồi chỉ <strong>bản đã ẩn danh</strong> mới được gửi cho AI.</p>
+      <ol><li>File mẫu: <code>backend/fixtures/hop_dong_tin_dung.pdf</code></li>
+      <li>Bật/tắt lớp 🧠 trong cửa sổ kiểm tra để thấy AI bắt thêm được gì</li>
+      <li>Mở 🔍 <em>Payload gửi đi</em> để xem đúng thứ AI nhận được</li></ol></div>`;
+    return;
+  }
+  box.innerHTML = "";
+  current.messages.forEach((m) => box.appendChild(messageEl(m)));
+  box.scrollTop = box.scrollHeight;
+}
+
+function messageEl(m) {
+  const el = document.createElement("div");
+  el.className = `msg ${m.role}`;
+  updateMessageEl(el, m);
+  return el;
+}
+
+function updateMessageEl(el, m) {
+  if (m.role === "user") {
+    const chip = m.chip ? `<div class="file-chip">📄 ${esc(m.chip.filename)} · 🛡 ${m.chip.count} đã ẩn</div>` : "";
+    const text = m.text ? `<div class="bubble">${esc(m.text)}</div>` : "";
+    const sent = m.masked ? `<details class="sent-as"><summary>AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked))}</details>` : "";
+    el.innerHTML = chip + text + sent;
+    return;
+  }
+  const real = m.showReal && m.display != null;
+  const body = m.error ? `<p class="err">⚠ ${esc(m.error)}</p>`
+    : real ? `<div class="real-note">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
+    : md(m.masked || "");
+  el.innerHTML = `<div class="who">🤖 AI giả lập</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
+    (m.display != null ? `<div class="actions"><button type="button" class="reveal" aria-pressed="${!!m.showReal}">👁 ${real ? "Ẩn dữ liệu thật" : "Hiện dữ liệu thật"}</button></div>` : "");
+  const btn = el.querySelector(".reveal");
+  if (btn) btn.onclick = () => { m.showReal = !m.showReal; updateMessageEl(el, m); };
+}
+
+// ---------------------------------------------------------------- composer
+const input = $("#input");
+input.addEventListener("input", autoGrow);
+input.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); }
+});
+function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; }
+
+$("#attachBtn").addEventListener("click", () => $("#fileInput").click());
+$("#fileInput").addEventListener("change", (e) => { handleFile(e.target.files[0]); e.target.value = ""; });
+const main = $("#main");
+main.addEventListener("dragover", (e) => { e.preventDefault(); $("#dropHint").hidden = false; });
+main.addEventListener("dragleave", (e) => { if (!main.contains(e.relatedTarget)) $("#dropHint").hidden = true; });
+main.addEventListener("drop", (e) => { e.preventDefault(); $("#dropHint").hidden = true; handleFile(e.dataTransfer.files[0]); });
+
+function renderChip() {
+  const box = $("#attachChip");
+  box.hidden = !pending;
+  if (!pending) return;
+  box.innerHTML = `<span class="file-chip">📄 ${esc(pending.filename)} · 🛡 ${pending.count} đã ẩn${pending.fastOnly ? " · chỉ quét nhanh" : ""}
+    <button type="button" aria-label="Bỏ file">✕</button></span>`;
+  box.querySelector("button").onclick = () => { pending = null; renderChip(); };
+}
+
+$("#composer").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if ((!text && !pending) || $("#sendBtn").disabled) return;
+  const att = pending;
+  pending = null;
+  renderChip();
+  input.value = "";
+  autoGrow();
+  if (current.title === "Cuộc trò chuyện mới") current.title = (text || att.filename).slice(0, 48);
+  const userMsg = { role: "user", text, chip: att && { filename: att.filename, count: att.count } };
+  const aiMsg = { role: "ai", masked: "", display: null, streaming: true };
+  current.messages.push(userMsg, aiMsg);
+  renderMessages();
+  const box = $("#messages");
+  const userEl = box.children[box.children.length - 2], aiEl = box.lastElementChild;
+  $("#sendBtn").disabled = true;
+  try {
+    const r = await fetch(`${API}/api/chat`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ conversation_id: current.id, message: text, attachment_id: att?.attachment_id, overrides: att?.overrides }),
+    });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    await readNdjson(r, (ev) => {
+      if (ev.type === "meta") { current.id = ev.conversation_id; userMsg.masked = ev.masked_message; updateMessageEl(userEl, userMsg); }
+      else if (ev.type === "delta") { aiMsg.masked += ev.text; updateMessageEl(aiEl, aiMsg); box.scrollTop = box.scrollHeight; }
+      else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); lastPayload = ev.payload; renderInspector(); }
+      else if (ev.type === "error") aiMsg.error = ev.message;
+    });
+  } catch (err) {
+    aiMsg.error = err.message;
+  } finally {
+    aiMsg.streaming = false;
+    updateMessageEl(aiEl, aiMsg);
+    $("#sendBtn").disabled = false;
+    save();
+  }
+});
+
+async function readNdjson(response, onEvent) {
+  const reader = response.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      if (line.trim()) onEvent(JSON.parse(line));
+    }
+  }
+}
+
+// ---------------------------------------------------------------- payload inspector
+$("#inspectorBtn").addEventListener("click", () => toggleInspector());
+$("#closeInspector").addEventListener("click", () => toggleInspector(false));
+function toggleInspector(show = $("#inspector").hidden) {
+  $("#inspector").hidden = !show;
+  $("#inspectorBtn").setAttribute("aria-expanded", String(show));
+}
+
+function renderInspector() {
+  const banner = $("#leakBanner");
+  if (!lastPayload) { $("#payloadView").textContent = "Chưa gửi tin nhắn nào."; banner.hidden = true; return; }
+  const json = JSON.stringify(lastPayload, null, 2);
+  $("#payloadView").innerHTML = pills(esc(json));
+  // Same rule as the server's leak guard: skip bare given names (a title like "Anh" stays next to its token).
+  const raw = [...(knownRaw.get(current.key) || [])].filter((v) => v.trim().split(/\s+/).length >= 2 || /[\d@]/.test(v));
+  const leaked = raw.filter((v) => json.toLowerCase().includes(v.toLowerCase()));
+  banner.hidden = false;
+  banner.className = `banner ${leaked.length ? "danger" : "ok"}`;
+  banner.textContent = leaked.length
+    ? `⚠ Phát hiện ${leaked.length} giá trị thật trong payload!`
+    : `✔ Không có giá trị thật nào trong payload (đã đối chiếu ${raw.length} giá trị nhạy cảm của cuộc trò chuyện này).`;
+}
+
+// ---------------------------------------------------------------- scan + review
+let review = null;
+
+function showBlocked(reason) {
+  $("#blockedReason").textContent = reason;
+  $("#blockedDlg").showModal();
+}
+
+async function scanFile(file, mode, signal) {
+  const fd = new FormData();
+  fd.append("file", file);
+  if (current.id) fd.append("conversation_id", current.id);
+  const r = await fetch(`${API}/api/scan?mode=${mode}`, { method: "POST", body: fd, signal });
+  if (!r.ok) throw new Error(`Lỗi máy chủ (${r.status})`);
+  return r.json();
+}
+
+async function handleFile(file) {
+  if (!file) return;
+  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return showBlocked("Chỉ hỗ trợ file PDF.");
+  $("#attachBtn").disabled = true;
+  let fast;
+  try { fast = await scanFile(file, "fast"); }
+  catch (err) { return showBlocked(`Không kiểm tra được file (${err.message}), nên không gửi.`); }
+  finally { $("#attachBtn").disabled = false; }
+  if (fast.blocked) return showBlocked(fast.reason);
+  current.id = fast.conversation_id;
+  save();
+  openReview(file, fast);
+  if (cfg.llm === "ready") {
+    review.controller = new AbortController();
+    review.deepStarted = performance.now();
+    setDeepBar("running", "🧠 AI đang phân tích ngữ cảnh…");
+    scanFile(file, "deep", review.controller.signal)
+      .then((deep) => mergeDeep(deep))
+      .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `🧠 Lỗi phân tích sâu: ${err.message}`); });
+  } else {
+    setDeepBar("", "🧠 Lớp LLM không khả dụng: chỉ quét nhanh");
+  }
+}
+
+function openReview(file, data) {
+  review = { file, data, disabled: new Set(), added: [], hidden: new Set(), newIds: new Set(), selection: null };
+  rememberRaw(data);
+  $("#reviewTitle").textContent = `Đã chặn ${file.name} để kiểm tra`;
+  $("#warnBox").hidden = true;
+  renderReview();
+  $("#reviewDlg").showModal();
+}
+
+function rememberRaw(data) {
+  const set = knownRaw.get(current.key) || new Set();
+  data.entities.forEach((e) => set.add(e.text));
+  knownRaw.set(current.key, set);
+}
+
+function setDeepBar(cls, text) {
+  const bar = $("#deepBar");
+  bar.hidden = false;
+  bar.className = `deep-bar ${cls}`;
+  bar.textContent = text;
+}
+
+function mergeDeep(deep) {
+  if (!review || !$("#reviewDlg").open) return;
+  if (deep.blocked) return setDeepBar("", `🧠 ${deep.reason}`);
+  const before = new Set(review.data.entities.map((e) => e.id));
+  review.newIds = new Set(deep.entities.filter((e) => !before.has(e.id)).map((e) => e.id));
+  review.disabled = new Set([...review.disabled].filter((id) => deep.entities.some((e) => e.id === id)));
+  review.data = deep;
+  review.controller = null;
+  rememberRaw(deep);
+  const secs = ((performance.now() - review.deepStarted) / 1000).toFixed(1);
+  if (deep.mode === "deep") setDeepBar("", `🧠 Đã phân tích ngữ cảnh: +${review.newIds.size} mục mới (${secs}s)`);
+  else setDeepBar("", "🧠 Phân tích sâu không hoàn tất, đang dùng kết quả quét nhanh");
+  if (deep.warnings?.length) { $("#warnBox").hidden = false; $("#warnBox").textContent = deep.warnings.join(" · "); }
+  renderReview();
+}
+
+/** Entities as the server will apply them: user-added spans replace anything they overlap. */
+function effectiveEntities() {
+  const added = review.added.map((a) => ({ ...a, id: `user-${a.start}-${a.end}`, text: review.text.slice(a.start, a.end), sources: ["user"], user: true }));
+  const server = review.data.entities.filter((e) => !added.some((a) => e.start < a.end && a.start < e.end));
+  return [...server, ...added].sort((a, b) => a.start - b.start);
+}
+const layerHidden = (e) => !e.user && e.sources.every((s) => review.hidden.has(s));
+const isMasked = (e) => e.user || (!review.disabled.has(e.id) && !layerHidden(e));
+
+function overrides(includeSimulation) {
+  const ents = effectiveEntities();
+  const disabled = ents.filter((e) => !e.user && (review.disabled.has(e.id) || (includeSimulation && layerHidden(e)))).map((e) => e.id);
+  return { disabled, added: review.added.map(({ label, start, end }) => ({ label, start, end })) };
+}
+
+function renderReview() {
+  const d = review.data;
+  review.text = d.pages.join("\n\n");
+  const ents = effectiveEntities();
+  const masked = ents.filter(isMasked);
+  $("#reviewSub").textContent = `${d.pages.length} trang · ${masked.length} thông tin nhạy cảm sẽ được che · quét ${d.mode} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
+
+  // layer filter: simulate "what if this layer didn't exist"
+  const layers = ["ner", "llm", "rule", "propagated"].filter((l) => d.entities.some((e) => e.sources.includes(l)));
+  $("#layerFilters").innerHTML = `<span class="muted">Lớp phát hiện:</span>` + layers.map((l) =>
+    `<button type="button" data-layer="${l}" aria-pressed="${!review.hidden.has(l)}" title="Tắt để xem nếu không có lớp này thì cái gì bị lọt">
+      ${SOURCES[l].icon} ${SOURCES[l].name} (${d.entities.filter((e) => e.sources.includes(l)).length})</button>`).join("");
+
+  const counts = {};
+  masked.forEach((e) => { counts[e.label] = (counts[e.label] || 0) + 1; });
+  $("#labelChips").innerHTML = Object.entries(counts).map(([l, n]) => `<span class="chip lb-${l}">${l} ×${n}</span>`).join("");
+
+  // original text with highlights; data-s carries the text offset of each segment (used for selection -> offsets)
+  const cuts = new Set(d.page_starts.slice(1));
+  let html = "", pos = 0;
+  const plain = (s, e) => {
+    let a = s;
+    for (const c of [...cuts].filter((c) => c > s && c <= e).sort((x, y) => x - y)) {
+      if (c > a) html += `<span data-s="${a}">${esc(review.text.slice(a, c))}</span>`;
+      html += `<span class="page-break" data-page="${d.page_starts.indexOf(c) + 1}"></span>`;
+      a = c;
+    }
+    if (e > a) html += `<span data-s="${a}">${esc(review.text.slice(a, e))}</span>`;
+  };
+  for (const e of ents) {
+    plain(pos, e.start);
+    const on = isMasked(e), leak = !on && layerHidden(e) && !review.disabled.has(e.id);
+    const badge = e.sources.map((s) => SOURCES[s]?.icon || "").join("") + (e.uncertain ? "❓" : "");
+    const tip = `${e.label} · phát hiện bởi: ${e.sources.map((s) => SOURCES[s]?.name || s).join(", ")}` +
+      (e.score != null ? ` · độ tin cậy ${e.score}` : "") + (e.uncertain ? " · AI không đồng thuận, có thể là địa điểm công cộng" : "") +
+      (on ? " · bấm để bỏ che" : " · bấm để che lại");
+    html += `<mark class="ent lb-${e.label}${on ? "" : " off"}${leak ? " leak" : ""}${e.uncertain ? " uncertain" : ""}${review.newIds.has(e.id) ? " flash" : ""}"
+      data-s="${e.start}" data-id="${esc(e.id)}" data-badge="${badge}" title="${esc(tip)}" tabindex="0" role="button" aria-pressed="${on}">${esc(review.text.slice(e.start, e.end))}</mark>`;
+    pos = e.end;
+  }
+  plain(pos, review.text.length);
+  $("#origView").innerHTML = html;
+
+  const simulating = review.hidden.size > 0;
+  $("#simBanner").hidden = !simulating;
+  $("#simBanner").textContent = simulating ? `Chế độ mô phỏng: đang tắt lớp ${[...review.hidden].map((l) => SOURCES[l].icon + " " + SOURCES[l].name).join(", ")}. Phần tô đỏ "LỌT" sẽ bị gửi nguyên văn nếu thiếu lớp này.` : "";
+  $("#confirmReview").disabled = simulating;
+  $("#reviewHint").textContent = simulating ? "Bật lại mọi lớp phát hiện để gửi." : review.controller ? "🧠 chưa xong: gửi bây giờ chỉ dùng kết quả quét nhanh." : "";
+  refreshPreview();
+}
+
+let previewTimer = null, previewSeq = 0;
+function refreshPreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(async () => {
+    const seq = ++previewSeq;
+    try {
+      const r = await fetch(`${API}/api/preview`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ attachment_id: review.data.attachment_id, overrides: overrides(true) }),
+      });
+      const p = await r.json();
+      if (seq === previewSeq) $("#previewView").innerHTML = r.ok ? pills(esc(p.masked_preview)) : `<p class="err">${esc(p.detail || "Lỗi")}</p>`;
+    } catch (err) {
+      $("#previewView").innerHTML = `<p class="err">${esc(err.message)}</p>`;
+    }
+  }, 120);
+}
+
+$("#layerFilters").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-layer]");
+  if (!b) return;
+  const l = b.dataset.layer;
+  review.hidden.has(l) ? review.hidden.delete(l) : review.hidden.add(l);
+  renderReview();
+});
+
+function toggleEntity(mark) {
+  const id = mark.dataset.id;
+  if (id.startsWith("user-")) review.added = review.added.filter((a) => `user-${a.start}-${a.end}` !== id);
+  else review.disabled.has(id) ? review.disabled.delete(id) : review.disabled.add(id);
+  review.newIds.clear();
+  renderReview();
+}
+$("#origView").addEventListener("click", (e) => {
+  const m = e.target.closest("mark.ent");
+  if (m && getSelection().isCollapsed) toggleEntity(m);
+});
+$("#origView").addEventListener("keydown", (e) => {
+  const m = e.target.closest("mark.ent");
+  if (m && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); toggleEntity(m); }
+});
+
+// select text -> "Ẩn thêm"
+$("#addLabel").innerHTML = LABELS.map((l) => `<option value="${l}"${l === "Sensitive" ? " selected" : ""}>${l}</option>`).join("");
+function offsetOf(node, off) {
+  const el = (node.nodeType === Node.TEXT_NODE ? node.parentElement : node).closest("[data-s]");
+  if (!el || !$("#origView").contains(el)) return null;
+  return Number(el.dataset.s) + (node.nodeType === Node.TEXT_NODE ? off : (off > 0 ? el.textContent.length : 0));
+}
+$("#origView").addEventListener("mouseup", () => {
+  const sel = getSelection();
+  const pop = $("#addPopover");
+  if (sel.isCollapsed) { pop.hidden = true; return; }
+  let a = offsetOf(sel.anchorNode, sel.anchorOffset), b = offsetOf(sel.focusNode, sel.focusOffset);
+  if (a == null || b == null) return;
+  [a, b] = [Math.min(a, b), Math.max(a, b)];
+  while (a < b && /\s/.test(review.text[a])) a++;
+  while (b > a && /\s/.test(review.text[b - 1])) b--;
+  if (b <= a) { pop.hidden = true; return; }
+  review.selection = { start: a, end: b };
+  const rect = sel.getRangeAt(0).getBoundingClientRect();
+  pop.hidden = false;
+  pop.style.left = `${Math.min(rect.left, innerWidth - 300)}px`;
+  pop.style.top = `${rect.bottom + 8}px`;
+});
+$("#addBtn").addEventListener("click", () => {
+  if (!review.selection) return;
+  review.added.push({ label: $("#addLabel").value, ...review.selection });
+  review.selection = null;
+  $("#addPopover").hidden = true;
+  getSelection().removeAllRanges();
+  renderReview();
+});
+
+$("#cancelReview").addEventListener("click", () => $("#reviewDlg").close());
+$("#reviewDlg").addEventListener("close", () => {
+  $("#addPopover").hidden = true;
+  if (review?.controller) review.controller.abort();
+});
+$("#confirmReview").addEventListener("click", () => {
+  pending = {
+    attachment_id: review.data.attachment_id, overrides: overrides(false), filename: review.file.name,
+    count: effectiveEntities().filter(isMasked).length, fastOnly: !!review.controller,
+  };
+  $("#reviewDlg").close();
+  renderChip();
+  input.focus();
+});
+
+// ---------------------------------------------------------------- boot
+current = convs[0] || newConv();
+switchTo(current);
+loadConfig();
