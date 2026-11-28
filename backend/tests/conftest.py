@@ -45,3 +45,19 @@ def deep_results(docs, ner_model, llm_model):
     """{name: (text, entities, info)} from one deep scan per fixture (~22 s total), reused across tests."""
     from app import pii
     return {name: (text, *pii.detect(text, ner_model, llm_model)) for name, text, _ in docs}
+
+
+@pytest.fixture(autouse=True)
+def audit_log(tmp_path, monkeypatch):
+    """Every test writes its audit log to a temp file (never the real logs/), and can read it back."""
+    from app import config
+    path = tmp_path / "audit.jsonl"
+    monkeypatch.setattr(config, "AUDIT_LOG", path)
+    from app import assistant
+    monkeypatch.setattr(assistant, "ECHO_DELAY", 0)  # no artificial streaming delay in tests
+    return path
+
+
+def parse_ndjson(text: str) -> list[dict]:
+    import json
+    return [json.loads(line) for line in text.splitlines() if line.strip()]
