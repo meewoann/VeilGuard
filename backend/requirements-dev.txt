@@ -1,0 +1,2 @@
+# Dev/test only: drives the real UI in Chrome for backend/scripts/ui_smoke.py
+playwright
