@@ -45,6 +45,7 @@ def main():
     ap.add_argument("--label", required=True)
     ap.add_argument("--repeat", type=int, default=5)
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    ap.add_argument("--holdout", action="store_true", help="also score the hold-out set (one run per doc)")
     args = ap.parse_args()
     overrides = {k: parse_value(v) for k, v in (s.split("=", 1) for s in args.set)}
     for k, v in overrides.items():
@@ -78,6 +79,10 @@ def main():
                           "calls": len(llm.stats)}
 
     r = eval_layers.score(fixtures, last_ents.__getitem__)
+    h = None
+    if args.holdout:
+        hold = eval_layers.load_fixtures(holdout=True)
+        h = eval_layers.score(hold, lambda t: pii.detect(t, ner, llm)[0])
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=BACKEND).stdout.strip()
     row = {
         "label": args.label, "commit": commit, "ts": time.strftime("%Y-%m-%d %H:%M:%S"), "repeat": args.repeat,
@@ -86,6 +91,9 @@ def main():
         "files": per_file, "recall_all": round(r["recall_all"], 4), "recall_no_ctx": round(r["recall"], 4),
         "precision": round(r["precision"], 4), "by_label": {k: round(v, 3) for k, v in r["by_label"].items()},
     }
+    if h:
+        row["holdout"] = {"recall_all": round(h["recall_all"], 4), "precision": round(h["precision"], 4),
+                          "by_label": {k: round(v, 3) for k, v in h["by_label"].items()}}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -98,6 +106,11 @@ def main():
     print(f"  recall_all {r['recall_all']:.4f}  recall* {r['recall']:.4f}  precision {r['precision']:.4f}  "
           f"mandatory {'OK' if not bad else 'FAIL ' + str(bad)}")
     print("  by_label " + " ".join(f"{k}={v:.2f}" for k, v in r["by_label"].items()))
+    if h:
+        bad_h = [k for k in MANDATORY if h["by_label"].get(k, 1.0) != 1.0]
+        print(f"  HOLDOUT recall_all {h['recall_all']:.4f}  precision {h['precision']:.4f}  "
+              f"mandatory {'OK' if not bad_h else 'FAIL ' + str(bad_h)}  "
+              + " ".join(f"{k}={v:.2f}" for k, v in h["by_label"].items()))
 
 
 if __name__ == "__main__":
