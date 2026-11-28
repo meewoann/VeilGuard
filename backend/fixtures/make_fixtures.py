@@ -131,6 +131,65 @@ REPORT = [
 ]
 
 
+# ---------------------------------------------------------------- hold-out set (never used to tune prompts/settings)
+MEDICAL = [
+    "PHIẾU KHÁM BỆNH - KHOA NỘI TỔNG HỢP",
+    "Bệnh viện Đa khoa tỉnh Bình Dương",
+    "",
+    "Bệnh nhân: ĐỖ THỊ HẠNH          Giới tính: Nữ",
+    "Ngày sinh: 08/02/1975",
+    "Số CCCD: 074175003311",
+    "Điện thoại liên hệ: 0389 112 233",
+    "Thường trú: Số 45 hẻm 12 đường Nguyễn Trãi, phường Phú Cường, TP Thủ Dầu Một",
+    "",
+    "Lý do khám: đau vùng thắt lưng kéo dài.",
+    "Chẩn đoán: sỏi thận hai bên, kèm theo đái tháo đường type 2.",
+    "Tiền sử: dị ứng penicillin.",
+    "Người nhà liên hệ: con trai Lưu Minh Tâm, email tam.luu88@outlook.com",
+    "Bác sĩ điều trị: Vương Minh Khôi",
+    "Chị Hạnh được hẹn tái khám sau 2 tuần.",
+]
+MEDICAL_EXPECTED = [
+    {"label": "Customer", "text": "ĐỖ THỊ HẠNH"},
+    {"label": "Customer", "text": "Lưu Minh Tâm"},
+    {"label": "Customer", "text": "Vương Minh Khôi"},
+    {"label": "Customer", "text": "Chị Hạnh", "note": "short reference; masking 'Hạnh' is enough"},
+    {"label": "DateOfBirth", "text": "08/02/1975"},
+    {"label": "IdentityNumber", "text": "074175003311"},
+    {"label": "Phone", "text": "0389 112 233"},
+    {"label": "Address", "text": "Số 45 hẻm 12 đường Nguyễn Trãi, phường Phú Cường, TP Thủ Dầu Một"},
+    {"label": "Health", "text": "sỏi thận"},
+    {"label": "Health", "text": "đái tháo đường"},
+    {"label": "Health", "text": "dị ứng penicillin"},
+    {"label": "Email", "text": "tam.luu88@outlook.com"},
+]
+TRANSFER = [
+    "ỦY NHIỆM CHI",
+    "Ngày lập: 30/10/2026",
+    "",
+    "Đơn vị trả tiền: Công ty TNHH Thiết bị Ánh Dương",
+    "Tài khoản số: 1903 5566 7788 99 tại Techcombank",
+    "Người lập phiếu: Hà Thu Trang, SĐT 0703 456 789",
+    "",
+    "Người thụ hưởng: TRẦN QUỐC VIỆT",
+    "CMND số 025678901",
+    "Số tài khoản: 0451 0002 34567 tại Vietcombank",
+    "Số tiền: 18.200.000 đồng",
+    "Nội dung: chuyển lương tháng 10/2026 cho anh Việt, lương thực nhận 18.200.000 đồng/tháng.",
+    "Liên hệ đối soát: ketoan@anhduong-demo.vn",
+]
+TRANSFER_EXPECTED = [
+    {"label": "Customer", "text": "Hà Thu Trang"},
+    {"label": "Customer", "text": "TRẦN QUỐC VIỆT"},
+    {"label": "Customer", "text": "anh Việt", "note": "short reference; masking 'Việt' is enough"},
+    {"label": "Phone", "text": "0703 456 789"},
+    {"label": "IdentityNumber", "text": "025678901"},
+    {"label": "BankAccount", "text": "0451 0002 34567"},
+    {"label": "Income", "text": "18.200.000 đồng/tháng"},
+]
+# Not gold on purpose: the company account and the company email are business data, not personal PII.
+
+
 def scan_pdf(path: Path):
     """Page that is only a raster image (simulated scan, no text layer)."""
     img = Image.new("RGB", (1240, 400), "white")
@@ -164,6 +223,10 @@ def build():
         "bao_cao_khong_nhay_cam.pdf": [],
     }
     (OUT / "expected.json").write_text(json.dumps(expected, ensure_ascii=False, indent=2) + "\n")
+    write_pdf(OUT / "holdout_phieu_kham.pdf", MEDICAL)
+    write_pdf(OUT / "holdout_uy_nhiem_chi.pdf", TRANSFER)
+    holdout = {"holdout_phieu_kham.pdf": MEDICAL_EXPECTED, "holdout_uy_nhiem_chi.pdf": TRANSFER_EXPECTED}
+    (OUT / "holdout_expected.json").write_text(json.dumps(holdout, ensure_ascii=False, indent=2) + "\n")
 
 
 if __name__ == "__main__":
