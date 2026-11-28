@@ -18,3 +18,8 @@ FRONTEND_DIR = os.environ.get("VEILGUARD_FRONTEND_DIR", str(ROOT / "frontend"))
 CORS_ORIGINS = _list("VEILGUARD_CORS_ORIGINS")
 # Deep scan (local LLM) budget per file; on timeout the fast result is returned with a warning.
 DEEP_TIMEOUT_S = float(os.environ.get("VEILGUARD_DEEP_TIMEOUT_S", "120"))
+# Simulated cloud AI: "echo" (deterministic, quotes what it received) or "local" (the on-device Qwen answers
+# the masked conversation). Nothing is ever sent to a real AI service.
+ASSISTANT = os.environ.get("VEILGUARD_ASSISTANT", "echo")
+# One JSON line per scan/chat: labels, counts, sources, timings. Never document text or values.
+AUDIT_LOG = Path(os.environ.get("VEILGUARD_AUDIT_LOG", str(ROOT / "logs" / "audit.jsonl")))

@@ -61,6 +61,20 @@ class Vault:
                                       ref=self.by_ph[ph]))
         return out
 
+    def leaks(self, text: str) -> list[str]:
+        """Labels of known raw values still present in `text`. Last check before anything leaves the gateway.
+        Bare given names are skipped: a title like "Anh" legitimately stays next to its placeholder."""
+        found = set()
+        for ph, forms in self.forms.items():
+            label = PLACEHOLDER.match(ph).group(1)
+            for form in forms:
+                if len(form.split()) < 2 and not any(c.isdigit() or c == "@" for c in form):
+                    continue
+                flags = re.I if label == "Customer" else 0
+                if re.search(rf"(?<!\w){re.escape(form)}(?!\w)", text, flags):
+                    found.add(label)
+        return sorted(found)
+
 
 # ponytail: in-memory, per process, lost on restart and never evicted; move to Redis with a TTL for multi-worker.
 VAULTS: dict[str, Vault] = {}

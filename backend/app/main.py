@@ -1,21 +1,27 @@
 import asyncio
 import copy
+import json
 import logging
 import os
 import time
+import unicodedata
 import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import torch
-from fastapi import FastAPI, Form, UploadFile
+from fastapi import FastAPI, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
-from app import ai_llm, ai_ner, config, pii
-from app.mask import VAULTS, Vault
+from app import ai_llm, ai_ner, assistant, config, pii
+from app.entity import Entity
+from app.mask import VAULTS, Vault, apply_overrides
 from app.pdf import PdfError, extract_text
 
 log = logging.getLogger("veilguard")
@@ -82,12 +88,32 @@ def get_config():
         "warmup_s": MODELS["warmup_s"],
         "errors": MODELS["errors"],
         "hf_offline": os.environ.get("HF_HUB_OFFLINE") == "1",
+        "assistant": assistant_mode(),
     }
+
+
+def assistant_mode() -> str:
+    return "local" if config.ASSISTANT == "local" and MODELS["llm"] is not None else "echo"
+
+
+def audit(event: str, ents: list[Entity] = (), **fields):
+    """Append one JSON line: labels, counts, sources, timings. Never text or values."""
+    row = {"ts": datetime.now().isoformat(timespec="seconds"), "event": event, **fields}
+    if ents:
+        row["labels"] = dict(Counter(e.label for e in ents))
+        row["sources"] = dict(Counter("+".join(e.sources or (e.source,)) for e in ents))
+    try:
+        config.AUDIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+        with open(config.AUDIT_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except OSError:
+        log.exception("audit log write failed")
 
 
 GPU_LOCK = asyncio.Lock()  # ponytail: one inference at a time on the shared GPU; add a batch queue for many users
 # ponytail: in-memory, never evicted; fine for a demo box, needs a TTL store before real multi-user use.
 ATTACHMENTS: dict[str, dict] = {}
+HISTORY: dict[str, list[dict]] = {}  # conversation_id -> masked messages exactly as sent to the simulated AI
 
 
 @app.post("/api/scan")
@@ -123,11 +149,14 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
         VAULTS[conversation_id] = Vault()
     preview = copy.deepcopy(VAULTS[conversation_id]).mask(text, ents)  # preview must not consume placeholders
     attachment_id = uuid.uuid4().hex
-    ATTACHMENTS[attachment_id] = {"conversation_id": conversation_id, "text": text, "entities": ents}
+    ATTACHMENTS[attachment_id] = {"conversation_id": conversation_id, "text": text, "entities": ents,
+                                  "pages": len(pages)}
 
     stats = dict(Counter(e.label for e in ents))
     log.info("scan ok: %d pages, %d chars, %s, layers=%s, mode=%s, %d ms", len(pages), len(text), stats,
              info["layers"], info["mode"], took_ms)  # labels + counts only, never values
+    audit("scan", ents, conversation_id=conversation_id, mode=info["mode"], layers=info["layers"],
+          pages=len(pages), chars=len(text), ms=took_ms, warnings=len(pre_warnings + info["warnings"]))
     return {
         "blocked": False,
         "conversation_id": conversation_id,
@@ -145,6 +174,102 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
         "masked_preview": preview,
         "stats": stats,
     }
+
+
+class PreviewIn(BaseModel):
+    attachment_id: str
+    overrides: dict | None = None
+
+
+def _attachment_entities(attachment_id: str, overrides: dict | None, conversation_id: str | None = None):
+    att = ATTACHMENTS.get(attachment_id)
+    if att is None or (conversation_id and att["conversation_id"] != conversation_id):
+        raise HTTPException(404, "Không tìm thấy file đính kèm")
+    try:
+        return att, apply_overrides(att["text"], att["entities"], overrides)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/preview")
+def preview(req: PreviewIn):
+    """Exactly what the AI would see for this attachment after the user's review (vault is not consumed)."""
+    att, ents = _attachment_entities(req.attachment_id, req.overrides)
+    masked = copy.deepcopy(VAULTS[att["conversation_id"]]).mask(att["text"], ents)
+    return {"masked_preview": masked, "count": len(ents)}
+
+
+class ChatIn(BaseModel):
+    conversation_id: str | None = None
+    message: str = ""
+    attachment_id: str | None = None
+    overrides: dict | None = None
+
+
+@app.post("/api/chat")
+async def chat(req: ChatIn):
+    """Mask everything server-side (document + typed text), verify nothing known leaks, then stream the simulated
+    AI's reply as NDJSON: meta -> delta* -> done{masked, display, payload} (or error)."""
+    message = unicodedata.normalize("NFC", req.message).strip()
+    att, doc_ents = (None, [])
+    if req.attachment_id:
+        att, doc_ents = _attachment_entities(req.attachment_id, req.overrides, req.conversation_id)
+        cid = att["conversation_id"]
+    elif req.conversation_id in VAULTS:
+        cid = req.conversation_id
+    else:
+        cid = uuid.uuid4().hex
+        VAULTS[cid] = Vault()
+    if not message and att is None:
+        raise HTTPException(400, "Tin nhắn trống")
+    vault = VAULTS[cid]
+    t0 = time.perf_counter()
+
+    masked_doc = vault.mask(att["text"], doc_ents) if att else None  # document first: its values become "known"
+    msg_ents, mode = [], None
+    if message:
+        llm = MODELS["llm"]
+        try:
+            async with GPU_LOCK:
+                deadline = time.monotonic() + config.DEEP_TIMEOUT_S if llm else None
+                msg_ents, info = await run_in_threadpool(pii.detect, message, MODELS["ner"], llm, deadline)
+            mode = info["mode"]
+        except Exception:  # fail closed: if we can't check the message, it doesn't go out
+            log.exception("detection failed on chat message")
+            raise HTTPException(503, "Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn")
+        msg_ents = pii.merge(msg_ents + vault.known_entities(message))
+    masked_q = vault.mask(message, msg_ents) if message else "Hãy tóm tắt tài liệu này."
+    content = (f"<tài liệu>\n{masked_doc}\n</tài liệu>\n\n{masked_q}" if att else masked_q)
+
+    history = HISTORY.setdefault(cid, [])
+    payload = {"system": assistant.SYSTEM_PROMPT, "messages": history + [{"role": "user", "content": content}]}
+    leaked = vault.leaks("\n".join(m["content"] for m in payload["messages"]))
+    if leaked:  # defense in depth: should never happen, and if it does nothing leaves
+        log.error("leak guard blocked chat: labels=%s", leaked)
+        audit("chat_blocked", conversation_id=cid, leaked_labels=leaked)
+        raise HTTPException(422, f"VeilGuard chặn tin nhắn: còn dữ liệu thật chưa được che ({', '.join(leaked)})")
+    history.append(payload["messages"][-1])
+    audit("chat", doc_ents + msg_ents, conversation_id=cid, attachment=bool(att), message_mode=mode,
+          assistant=assistant_mode(), ms=round((time.perf_counter() - t0) * 1000))
+
+    async def stream():
+        yield json.dumps({"type": "meta", "conversation_id": cid, "masked_message": masked_q,
+                          "masked_count": len(doc_ents) + len(msg_ents)}, ensure_ascii=False) + "\n"
+        parts = []
+        try:
+            async for piece in assistant.reply(assistant_mode(), payload, MODELS["llm"], GPU_LOCK):
+                parts.append(piece)
+                yield json.dumps({"type": "delta", "text": piece}, ensure_ascii=False) + "\n"
+        except Exception:
+            log.exception("assistant failed")
+            yield json.dumps({"type": "error", "message": "AI giả lập gặp lỗi"}, ensure_ascii=False) + "\n"
+            return
+        masked = "".join(parts)
+        history.append({"role": "assistant", "content": masked})  # kept masked: next turn re-sends it as-is
+        yield json.dumps({"type": "done", "masked": masked, "display": vault.unmask(masked), "payload": payload},
+                         ensure_ascii=False) + "\n"
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 if config.FRONTEND_DIR and Path(config.FRONTEND_DIR).is_dir():
