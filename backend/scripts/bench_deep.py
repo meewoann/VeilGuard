@@ -43,10 +43,13 @@ def parse_value(v: str):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--label", required=True)
+    ap.add_argument("--profile", help="apply an ai_llm profile before --set overrides")
     ap.add_argument("--repeat", type=int, default=5)
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     ap.add_argument("--holdout", action="store_true", help="also score the hold-out set (one run per doc)")
     args = ap.parse_args()
+    if args.profile:
+        ai_llm.apply_profile(args.profile)
     overrides = {k: parse_value(v) for k, v in (s.split("=", 1) for s in args.set)}
     for k, v in overrides.items():
         if not hasattr(ai_llm, k):
@@ -55,7 +58,7 @@ def main():
 
     fixtures = eval_layers.load_fixtures()
     ner = ai_ner.load(0)
-    llm = ai_llm.LLM(ai_llm.MODEL)
+    llm = ai_llm.load()
     for _, text, _ in fixtures[:1]:
         pii.detect(text, ner, llm)  # warm-up (CUDA kernels, caches)
     torch.cuda.reset_peak_memory_stats()
@@ -86,8 +89,10 @@ def main():
     commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, cwd=BACKEND).stdout.strip()
     row = {
         "label": args.label, "commit": commit, "ts": time.strftime("%Y-%m-%d %H:%M:%S"), "repeat": args.repeat,
-        "model": ai_llm.MODEL, "settings": {k: getattr(ai_llm, k) for k in ("CHUNK_CHARS", "BATCH", "MAX_NEW_TOKENS")} | overrides,
+        "profile": ai_llm.PROFILE, "backend": llm.backend, "model": llm.name,
+        "settings": {k: getattr(ai_llm, k) for k in ("OUTPUT_FORMAT", "CHUNK_CHARS", "BATCH", "PROMPT_LOOKUP")} | overrides,
         "vram_peak_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+        "gpu_used_gb": round((lambda f, t: (t - f) / 2**30)(*torch.cuda.mem_get_info()), 2),  # whole GPU incl. llama.cpp
         "files": per_file, "recall_all": round(r["recall_all"], 4), "recall_no_ctx": round(r["recall"], 4),
         "precision": round(r["precision"], 4), "by_label": {k: round(v, 3) for k, v in r["by_label"].items()},
     }
@@ -98,7 +103,8 @@ def main():
     with open(OUT, "a") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    print(f"== {args.label} @ {commit}  model={ai_llm.MODEL}  settings={row['settings']}  vram={row['vram_peak_gb']} GB")
+    print(f"== {args.label} @ {commit}  profile={ai_llm.PROFILE} backend={llm.backend} model={llm.name}\n"
+          f"   settings={row['settings']}  GPU used {row['gpu_used_gb']} GB (torch peak {row['vram_peak_gb']} GB)")
     for name, d in per_file.items():
         print(f"  {name:28} {d['chars']:5} ch  mean {d['mean_s']:6.2f}s  p95 {d['p95_s']:6.2f}s  "
               f"calls {d['calls']}  tok in/out {d['in_tokens']}/{d['out_tokens']} (max_out {d['max_out']})")
