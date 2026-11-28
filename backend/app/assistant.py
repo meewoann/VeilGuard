@@ -5,7 +5,6 @@ local: the on-device Qwen answers the masked conversation, proving anonymized te
 """
 import asyncio
 import re
-import threading
 
 from fastapi.concurrency import run_in_threadpool
 
@@ -52,21 +51,13 @@ async def stream_echo(payload: dict):
 
 
 async def stream_local(llm, payload: dict, gpu_lock: asyncio.Lock, max_new_tokens: int = 700):
-    from transformers import TextIteratorStreamer
-
+    """The on-device model answers the masked conversation (works with either LLM backend)."""
     msgs = [{"role": "system", "content": payload["system"]}] + payload["messages"]
     async with gpu_lock:
-        prompt = llm.tok.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-        enc = llm.tok([prompt], return_tensors="pt").to("cuda")
-        streamer = TextIteratorStreamer(llm.tok, skip_prompt=True, skip_special_tokens=True)
-        worker = threading.Thread(target=llm.model.generate, kwargs={
-            **enc, "streamer": streamer, "max_new_tokens": max_new_tokens, "do_sample": False})
-        worker.start()
-        tokens = iter(streamer)
-        while (piece := await run_in_threadpool(next, tokens, None)) is not None:
+        pieces = iter(llm.stream_chat(msgs, max_new_tokens))
+        while (piece := await run_in_threadpool(next, pieces, None)) is not None:
             if piece:
                 yield piece
-        worker.join()
 
 
 def reply(mode: str, payload: dict, llm, gpu_lock: asyncio.Lock):

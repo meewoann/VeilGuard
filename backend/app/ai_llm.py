@@ -3,11 +3,13 @@ roles), validated so it can never invent text. Runs on the GPU; nothing leaves t
 import json
 import logging
 import re
+import threading
 import time
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from app import config
 from app.entity import LABELS, Entity
 
 log = logging.getLogger("veilguard.llm")
@@ -134,44 +136,27 @@ def chunks(text: str) -> list[tuple[int, str]]:
     return [(c[0][0], "".join(t for _, t in c)) for c in out if "".join(t for _, t in c).strip()]
 
 
-class LLM:
-    def __init__(self, name: str | None = None):
-        name = name or MODEL  # read at load time so a profile/override can pick the model
-        self.tok = AutoTokenizer.from_pretrained(name)
-        self.tok.padding_side = "left"  # batched generation
-        self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16).to("cuda")
-        if COMPILE:
-            self.model.forward = torch.compile(self.model.forward, dynamic=True)
-        self.stats: list[dict] = []  # per generate() call of the last detect(): token counts + seconds
+class _Detector:
+    """Shared loop: chunk -> generate -> parse -> validate. Backends provide generate(), _plan(), stream_chat()."""
+    name = ""
+    backend = ""
+    stats: list[dict]
 
-    def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS, **gen_kwargs) -> list[str]:
-        prompts = [self.tok.apply_chat_template(
-            [{"role": "system", "content": system_prompt()}, {"role": "user", "content": t}],
-            tokenize=False, add_generation_prompt=True, enable_thinking=False) for t in texts]
-        enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
-        t0 = time.perf_counter()
-        with torch.inference_mode():
-            out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False, **gen_kwargs)
-        gen = out[:, enc["input_ids"].shape[1]:]
-        n_out = (gen != self.model.generation_config.pad_token_id).sum(dim=1).tolist()
-        self.stats.append({"batch": len(texts), "in_tokens": int(enc["attention_mask"].sum()),
-                           "out_tokens": int(sum(n_out)), "max_out": int(max(n_out)),
-                           "s": round(time.perf_counter() - t0, 3)})
-        return self.tok.batch_decode(gen, skip_special_tokens=True)
+    def _plan(self) -> tuple[int, dict]:
+        return 1, {}
 
-    def raw_entities(self, chunk: str, max_new_tokens: int = MAX_NEW_TOKENS) -> list[dict]:
+    def raw_entities(self, chunk: str, max_new_tokens: int | None = None) -> list[dict]:
         """Unvalidated [{label, text}] for one chunk (smoke tests / warm-up)."""
-        return [{"label": lb, "text": tx} for lb, tx in parse(self.generate([chunk], max_new_tokens)[0]) or []]
+        raw = self.generate([chunk], max_new_tokens or MAX_NEW_TOKENS)[0]
+        return [{"label": lb, "text": tx} for lb, tx in parse(raw) or []]
 
     def detect(self, text: str, deadline: float | None = None) -> list[Entity]:
-        """Validated entities for the whole text. Raises DeadlineExceeded between batches (never mid-GPU-call)."""
+        """Validated entities for the whole text. Raises DeadlineExceeded between batches (never mid-GPU-call).
+        Every chunk of the document is read by the model; nothing is skipped."""
         pieces = chunks(text)
         ents, parse_fail = [], 0
         self.stats = []
-        batch_size, gen_kwargs = BATCH, {}
-        if PROMPT_LOOKUP:
-            batch_size = 1
-            gen_kwargs = {"prompt_lookup_num_tokens": PROMPT_LOOKUP, "max_matching_ngram_size": LOOKUP_NGRAM}
+        batch_size, gen_kwargs = self._plan()
         for i in range(0, len(pieces), batch_size):
             if deadline is not None and time.monotonic() > deadline:
                 raise DeadlineExceeded(f"deep scan quá thời gian ({i}/{len(pieces)} đoạn)")
@@ -185,3 +170,91 @@ class LLM:
         if parse_fail:
             log.warning("llm_parse_fail chunks=%d/%d", parse_fail, len(pieces))  # count only, never content
         return ents
+
+
+class LLM(_Detector):
+    """Hugging Face transformers backend (fp16 on the GPU)."""
+    backend = "transformers"
+
+    def __init__(self, name: str | None = None):
+        self.name = name or MODEL  # read at load time so a profile/override can pick the model
+        self.tok = AutoTokenizer.from_pretrained(self.name)
+        self.tok.padding_side = "left"  # batched generation
+        self.model = AutoModelForCausalLM.from_pretrained(self.name, dtype=torch.float16).to("cuda")
+        if COMPILE:
+            self.model.forward = torch.compile(self.model.forward, dynamic=True)
+        self.stats: list[dict] = []  # per generate() call of the last detect(): token counts + seconds
+
+    def _plan(self) -> tuple[int, dict]:
+        if PROMPT_LOOKUP:
+            return 1, {"prompt_lookup_num_tokens": PROMPT_LOOKUP, "max_matching_ngram_size": LOOKUP_NGRAM}
+        return BATCH, {}
+
+    def generate(self, texts: list[str], max_new_tokens: int | None = None, **gen_kwargs) -> list[str]:
+        prompts = [self.tok.apply_chat_template(
+            [{"role": "system", "content": system_prompt()}, {"role": "user", "content": t}],
+            tokenize=False, add_generation_prompt=True, enable_thinking=False) for t in texts]
+        enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
+        t0 = time.perf_counter()
+        with torch.inference_mode():
+            out = self.model.generate(**enc, max_new_tokens=max_new_tokens or MAX_NEW_TOKENS, do_sample=False,
+                                      **gen_kwargs)
+        gen = out[:, enc["input_ids"].shape[1]:]
+        n_out = (gen != self.model.generation_config.pad_token_id).sum(dim=1).tolist()
+        self.stats.append({"batch": len(texts), "in_tokens": int(enc["attention_mask"].sum()),
+                           "out_tokens": int(sum(n_out)), "max_out": int(max(n_out)),
+                           "s": round(time.perf_counter() - t0, 3)})
+        return self.tok.batch_decode(gen, skip_special_tokens=True)
+
+    def stream_chat(self, messages: list[dict], max_new_tokens: int = 700):
+        """Sync generator of text pieces for a chat (used by the simulated assistant in `local` mode)."""
+        from transformers import TextIteratorStreamer
+        prompt = self.tok.apply_chat_template(messages, tokenize=False, add_generation_prompt=True,
+                                              enable_thinking=False)
+        enc = self.tok([prompt], return_tensors="pt").to("cuda")
+        streamer = TextIteratorStreamer(self.tok, skip_prompt=True, skip_special_tokens=True)
+        worker = threading.Thread(target=self.model.generate, kwargs={
+            **enc, "streamer": streamer, "max_new_tokens": max_new_tokens, "do_sample": False})
+        worker.start()
+        yield from streamer
+        worker.join()
+
+
+# One flag switches every speed setting. "baseline" is the configuration before the perf work.
+PROFILES = {
+    "baseline": {"BACKEND": "transformers", "MODEL": "Qwen/Qwen3-4B-Instruct-2507", "OUTPUT_FORMAT": "json",
+                 "CHUNK_CHARS": 1200, "BATCH": 4, "PROMPT_LOOKUP": 0},
+    "hf-fast": {"BACKEND": "transformers", "MODEL": "Qwen/Qwen3-4B-Instruct-2507", "OUTPUT_FORMAT": "lines",
+                "CHUNK_CHARS": 2400, "BATCH": 4, "PROMPT_LOOKUP": 20, "LOOKUP_NGRAM": 3},
+    "fast": {"BACKEND": "llama.cpp", "GGUF_REPO": "bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF",
+             "GGUF_FILE": "Qwen_Qwen3-4B-Instruct-2507-Q8_0.gguf", "OUTPUT_FORMAT": "lines",
+             "CHUNK_CHARS": 2400, "PROMPT_LOOKUP": 10},
+}
+BACKEND = "transformers"
+GGUF_REPO = GGUF_FILE = ""
+PROFILE = ""
+
+
+def apply_profile(name: str):
+    global PROFILE
+    if name not in PROFILES:
+        raise ValueError(f"unknown LLM profile {name!r}; choose one of {sorted(PROFILES)}")
+    globals().update(PROFILES[name])
+    PROFILE = name
+
+
+def load() -> _Detector:
+    """Model for the active profile. If llama.cpp isn't installed, fall back to the fastest transformers
+    profile (still the same AI layer, just slower) and say so."""
+    if BACKEND == "llama.cpp":
+        try:
+            from app.ai_llm_gguf import GgufLLM
+            return GgufLLM()
+        except ImportError as e:
+            log.warning("llama.cpp backend unavailable (%s); falling back to profile hf-fast", e)
+            apply_profile("hf-fast")
+    return LLM()
+
+
+apply_profile(config.LLM_PROFILE)
+COMPILE = COMPILE or config.LLM_COMPILE
