@@ -132,7 +132,8 @@ def chunks(text: str) -> list[tuple[int, str]]:
 
 
 class LLM:
-    def __init__(self, name: str = MODEL):
+    def __init__(self, name: str | None = None):
+        name = name or MODEL  # read at load time so a profile/override can pick the model
         self.tok = AutoTokenizer.from_pretrained(name)
         self.tok.padding_side = "left"  # batched generation
         self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16).to("cuda")
@@ -141,7 +142,7 @@ class LLM:
     def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS, **gen_kwargs) -> list[str]:
         prompts = [self.tok.apply_chat_template(
             [{"role": "system", "content": system_prompt()}, {"role": "user", "content": t}],
-            tokenize=False, add_generation_prompt=True) for t in texts]
+            tokenize=False, add_generation_prompt=True, enable_thinking=False) for t in texts]
         enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
         t0 = time.perf_counter()
         with torch.inference_mode():
