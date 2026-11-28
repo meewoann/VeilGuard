@@ -35,6 +35,28 @@ label thuộc:
 - Income: số tiền lương/thu nhập của một cá nhân, chép kèm đơn vị (ví dụ "12.000.000 đồng/tháng")
 "text" phải được chép NGUYÊN VĂN từ văn bản. Không đưa tên công ty, ngân hàng, bệnh viện, cơ quan nhà nước, địa danh công cộng, doanh thu công ty."""
 
+# Prompt v6: same instructions and labels as v5, but a line format instead of JSON (~9 fewer output tokens per
+# entity) and "each value once" (validate() already maps every occurrence). OUTPUT_FORMAT picks the prompt.
+SYSTEM_PROMPT_LINES = """Bạn là bộ lọc dữ liệu nhạy cảm (PII) cho văn bản tiếng Việt. Đọc từng dòng và liệt kê MỌI thông tin nhạy cảm (tên người, ngày sinh, số giấy tờ, SĐT, email, tài khoản, mã số thuế, địa chỉ, bệnh, thu nhập), kể cả người thứ hai, thứ ba. Mỗi giá trị chỉ ghi một lần.
+Trả lời DUY NHẤT theo dạng mỗi dòng một mục:
+Nhãn: đoạn văn bản chép nguyên văn
+Nếu không có gì nhạy cảm, chỉ trả lời: KHÔNG
+Nhãn thuộc:
+- Customer: tên người (cả bên ký, người bảo lãnh, cán bộ, người quản lý) và tên gọi tắt như "anh Tuấn", "chị Mai"
+- IdentityNumber: số CCCD/CMND/hộ chiếu · Phone · Email · BankAccount: số tài khoản · TaxCode: chỉ phần số của mã số thuế
+- Address: địa chỉ cụ thể của một cá nhân (không phải tỉnh/thành đứng riêng, không phải địa chỉ cửa hàng/công ty)
+- DateOfBirth: ngày sinh của một người, chép phần ngày (ví dụ "05/09/1979")
+- Health: tên bệnh hoặc tình trạng sức khỏe, chép ngắn gọn (ví dụ "đái tháo đường")
+- Income: số tiền lương/thu nhập của một cá nhân, chép kèm đơn vị (ví dụ "12.000.000 đồng/tháng")
+Đoạn văn bản phải được chép NGUYÊN VĂN. Không đưa tên công ty, ngân hàng, bệnh viện, cơ quan nhà nước, địa danh công cộng, doanh thu công ty."""
+OUTPUT_FORMAT = "json"  # "json" (prompt v5) | "lines" (prompt v6)
+LINE = re.compile(r"^\s*(?:[-*]\s*)?([A-Za-z]+)\s*:\s*(.+?)\s*$", re.M)
+
+
+def system_prompt() -> str:
+    return SYSTEM_PROMPT_LINES if OUTPUT_FORMAT == "lines" else SYSTEM_PROMPT
+
+
 # Tolerant parsing: pull every complete {"label": .., "text": ..} object, even from truncated/malformed JSON.
 OBJ = re.compile(r'\{\s*"label"\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*"text"\s*:\s*"((?:[^"\\]|\\.)*)"\s*\}')
 
@@ -63,6 +85,9 @@ def parse(raw: str) -> list[tuple[str, str]] | None:
         except json.JSONDecodeError:
             continue
     if found or '"entities"' in raw:
+        return found
+    found = [(lb, tx.strip().strip('"“”')) for lb, tx in LINE.findall(raw)]  # line format (prompt v6)
+    if found or raw.strip().upper().startswith("KHÔNG"):
         return found
     return None
 
@@ -115,7 +140,7 @@ class LLM:
 
     def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS, **gen_kwargs) -> list[str]:
         prompts = [self.tok.apply_chat_template(
-            [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": t}],
+            [{"role": "system", "content": system_prompt()}, {"role": "user", "content": t}],
             tokenize=False, add_generation_prompt=True) for t in texts]
         enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
         t0 = time.perf_counter()
