@@ -13,3 +13,24 @@ logs/
 # generated test data (rebuilt by backend/tests/conftest.py)
 backend/fixtures/*.pdf
 backend/fixtures/expected.json
+
+# secrets (keep the example)
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+
+# models & large data (models live in ~/.cache/huggingface, never in git)
+models/
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.onnx
+data/
+datasets/
+*.parquet
+
+# logs
+*.log

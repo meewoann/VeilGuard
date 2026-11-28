@@ -6,6 +6,7 @@ Gateway dùng AI chạy trên máy để chặn PDF chứa dữ liệu nhạy c�
 - Trả lời người dùng bằng tiếng Việt.
 
 ## Git
+- **Tuân theo `CONTRIBUTING.md`** (nhánh theo việc, không commit thẳng lên main = `master`, merge `--no-ff` khi test + eval xanh).
 - **Chỉnh sửa gì cũng commit** (mỗi commit một thay đổi logic, prefix `feat:/fix:/test:/docs:/chore:/refactor:`, message tiếng Anh, test xanh trước khi commit).
 - Repo **chỉ ở local**: không thêm remote, không push.
 - File sinh ra không commit: `.venv/`, `.env`, `logs/`, PDF fixture + `expected.json` (test tự sinh lại).
