@@ -106,15 +106,22 @@ class LLM:
         self.tok = AutoTokenizer.from_pretrained(name)
         self.tok.padding_side = "left"  # batched generation
         self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16).to("cuda")
+        self.stats: list[dict] = []  # per generate() call of the last detect(): token counts + seconds
 
     def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS) -> list[str]:
         prompts = [self.tok.apply_chat_template(
             [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": t}],
             tokenize=False, add_generation_prompt=True) for t in texts]
         enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
+        t0 = time.perf_counter()
         with torch.inference_mode():
             out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False)
-        return self.tok.batch_decode(out[:, enc["input_ids"].shape[1]:], skip_special_tokens=True)
+        gen = out[:, enc["input_ids"].shape[1]:]
+        n_out = (gen != self.model.generation_config.pad_token_id).sum(dim=1).tolist()
+        self.stats.append({"batch": len(texts), "in_tokens": int(enc["attention_mask"].sum()),
+                           "out_tokens": int(sum(n_out)), "max_out": int(max(n_out)),
+                           "s": round(time.perf_counter() - t0, 3)})
+        return self.tok.batch_decode(gen, skip_special_tokens=True)
 
     def raw_entities(self, chunk: str, max_new_tokens: int = MAX_NEW_TOKENS) -> list[dict]:
         """Unvalidated [{label, text}] for one chunk (smoke tests / warm-up)."""
@@ -124,6 +131,7 @@ class LLM:
         """Validated entities for the whole text. Raises DeadlineExceeded between batches (never mid-GPU-call)."""
         pieces = chunks(text)
         ents, parse_fail = [], 0
+        self.stats = []
         for i in range(0, len(pieces), BATCH):
             if deadline is not None and time.monotonic() > deadline:
                 raise DeadlineExceeded(f"deep scan quá thời gian ({i}/{len(pieces)} đoạn)")
