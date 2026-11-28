@@ -10,6 +10,12 @@ def test_parse_tolerates_truncated_and_noisy_output():
     assert ai_llm.parse('{"entities":[{"label":"Customer","text":"A \\"B\\""}]}') == [("Customer", 'A "B"')]
 
 
+def test_parse_line_format():
+    raw = 'Customer: Lò Văn Sơn\n- Phone: "0912 345 678"\nHealth: tăng huyết áp\nghi chú lạc đề'
+    assert ai_llm.parse(raw) == [("Customer", "Lò Văn Sơn"), ("Phone", "0912 345 678"), ("Health", "tăng huyết áp")]
+    assert ai_llm.parse("KHÔNG") == [] and ai_llm.parse("Không.") == []
+
+
 def test_validate_drops_invented_spans():
     chunk = "Bên vay: Lò Văn Sơn, CCCD 014088007788."
     out = ai_llm.validate(chunk, 100, [
