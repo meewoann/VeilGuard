@@ -47,3 +47,22 @@ def test_chunks_cover_text_with_one_line_overlap(monkeypatch):
     assert pieces[0][0] == 0 and pieces[-1][0] + len(pieces[-1][1]) == len(text)  # full coverage
     for (o1, c1), (o2, _) in zip(pieces, pieces[1:]):
         assert o2 < o1 + len(c1)                                       # consecutive chunks overlap
+
+
+def test_fast_profile_falls_back_when_llamacpp_missing(monkeypatch):
+    import sys
+    monkeypatch.setitem(sys.modules, "app.ai_llm_gguf", None)  # makes the import raise ImportError
+    monkeypatch.setattr(ai_llm, "LLM", lambda: "transformers-model")
+    previous = ai_llm.PROFILE
+    try:
+        ai_llm.apply_profile("fast")
+        assert ai_llm.load() == "transformers-model"
+        assert ai_llm.PROFILE == "hf-fast" and ai_llm.PROMPT_LOOKUP == 20  # still the AI layer, just slower
+    finally:
+        ai_llm.apply_profile(previous)
+
+
+def test_unknown_profile_rejected():
+    import pytest
+    with pytest.raises(ValueError):
+        ai_llm.apply_profile("turbo")

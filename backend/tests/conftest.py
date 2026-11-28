@@ -30,7 +30,7 @@ def ner_model():
 def llm_model():
     _need_cuda()
     from app import ai_llm
-    return ai_llm.LLM()
+    return ai_llm.load()  # the active profile (VEILGUARD_LLM_PROFILE), so tests cover what ships
 
 
 @pytest.fixture(scope="session")
