@@ -16,6 +16,11 @@ MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 CHUNK_CHARS = 1200
 BATCH = 4
 MAX_NEW_TOKENS = 700
+# Prompt-lookup decoding: extraction output is mostly copied from the input, so draft tokens are taken from
+# matching n-grams in the prompt and verified in one forward pass (same greedy result, fewer steps).
+# 0 = off (batched generation). Only works with batch size 1, so chunks then run one after another.
+PROMPT_LOOKUP = 0
+LOOKUP_NGRAM = 3
 
 # Prompt v5: best of 5 variants on the fixtures (docs/step-3-ai-llm-context.md has the comparison).
 # Examples use generic values, not fixture data, to avoid tuning to the test set.
@@ -108,14 +113,14 @@ class LLM:
         self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16).to("cuda")
         self.stats: list[dict] = []  # per generate() call of the last detect(): token counts + seconds
 
-    def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS) -> list[str]:
+    def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS, **gen_kwargs) -> list[str]:
         prompts = [self.tok.apply_chat_template(
             [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": t}],
             tokenize=False, add_generation_prompt=True) for t in texts]
         enc = self.tok(prompts, return_tensors="pt", padding=True).to("cuda")
         t0 = time.perf_counter()
         with torch.inference_mode():
-            out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False)
+            out = self.model.generate(**enc, max_new_tokens=max_new_tokens, do_sample=False, **gen_kwargs)
         gen = out[:, enc["input_ids"].shape[1]:]
         n_out = (gen != self.model.generation_config.pad_token_id).sum(dim=1).tolist()
         self.stats.append({"batch": len(texts), "in_tokens": int(enc["attention_mask"].sum()),
@@ -132,11 +137,15 @@ class LLM:
         pieces = chunks(text)
         ents, parse_fail = [], 0
         self.stats = []
-        for i in range(0, len(pieces), BATCH):
+        batch_size, gen_kwargs = BATCH, {}
+        if PROMPT_LOOKUP:
+            batch_size = 1
+            gen_kwargs = {"prompt_lookup_num_tokens": PROMPT_LOOKUP, "max_matching_ngram_size": LOOKUP_NGRAM}
+        for i in range(0, len(pieces), batch_size):
             if deadline is not None and time.monotonic() > deadline:
                 raise DeadlineExceeded(f"deep scan quá thời gian ({i}/{len(pieces)} đoạn)")
-            batch = pieces[i:i + BATCH]
-            for (off, chunk), raw in zip(batch, self.generate([c for _, c in batch])):
+            batch = pieces[i:i + batch_size]
+            for (off, chunk), raw in zip(batch, self.generate([c for _, c in batch], **gen_kwargs)):
                 items = parse(raw)
                 if items is None:
                     parse_fail += 1
