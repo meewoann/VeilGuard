@@ -80,7 +80,7 @@ def main():
     fixtures = load_fixtures()
     gpu = torch.cuda.is_available()
     ner = ai_ner.load(0) if gpu else None
-    llm = ai_llm.LLM() if gpu else None
+    llm = ai_llm.load() if gpu else None  # active profile (VEILGUARD_LLM_PROFILE)
     if llm:
         llm.generate(["warm-up"], 5)
     results = {name: score(fixtures, fn) for name, fn in combos(ner, llm).items()}
