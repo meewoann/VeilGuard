@@ -23,6 +23,7 @@ Makefile    setup · models · dev · serve · test · test-fast · fixtures
 - **Luôn dùng `.venv`**, không cài gì bằng `pip3 install --user` (`~/.local` dùng chung với ROS). `make setup` tạo venv (máy thiếu ensurepip, không có sudo: pip được khởi tạo từ wheel).
 - `make dev` (127.0.0.1:8000) · `make serve` (0.0.0.0, người khác trong mạng truy cập) · `make test` · `make test-fast` (không cần GPU).
 - Model (cache ở `~/.cache/huggingface`): `NlpHUST/ner-vietnamese-electra-base`, `Qwen/Qwen3-4B-Instruct-2507`. Makefile đặt sẵn `HF_HUB_OFFLINE=1`.
+- UI: `.venv/bin/pip install -r backend/requirements-dev.txt` một lần, rồi `.venv/bin/python backend/scripts/ui_smoke.py` khi `make dev` đang chạy (Chrome headless chạy hết kịch bản demo). Tắt dev server trước `make test`: 2 bản model không vừa 12 GB VRAM.
 - Tắt server: `kill $(ss -ltnp | grep :8000 | grep -oP 'pid=\K\d+')` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell).
 
 ## Luật cứng

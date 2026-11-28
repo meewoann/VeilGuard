@@ -59,6 +59,13 @@ Stream the reply as newline-delimited JSON (`{"type":"delta","text":...}` … `{
 
 A right panel (toggle) showing the **exact JSON** the gateway sent to the LLM for the last turn: system prompt, masked messages. This is how a tester proves no raw PII left. Add a red banner if any value from the current vault appears in it (client-side check for the demo; the real guarantee is the server leak test).
 
+## As built (step 4)
+
+- Review preview comes from `POST /api/preview {attachment_id, overrides}`: the server's exact masked text, computed on a copy of the vault. Never compute placeholders client-side.
+- Layer filter = "what if this layer didn't exist": entities found only by hidden layers turn red **LỌT** in the original and appear raw in the preview; the send button is disabled until every layer is back on.
+- `/api/chat` runs a leak guard on the outgoing payload (known multi-word/numeric values) and answers 422 instead of sending.
+- `backend/scripts/ui_smoke.py` (Playwright + system Chrome, `backend/requirements-dev.txt`) drives the whole demo; run it after any UI change, with `make dev` running. Stop the dev server before `make test`: both load the models and two copies don't fit in 12 GB VRAM.
+
 ## Misc
 
 - Sidebar conversations kept in `localStorage` (display copies only, wrapped in try/catch). The server vault is the source of truth for masking.

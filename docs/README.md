@@ -95,7 +95,15 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 1 | ✅ | 2026-11-28 | 21 test xanh (gồm GPU), chạy trong `.venv` cách ly (torch 2.14 cu130). 2 model load offline trong ~4s, VRAM 8,05GB. Chưa commit git |
 | 2 | ✅ | 2026-11-28 | Fast mode (rules+NER+lan truyền): recall 1,00 (tên: rules 0,40 → 1,00), precision 0,96, 64ms. 44 test xanh. Tái cấu trúc BE/FE + Makefile + git |
 | 3 | ✅ | 2026-11-28 | Deep mode: recall 1,00 mọi nhãn (bệnh án/thu nhập 0 → 1,00), precision 0,97, 16,9s/hợp đồng. Prompt v5 tốt nhất trong 5 bản. 60 test xanh |
-| 4 | ⬜ | | |
+| 4 | ✅ | 2026-11-28 | UI chat + review + mô phỏng tắt lớp + payload inspector + AI giả lập echo/local. 74 test + UI smoke trên Chrome xanh. Sửa lỗi 1 người ra nhiều token (danh xưng) |
+
+## Việc tiếp theo (gợi ý)
+
+- OCR cho PDF scan (`tesseract-ocr-vie`) thay vì chặn.
+- Tăng tốc deep scan (llama.cpp/vLLM, model lượng tử hóa) và hàng đợi khi nhiều người dùng.
+- Extension trình duyệt chặn upload ngay trên web ChatGPT/Claude thật, gọi gateway này.
+- Bộ dữ liệu đánh giá lớn hơn (nhiều loại văn bản) để có số liệu thống kê thật.
+- Dockerfile + HTTPS + đăng nhập trước khi mở cho nhiều người dùng.
 
 ## Cách làm mỗi ngày
 
