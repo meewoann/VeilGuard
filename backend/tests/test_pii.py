@@ -54,6 +54,15 @@ def test_rules_only_fallback_reports_layers():
     assert {e.label for e in ents} == {"Customer", "IdentityNumber"}  # surname fallback active without NER
 
 
+def test_titles_stripped_so_one_person_gets_one_placeholder():
+    from app.mask import Vault
+    t = "Người bảo lãnh: bà Khổng Thị Lan Hương. Ký: Khổng Thị Lan Hương. Liên hệ chị Hương."
+    llm = FakeLLM([E("Customer", "bà Khổng Thị Lan Hương", t, "llm"), E("Customer", "chị Hương", t, "llm")])
+    ents, _ = pii.detect(t, llm=llm)
+    assert [e.text for e in ents] == ["Khổng Thị Lan Hương", "Khổng Thị Lan Hương", "Hương"]
+    assert Vault().mask(t, ents) == "Người bảo lãnh: bà [Customer_1]. Ký: [Customer_1]. Liên hệ chị [Customer_1]."
+
+
 def test_merge_prefers_specific_label_over_sensitive():
     t = "Mã số thuế: MST 8012345678."
     out = pii.merge([E("Sensitive", "MST 8012345678", t, "llm"), E("TaxCode", "8012345678", t, "rule")])

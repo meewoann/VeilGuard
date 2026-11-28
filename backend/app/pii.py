@@ -11,6 +11,7 @@ log = logging.getLogger("veilguard.pii")
 UNCERTAIN = 0.3  # score for spans the AI layers disagree on: still masked, flagged for the user to review
 
 TITLES = r"anh|chị|ông|bà|em|cô|chú|bác|cậu|dì|mợ|thím"
+TITLE_PREFIX = re.compile(rf"^(?:{TITLES})\s+(?=\S)", re.I)
 # Boundary tie-break only (after agreement and length): rules have exact formats, NER cleaner spans than LLM.
 PRIORITY = {"user": 5, "rule": 4, "ner": 3, "llm": 2, "vault": 1, "propagated": 0}
 
@@ -75,6 +76,14 @@ def propagate(text: str, ents: list[Entity]) -> list[Entity]:
     return merge(new)
 
 
+def strip_title(e: Entity) -> Entity:
+    """'bà Khổng Thị Lan Hương' -> 'Khổng Thị Lan Hương'. Layers disagree on whether the title belongs to the
+    span (the LLM keeps it, NER drops it); without this the same person gets two placeholders. The title itself
+    is not PII and stays visible, which also keeps the masked sentence natural ("bà [Customer_2]")."""
+    m = TITLE_PREFIX.match(e.text) if e.label == "Customer" else None
+    return replace(e, text=e.text[m.end():], start=e.start + m.end()) if m else e
+
+
 def flag_disagreements(ents: list[Entity]) -> list[Entity]:
     """An Address only the NER saw (no label anchor, and the LLM read it without confirming) is likely a public
     or business place ("số 1 Lê Lợi, TP Huế"). Keep it masked, lower the score so the UI asks the user."""
@@ -100,7 +109,7 @@ def detect(text: str, ner=None, llm=None, deadline: float | None = None) -> tupl
         except Exception as e:
             log.exception("llm layer failed")
             warnings.append(f"Lớp LLM lỗi ({type(e).__name__}), chỉ có kết quả fast")
-    ents = propagate(text, merge(cands))
+    ents = propagate(text, merge([strip_title(e) for e in cands]))
     if deep:
         ents = flag_disagreements(ents)
     return ents, {"mode": "deep" if deep else "fast", "layers": layers, "warnings": warnings}
