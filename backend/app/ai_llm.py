@@ -16,6 +16,9 @@ MODEL = "Qwen/Qwen3-4B-Instruct-2507"
 CHUNK_CHARS = 1200
 BATCH = 4
 MAX_NEW_TOKENS = 700
+# torch.compile(dynamic=True) on the forward pass: -12% on the contract (3.88s → 3.43s, identical output) but the
+# first compile takes ~4.5 min, so it is opt-in (long-running servers only).
+COMPILE = False
 # Prompt-lookup decoding: extraction output is mostly copied from the input, so draft tokens are taken from
 # matching n-grams in the prompt and verified in one forward pass (same greedy result, fewer steps).
 # 0 = off (batched generation). Only works with batch size 1, so chunks then run one after another.
@@ -137,6 +140,8 @@ class LLM:
         self.tok = AutoTokenizer.from_pretrained(name)
         self.tok.padding_side = "left"  # batched generation
         self.model = AutoModelForCausalLM.from_pretrained(name, dtype=torch.float16).to("cuda")
+        if COMPILE:
+            self.model.forward = torch.compile(self.model.forward, dynamic=True)
         self.stats: list[dict] = []  # per generate() call of the last detect(): token counts + seconds
 
     def generate(self, texts: list[str], max_new_tokens: int = MAX_NEW_TOKENS, **gen_kwargs) -> list[str]:
