@@ -91,6 +91,19 @@ make deploy           # Cloudflare Pages (cần `npx wrangler login` một lần
 - **Chrome trên Linux tắt WebGPU mặc định** (Windows/macOS bật sẵn): mở bình thường thì không có lớp LLM. Test E2E luôn chạy
   Chrome với cờ nên không thấy. App giờ hiện hướng dẫn: bật `chrome://flags/#enable-unsafe-webgpu` + `#enable-vulkan`, khởi động lại.
 
+## Cache model + PWA (2026-11-30)
+
+- **Chẩn đoán:** lúc khởi động gọi `persist()` + `estimate()`. Sidebar có dòng 💾 (còn được phép bao nhiêu GB, persisted
+  hay chưa) và mỗi model ghi rõ "đọc từ máy" hay "tải từ mạng" (kiểm tra **đủ mọi file** của model trong Cache Storage).
+  Cảnh báo đỏ khi hạn mức < 5 GB hoặc persisted = false. Ghi cache qua `env.customCache` để lỗi (quota…) hiện lên UI và console.
+- **PWA:** `manifest.webmanifest`, icon, `sw.js`, nút "⬇ Cài ứng dụng"; cài xong gọi lại `persist()`. Service worker chỉ cache
+  app shell + runtime đã pin phiên bản trên jsDelivr, không đụng request có body; model do Transformers.js tự cache.
+- **Dùng được khi đang tải:** rules ngay, NER sau vài giây (tài liệu đang mở tự quét lại), LLM tải nền với GB + tốc độ + ETA.
+  LLM xong: hộp kiểm tra và file đã duyệt chưa gửi đều tự quét sâu lại. Nhãn ⚡ Quét nhanh / 🧠 Quét sâu ở hộp kiểm tra,
+  chip đính kèm và tin nhắn.
+- **Đo:** mở lại Chrome 8,6 s, bản PWA 8,9 s (≤ 15 s), 0 file model tải lại. Chi tiết: `PERF_REPORT.md`. Không cần OPFS.
+- Kiểm tra: `.venv/bin/python backend/scripts/cache_check.py` (profile mới, tải ~4 GB) hoặc `--keep-profile`.
+
 ## Giới hạn / việc sau
 - Deep scan trên trình duyệt 11–28 s. Hướng tăng tốc: WebLLM (MLC) khi có bản Qwen3-4B-2507 chính thức, hoặc model nhỏ hơn
   fine-tune cho PII; KV-cache phần system prompt dùng lại giữa các đoạn.

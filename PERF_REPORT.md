@@ -119,3 +119,26 @@ VEILGUARD_LLM_PROFILE=baseline make test                 # 75 test, cả 3 profi
 6. **Chọn Q8_0 thay vì Q6_K/Q4** để giảm rủi ro độ chính xác. Q6/Q4 chưa thử và có thể nhanh hơn nữa.
 7. **Mặc định trên nhánh là `fast`,** có đường lùi về `hf-fast`. Đã chạy `make test` với cả 3 profile.
 8. **Tài nguyên đã thêm vào máy** (chỉ trong `.venv` và `~/.cache/huggingface`): `llama-cpp-python`, `diskcache`, `nvidia-cuda-runtime-cu12`, `nvidia-cublas-cu12`, `nvidia-cuda-nvrtc-cu12`, file GGUF Q8 (4 GB). Thêm Qwen3-1.7B và Qwen3-0.6B (khoảng 5 GB) chỉ dùng cho E5, có thể xoá khỏi cache nếu cần chỗ.
+
+---
+
+# Bản trình duyệt: cache model + PWA (2026-11-30, nhánh `feat/model-cache-ux`)
+
+Đo bằng `backend/scripts/cache_check.py` trên Chrome 158 (Linux, RTX 3060, WebGPU bật bằng cờ), profile mới tinh,
+`make web-serve` (Cloudflare Pages giả lập, cùng `_headers`). Kết quả gốc: `logs/perf/cache_check.json`.
+
+| Bước | Kết quả | Yêu cầu |
+|---|---|---|
+| Lần đầu: có kết quả quét nhanh (rules) sau khi mở PDF | 0,1 s | dùng được ngay |
+| Lần đầu: NER (254 MB) tải xong, tài liệu đang mở tự quét lại có NER | 7,5 s | |
+| Lần đầu: Qwen (3,7 GB) tải + khởi tạo, file đã duyệt tự quét sâu lại | 414 s (~9 MB/s) | tải nền, có tiến độ + ETA |
+| Ghi cache lỗi | 0 | |
+| **Đóng Chrome, mở lại: cả 2 model sẵn sàng** | **8,6 s** (NER 1,2 s, LLM 6,8 s), đọc từ máy, 0 file model tải lại | ≤ 15 s |
+| **Bản PWA đã cài (cửa sổ riêng, standalone)** | **8,9 s**, đọc từ máy, 0 file model tải lại | ≤ 15 s |
+| Hạn mức lưu trữ / đã dùng | 14 GB / 4 GB | cảnh báo nếu < 5 GB |
+| persisted (tab thường → sau khi cài app) | false → **true** | cảnh báo khi false |
+
+- Cache Storage ghi được file 2 GB của Qwen không lỗi và giữ qua lần mở lại → **không làm OPFS** (bước 4 chỉ làm khi bước 1
+  chỉ ra lỗi ghi file lớn). Nếu sau này có lỗi, `env.customCache` trong `frontend/local/worker.js` đã là chỗ cắm OPFS.
+- Chrome chỉ cấp persisted cho trang đã cài/được dùng nhiều: ở tab thường UI cảnh báo và gợi ý "Cài ứng dụng".
+- Cài qua CDP (`PWA.install`) mặc định mở trong tab; nút cài trên trang mở cửa sổ riêng, nên script đặt `displayMode: standalone`.
