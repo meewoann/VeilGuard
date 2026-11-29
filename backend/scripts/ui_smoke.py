@@ -26,7 +26,7 @@ SHOTS = ROOT / "logs" / "ui"
 FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 SERVER, NO_GPU = "--server" in FLAGS, "--no-gpu" in FLAGS
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/?api=server" if SERVER else "http://127.0.0.1:8080/")
+URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/?api=server" if SERVER else "http://127.0.0.1:8080/")  # make web-serve
 GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--use-angle=vulkan",
              "--window-position=-3000,0"]
 ALLOWED_HOSTS = ("cdn.jsdelivr.net", "huggingface.co", ".hf.co", ".huggingface.co")
@@ -73,7 +73,11 @@ def main():
             page.evaluate("() => api.preload()")
             t = time.time()
             want = "fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-4B + rules"
-            expect(page.locator("#status")).to_contain_text(want, timeout=MODEL_TIMEOUT_MS)
+            # settled = ready, or a layer turned unavailable (then fail now, not after the download timeout)
+            expect(page.locator("#status")).to_contain_text(
+                re.compile(r"deep: NER \+ Qwen3-4B \+ rules|fast: NER \+ rules|chỉ rules"), timeout=MODEL_TIMEOUT_MS)
+            cfg = page.evaluate("() => api.config()")
+            assert want in page.locator("#status").inner_text(), f"models not ready: {cfg['errors']}"
             print(f"models ready in {time.time() - t:.0f}s: {page.locator('#status').inner_text()!r}")
         page.screenshot(path=SHOTS / "1-welcome.png")
 

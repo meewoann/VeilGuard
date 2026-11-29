@@ -55,8 +55,8 @@ web:        ## static site in dist/ for Cloudflare Pages: frontend + NER model p
 	mkdir -p frontend/samples && cp $(addprefix backend/fixtures/,$(SAMPLES)) frontend/samples/
 	rm -rf dist && mkdir dist && cp -r $(addprefix frontend/,$(WEBFILES)) dist/
 
-web-serve:  ## serve the browser-only build like Pages would: http://127.0.0.1:8080 (no Python backend)
-	$(PY) -m http.server 8080 --bind 127.0.0.1 -d frontend
+web-serve: web ## serve dist/ like Pages does, _headers (CSP) included: http://127.0.0.1:8080 (no Python backend)
+	$(NODE) npx wrangler pages dev dist --ip 127.0.0.1 --port 8080
 
 deploy: web ## publish dist/ to Cloudflare Pages (free *.pages.dev + HTTPS). Once: `make setup-web` + `npx wrangler login`
 	@# new Pages projects are now delegated to Workers by default; --force keeps a classic Pages project (*.pages.dev)
