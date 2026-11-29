@@ -2,6 +2,8 @@
 
 Gateway dùng AI chạy trên máy để chặn PDF chứa dữ liệu nhạy cảm trước khi gửi lên AI: NER + LLM local (lõi) + rules (lưới an toàn) → thay bằng `[Label_N]` → gửi bản ẩn danh cho AI giả lập → khôi phục trong câu trả lời. Kèm UI chat mô phỏng để demo.
 
+Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Transformers.js WebGPU/WASM, Cloudflare Pages); backend Python là baseline (`?api=server`). Logic trong `frontend/local/pipeline.js` là port 1:1 của `backend/app`: sửa một bên thì sửa cả bên kia, `make test-web` phải xanh.
+
 - Kế hoạch + tiến độ: `docs/README.md`. Mỗi ngày làm 1 step (`docs/step-N-*.md`) qua skill `veilguard-daily-step`.
 - Trả lời người dùng bằng tiếng Việt.
 
@@ -26,6 +28,8 @@ Makefile    setup · models · dev · serve · test · test-fast · fixtures
 - Tốc độ lớp LLM: `VEILGUARD_LLM_PROFILE=fast` (llama.cpp Q8, cần `make setup-gguf`, tự lùi về `hf-fast` nếu thiếu) · `hf-fast` · `baseline`. Đo: `make bench PROFILE=…` (tắt dev server trước). Kết quả và lý do trong `PERF_REPORT.md`.
 - Model (cache ở `~/.cache/huggingface`): `NlpHUST/ner-vietnamese-electra-base`, `Qwen/Qwen3-4B-Instruct-2507` (fp16 + GGUF Q8 của bartowski). Makefile đặt sẵn `HF_HUB_OFFLINE=1`.
 - UI: `.venv/bin/pip install -r backend/requirements-dev.txt` một lần, rồi `.venv/bin/python backend/scripts/ui_smoke.py` khi `make dev` đang chạy (Chrome headless chạy hết kịch bản demo). Tắt dev server trước `make test`: 2 bản model không vừa 12 GB VRAM.
+- Bản trình duyệt: `make setup-web` (Node 22 vào `.tools/`, máy chỉ có node 12) · `make test-web` · `make web-serve` (8080, tĩnh) · `make web` (dist/) · `make deploy`. E2E: `ui_smoke.py` (GPU, cần DISPLAY=:1: Chrome headless trên Linux chỉ có GPU phần mềm) · `--no-gpu` · `--server`. Model NER ONNX: `backend/scripts/export_ner_onnx.py`. Chrome Linux/NVIDIA không có `shader-f16` → LLM chạy q4.
+- Server 8000 và Qwen trong Chrome không cùng vừa 12 GB VRAM: tắt một bên trước khi chạy bên kia.
 - Tắt server: `make stop` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell). `make dev`/`serve` từ chối chạy khi cổng đã có server (uvicorn load model trước khi bind cổng → tranh VRAM rồi treo, Ctrl+C không thoát).
 
 ## Luật cứng
