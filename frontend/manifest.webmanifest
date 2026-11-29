@@ -1,0 +1,17 @@
+{
+  "id": "./",
+  "name": "VeilGuard Chat",
+  "short_name": "VeilGuard",
+  "description": "Chặn PDF chứa dữ liệu nhạy cảm: AI chạy ngay trên máy bạn tìm và che thông tin trước khi gửi cho AI.",
+  "lang": "vi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b5bdb",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
