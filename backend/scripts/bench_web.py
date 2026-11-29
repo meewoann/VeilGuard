@@ -1,10 +1,12 @@
 """Old pipeline (Python server) vs new pipeline (in the browser): recall, precision, deep-scan latency, RAM, VRAM
 on the tuning + hold-out fixtures. Both go through their real entry point (POST /api/scan vs api.scan in the page).
 
-Needs: `make web-serve` (8080) and, for the comparison, a backend on 8000 (`make dev`). Browser runs use the same
-Chrome profile as ui_smoke.py (models cached). GPU mode needs a desktop session (DISPLAY).
-Run: .venv/bin/python backend/scripts/bench_web.py [--no-gpu] [--no-server]
-Writes logs/perf/web_vs_server.json.
+One side at a time (both 4B models don't fit a 12 GB GPU together); results are merged into one file:
+  --side server    needs `make dev` on 8000
+  --side browser   needs `make web-serve` on 8080 and nothing else on the GPU; same Chrome profile as ui_smoke.py
+                   (models cached). Needs a desktop session (DISPLAY). Add --no-gpu for Chrome without a GPU.
+Run: .venv/bin/python backend/scripts/bench_web.py --side server|browser [--no-gpu]
+Writes logs/perf/web_vs_server.json and prints both sides.
 """
 import base64
 import json
@@ -15,7 +17,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-import requests
+import httpx
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -26,7 +28,8 @@ from ui_smoke import GPU_FLAGS  # noqa: E402
 
 FX = ROOT / "backend" / "fixtures"
 WEB, SERVER = "http://127.0.0.1:8080/", "http://127.0.0.1:8000"
-NO_GPU, NO_SERVER = "--no-gpu" in sys.argv, "--no-server" in sys.argv
+NO_GPU = "--no-gpu" in sys.argv
+SIDE = sys.argv[sys.argv.index("--side") + 1] if "--side" in sys.argv else "browser"
 OUT = ROOT / "logs" / "perf" / "web_vs_server.json"
 
 
@@ -140,15 +143,15 @@ def bench_browser(sets) -> dict:
 
 def bench_server(sets) -> dict | None:
     try:
-        cfg = requests.get(f"{SERVER}/api/config", timeout=3).json()
-    except requests.RequestException:
+        cfg = httpx.get(f"{SERVER}/api/config", timeout=3).json()
+    except httpx.HTTPError:
         return None
     pid = int(subprocess.run(["bash", "-c", "ss -ltnp | grep ':8000 ' | grep -oP 'pid=\\K\\d+' | head -1"],
                              capture_output=True, text=True).stdout.strip())
     rows, times = [], {}
     for name, gold in sets:
         for run in ("cold", "warm"):
-            r = requests.post(f"{SERVER}/api/scan?mode=deep", files={"file": (name, (FX / name).read_bytes())}).json()
+            r = httpx.post(f"{SERVER}/api/scan?mode=deep", files={"file": (name, (FX / name).read_bytes())}, timeout=600).json()
             times.setdefault(name, {})[run] = r["took_ms"]
         times[name]["mode"] = r["mode"]
         rows.append(("\n\n".join(r["pages"]), gold, r["entities"]))
@@ -162,7 +165,9 @@ def main():
     import make_fixtures  # fixtures are generated, not committed
     make_fixtures.build()
     sets = fixtures()
-    res = {"server": None if NO_SERVER else bench_server(sets), "browser": bench_browser(sets)}
+    res = json.loads(OUT.read_text()) if OUT.exists() else {}
+    key = "server" if SIDE == "server" else "browser_cpu" if NO_GPU else "browser"
+    res[key] = bench_server(sets) if SIDE == "server" else bench_browser(sets)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(res, ensure_ascii=False, indent=1))
     for side, r in res.items():

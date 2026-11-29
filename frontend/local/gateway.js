@@ -17,7 +17,7 @@ pdfjs.GlobalWorkerOptions.workerPort = new Worker(
 const MAX_UPLOAD_BYTES = 20 * 2 ** 20;
 const DEEP_TIMEOUT_MS = 300_000;  // longer than the server's 120 s: user hardware varies a lot
 const ECHO_DELAY_MS = 10;
-const MIN_RAM_GB_FOR_LLM = 6;     // navigator.deviceMemory; the 4B model needs ~3-4 GB on top of the browser
+const MIN_RAM_GB_FOR_LLM = 8;     // navigator.deviceMemory (capped at 8 by browsers); Chrome holds ~10 GB with the 4B model loaded
 const CACHE = "veilguard-models-v1";
 const SIZES = { ner: 266, llm: { q4f16: 2889, q4: 3962 } };  // MB, for the UI
 
