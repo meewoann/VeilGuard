@@ -79,7 +79,7 @@ Makefile · .env.example · CLAUDE.md · package.json (chỉ tool dev: test Node
 
 ## Deploy cho người khác truy cập
 
-- **Public (step 5):** `make deploy` → Cloudflare Pages (miễn phí, `*.pages.dev`, HTTPS). Người dùng chỉ mở URL; AI chạy trên
+- **Public (step 5):** **https://veilguard.pages.dev** · `make deploy` → Cloudflare Pages (miễn phí, `*.pages.dev`, HTTPS). Người dùng chỉ mở URL; AI chạy trên
   máy họ, máy mình tắt web vẫn chạy. Cần `npx wrangler login` một lần.
 
 - **Trong mạng LAN:** `make serve` mở cổng 8000 trên `0.0.0.0`, người khác vào `http://<IP máy>:8000` (đã thử qua IP LAN).

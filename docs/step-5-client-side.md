@@ -39,6 +39,10 @@ Cache: Cache Storage của trình duyệt (`veilguard-models-v1`) + navigator.st
 - *Máy này (Linux + NVIDIA):* Chrome không bật `shader-f16` → LLM dùng bản q4 (3,8 GB) thay vì q4f16 (2,9 GB).
   Windows/macOS thường có f16.
 
+## Bản public
+
+**https://veilguard.pages.dev** (Cloudflare Pages, deploy 2026-11-29). Chỉ file tĩnh: máy chủ của mình tắt vẫn chạy.
+
 ## Chạy
 
 ```bash
@@ -79,6 +83,10 @@ make deploy           # Cloudflare Pages (cần `npx wrangler login` một lần
   (Transformers.js 4.3.2 dò `tokenizer_config.json` trên hub dù `local_files_only`, worker trả lời bằng file local).
 - **OOM GPU** (thử khi server cũ còn giữ 5,7 GB): worker được khởi động lại sạch, lượt deep trả kết quả NER + cảnh báo
   "không đủ bộ nhớ GPU", không treo, không gửi gì.
+
+- **Sau deploy:** lần đầu trên Pages mọi model lỗi vì `_headers` áp CSP cho cả worker mà thiếu `blob:` (onnxruntime nạp
+  module wasm qua blob URL). Server tĩnh local không gửi header nên không lộ. Đã thêm `blob:` vào `script-src`, `make web-serve`
+  chạy `wrangler pages dev` để test local đúng header như Pages. E2E trên https://veilguard.pages.dev xanh cả 2 chế độ.
 
 ## Giới hạn / việc sau
 - Deep scan trên trình duyệt 11–28 s. Hướng tăng tốc: WebLLM (MLC) khi có bản Qwen3-4B-2507 chính thức, hoặc model nhỏ hơn
