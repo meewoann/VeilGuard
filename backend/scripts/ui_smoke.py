@@ -1,31 +1,80 @@
-"""Drive the real UI in headless Chrome through the 3-minute demo script and screenshot each step.
+"""Drive the real UI in Chrome through the 3-minute demo script, screenshot each step, and audit the network.
 
-Needs a running server (`make dev`) and `.venv/bin/pip install -r backend/requirements-dev.txt`.
-Run: .venv/bin/python backend/scripts/ui_smoke.py [http://127.0.0.1:8000]
-Screenshots go to logs/ui/ (gitignored).
+  (default)   browser-only build (`make web-serve`, http://127.0.0.1:8080): models run in this Chrome on the GPU
+              (WebGPU). Needs a desktop session (DISPLAY): headless Chrome on Linux only gets a software GPU.
+              Models are cached in .tools/chrome-profile, so only the first run downloads them (~4.2 GB).
+  --no-gpu    same build, Chrome without any GPU: NER on the CPU (WASM), no LLM layer; checks it degrades honestly
+  --server    Python backend (`make dev`, http://127.0.0.1:8000/?api=server), the baseline
+
+Network audit (browser modes): every request must go to this site, the runtime CDN or the model hub, none may
+carry a body, and no URL may contain a value from the test document.
+Needs `.venv/bin/pip install -r backend/requirements-dev.txt`. Screenshots go to logs/ui/ (gitignored).
+Run: .venv/bin/python backend/scripts/ui_smoke.py [--server | --no-gpu] [URL]
 """
+import json
 import re
 import sys
+import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 FX = ROOT / "backend" / "fixtures"
 SHOTS = ROOT / "logs" / "ui"
-URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000"
+FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
+SERVER, NO_GPU = "--server" in FLAGS, "--no-gpu" in FLAGS
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/?api=server" if SERVER else "http://127.0.0.1:8080/")
+GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--use-angle=vulkan",
+             "--window-position=-3000,0"]
+ALLOWED_HOSTS = ("cdn.jsdelivr.net", "huggingface.co", ".hf.co", ".huggingface.co")
+MODEL_TIMEOUT_MS = 60 * 60_000  # first run downloads the models
+
+
+def audit_network(requests: list, secrets: list[str]) -> list[str]:
+    site = urlparse(URL).netloc
+    bad = []
+    for method, url, body in requests:
+        host = urlparse(url).netloc
+        if url.startswith(("blob:", "data:")):
+            continue
+        if host != site and not any(host == h or host.endswith(h) for h in ALLOWED_HOSTS):
+            bad.append(f"request to unexpected host: {method} {url[:120]}")
+        if body:
+            bad.append(f"request with a body: {method} {url[:120]}")
+        if any(s in url for s in secrets):
+            bad.append(f"sensitive value in URL: {url[:120]}")
+    return bad
 
 
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
-    errors = []
+    errors, requests = [], []
+    secrets = [g["text"] for g in json.loads((FX / "expected.json").read_text())["hop_dong_tin_dung.pdf"]]
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel="chrome", headless=True)
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        if SERVER:
+            ctx = p.chromium.launch(channel="chrome", headless=True).new_context(viewport={"width": 1440, "height": 900})
+        else:
+            profile = ROOT / ".tools" / ("chrome-profile-cpu" if NO_GPU else "chrome-profile")
+            ctx = p.chromium.launch_persistent_context(
+                profile, channel="chrome", headless=NO_GPU, viewport={"width": 1440, "height": 900},
+                args=["--disable-gpu"] if NO_GPU else GPU_FLAGS)
+        ctx.on("request", lambda r: requests.append((r.method, r.url, r.post_data_buffer)))
+        page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
         page.goto(URL)
-        expect(page.locator("#status")).to_contain_text("deep: NER + Qwen3-4B + rules", timeout=10_000)
+        if SERVER:
+            expect(page.locator("#status")).to_contain_text("deep: NER + Qwen3-4B + rules", timeout=10_000)
+        else:
+            expect(page.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
+            page.evaluate("() => api.preload()")
+            t = time.time()
+            want = "fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-4B + rules"
+            expect(page.locator("#status")).to_contain_text(want, timeout=MODEL_TIMEOUT_MS)
+            print(f"models ready in {time.time() - t:.0f}s: {page.locator('#status').inner_text()!r}")
         page.screenshot(path=SHOTS / "1-welcome.png")
 
         # 1. upload -> fast results immediately, deep results later
@@ -34,14 +83,18 @@ def main():
         expect(dlg).to_be_visible(timeout=10_000)
         expect(page.locator('mark.ent.lb-IdentityNumber[data-badge*="📏"]').first).to_be_visible()
         expect(page.locator('mark.ent.lb-Customer[data-badge*="🤖"]').first).to_be_visible()
-        expect(page.locator("#deepBar")).to_contain_text("đang phân tích")
-        page.screenshot(path=SHOTS / "2-review-fast.png")
-        expect(page.locator("#deepBar")).to_contain_text("Đã phân tích ngữ cảnh", timeout=120_000)
-        health = page.locator('mark.ent.lb-Health[data-badge*="🧠"]')
-        expect(health).to_have_count(1)
-        expect(page.locator("#previewView")).to_contain_text("[Health_1]")
-        expect(page.locator("#previewView")).not_to_contain_text("viêm gan B")
-        page.screenshot(path=SHOTS / "3-review-deep.png")
+        if NO_GPU:  # no LLM: the deep pass says so and the NER result stands (fail honest, never claim "deep")
+            expect(page.locator("#deepBar")).to_contain_text("Lớp LLM không khả dụng")
+            page.screenshot(path=SHOTS / "2-review-fast.png")
+        else:
+            expect(page.locator("#deepBar")).to_contain_text("đang phân tích")
+            page.screenshot(path=SHOTS / "2-review-fast.png")
+            expect(page.locator("#deepBar")).to_contain_text("Đã phân tích ngữ cảnh", timeout=300_000)
+            health = page.locator('mark.ent.lb-Health[data-badge*="🧠"]')
+            expect(health).to_have_count(1)
+            expect(page.locator("#previewView")).to_contain_text("[Health_1]")
+            expect(page.locator("#previewView")).not_to_contain_text("viêm gan B")
+            page.screenshot(path=SHOTS / "3-review-deep.png")
 
         # scroll sync: the same line sits at the top of both panes, in both directions
         top_lines = """() => {
@@ -64,14 +117,18 @@ def main():
         page.wait_for_timeout(300)
         assert page.locator("#origView").evaluate("el => el.scrollTop") <= 2, "original did not follow the preview"
 
-        # 2. switch the LLM layer off -> health/income would leak, sending is disabled
-        page.click('#layerFilters button[data-layer="llm"]')
-        expect(page.locator("mark.ent.lb-Health.leak")).to_have_count(1)
-        expect(page.locator("#previewView")).to_contain_text("viêm gan B")
+        # 2. switch a layer off -> what it found would leak, sending is disabled
+        layer = "ner" if NO_GPU else "llm"
+        page.click(f'#layerFilters button[data-layer="{layer}"]')
+        if not NO_GPU:
+            expect(page.locator("mark.ent.lb-Health.leak")).to_have_count(1)
+            expect(page.locator("#previewView")).to_contain_text("viêm gan B")
+        else:
+            expect(page.locator("mark.ent.leak").first).to_be_visible()
         expect(page.locator("#confirmReview")).to_be_disabled()
         page.screenshot(path=SHOTS / "4-simulate-no-llm.png")
-        page.click('#layerFilters button[data-layer="llm"]')
-        expect(page.locator("#previewView")).not_to_contain_text("viêm gan B")
+        page.click(f'#layerFilters button[data-layer="{layer}"]')
+        expect(page.locator("#confirmReview")).to_be_enabled()
 
         # 3. send the masked version + a question; reveal real values locally
         page.click("#confirmReview")
@@ -81,11 +138,14 @@ def main():
         ai = page.locator(".msg.ai").last
         expect(ai.locator(".reveal")).to_be_visible(timeout=60_000)
         expect(ai).to_contain_text("[Customer_1]")
-        expect(ai).to_contain_text("[Health_1]")
-        expect(ai).not_to_contain_text("viêm gan B")
+        if not NO_GPU:
+            expect(ai).to_contain_text("[Health_1]")
+            expect(ai).not_to_contain_text("viêm gan B")
         page.screenshot(path=SHOTS / "5-chat-masked.png")
         ai.locator(".reveal").click()
-        expect(ai).to_contain_text("viêm gan B")
+        expect(ai).to_contain_text("NGUYỄN VĂN ANH")
+        if not NO_GPU:
+            expect(ai).to_contain_text("viêm gan B")
         page.screenshot(path=SHOTS / "6-chat-revealed.png")
 
         # 4. payload inspector is clean; a scanned PDF is blocked
@@ -108,12 +168,17 @@ def main():
         page.set_viewport_size({"width": 390, "height": 844})
         page.wait_for_timeout(400)
         page.screenshot(path=SHOTS / "9-mobile.png")
-        browser.close()
+        ctx.close()
 
+    if not SERVER:
+        errors += audit_network(requests, secrets)
+        hosts = sorted({urlparse(u).netloc for _, u, _ in requests if not u.startswith(("blob:", "data:"))})
+        print(f"network: {len(requests)} requests, 0 allowed with a body; hosts: {', '.join(hosts)}")
     if errors:
         print("\n".join(errors))
         sys.exit(1)
-    print(f"UI smoke passed: 4 demo steps, screenshots in {SHOTS}")
+    mode = "server" if SERVER else "browser, no GPU" if NO_GPU else "browser, WebGPU"
+    print(f"UI smoke passed ({mode}): 4 demo steps, screenshots in {SHOTS}")
 
 
 if __name__ == "__main__":

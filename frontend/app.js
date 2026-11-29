@@ -1,8 +1,40 @@
 "use strict";
-// VeilGuard Chat: demo UI. All masking happens on the server; this page only shows and reviews it.
+// VeilGuard Chat: demo UI. Two interchangeable gateways with the same API:
+//   local (default): everything runs in this browser (local/gateway.js: pdf.js + Transformers.js on WebGPU/WASM)
+//   server (?api=server): the Python backend does it (baseline for benchmarks, needs `make dev`)
 
 const API = document.querySelector('meta[name="veilguard-api"]').content.replace(/\/$/, "");
+const MODE = new URLSearchParams(location.search).get("api") === "server" ? "server" : "local";
 const $ = (sel) => document.querySelector(sel);
+
+const serverApi = {
+  async config() { return (await fetch(`${API}/api/config`)).json(); },
+  async scan(file, mode, conversationId, signal) {
+    const fd = new FormData();
+    fd.append("file", file);
+    if (conversationId) fd.append("conversation_id", conversationId);
+    const r = await fetch(`${API}/api/scan?mode=${mode}`, { method: "POST", body: fd, signal });
+    if (!r.ok) throw new Error(`Lỗi máy chủ (${r.status})`);
+    return r.json();
+  },
+  async preview(body) {
+    const r = await fetch(`${API}/api/preview`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const p = await r.json();
+    if (!r.ok) throw new Error(p.detail || "Lỗi");
+    return p;
+  },
+  async chat(body, onEvent) {
+    const r = await fetch(`${API}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    await readNdjson(r, onEvent);
+  },
+};
+let api = null;
+const apiReady = (MODE === "server" ? Promise.resolve(serverApi)
+  : import("./local/gateway.js").then((m) => m.createGateway({
+    assistant: new URLSearchParams(location.search).get("assistant") || "echo",
+    onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); },
+  }))).then((a) => (api = a));
 const LABELS = ["Customer", "IdentityNumber", "Phone", "Email", "BankAccount", "TaxCode", "Address",
   "DateOfBirth", "Health", "Income", "Sensitive"];
 const SOURCES = {
@@ -77,19 +109,51 @@ function switchTo(c) {
 
 async function loadConfig() {
   try {
-    cfg = await (await fetch(`${API}/api/config`)).json();
-  } catch {
-    $("#status").innerHTML = `<span class="badge bad">Không kết nối được backend</span>`;
+    await apiReady;
+    cfg = await api.config();
+  } catch (err) {
+    $("#status").innerHTML = `<span class="badge bad">${MODE === "server" ? "Không kết nối được backend" : `Không khởi động được AI trên trình duyệt (${esc(err.message)})`}</span>`;
     return;
   }
+  renderStatus();
+}
+
+const canDeep = () => cfg.llm === "ready" || !!cfg.llm_loadable;
+const mb = (bytes) => Math.round(bytes / 2 ** 20);
+
+function renderStatus() {
   const deep = cfg.ner === "ready" && cfg.llm === "ready";
-  const det = deep ? ["ok", "deep: NER + Qwen3-4B + rules"] : cfg.ner === "ready" ? ["mid", "fast: NER + rules"] : ["bad", "chỉ rules (không có AI)"];
+  const det = deep ? ["ok", "deep: NER + Qwen3-4B + rules"]
+    : cfg.llm_loadable ? ["mid", cfg.llm === "loading" || cfg.ner === "loading" ? "deep: đang tải AI…" : "deep: AI tải khi mở PDF đầu tiên"]
+    : cfg.ner === "ready" ? ["mid", "fast: NER + rules"]
+    : cfg.ner === "loading" ? ["mid", "fast: đang tải NER…"]
+    : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở PDF đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
+  const local = cfg.runtime === "browser";
+  const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", `Không có WebGPU: NER chạy CPU (WASM), không có lớp LLM`])
+    : (cfg.gpu ? ["ok", "GPU: " + cfg.gpu_name] : ["bad", "Không có GPU"]);
+  const loading = local ? ["ner", "llm"].filter((m) => cfg[m] === "loading").map((m) => {
+    const p = cfg.progress?.[m];
+    const pct = p?.total ? Math.floor((100 * p.loaded) / p.total) : 0;
+    return `<span class="badge mid load" title="Tải một lần, lưu trên máy cho lần sau">⬇ ${m === "ner" ? "NER" : "Qwen3-4B"} ${pct}% · ${p ? mb(p.loaded) : 0}/${p?.total ? mb(p.total) : cfg.sizes_mb?.[m]} MB<progress max="100" value="${pct}"></progress></span>`;
+  }) : [];
   $("#status").innerHTML = [
-    `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
-    `<span class="badge ${cfg.gpu ? "ok" : "bad"}">${cfg.gpu ? "GPU: " + esc(cfg.gpu_name) : "Không có GPU"}</span>`,
+    `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy${cfg.errors?.llm ? ` · LLM: ${esc(cfg.errors.llm)}` : ""}">${esc(det[1])}</span>`,
+    ...loading,
+    `<span class="badge ${gpu[0]}">${esc(gpu[1])}</span>`,
     `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>`,
-    `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
+    local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt">Chạy trên máy bạn: tài liệu không rời trình duyệt</span>`
+      : `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
   ].join("");
+}
+
+/** While a deep scan waits for the models to download, say so in the review dialog. */
+function renderModelWait() {
+  if (!review?.controller) return;
+  const m = ["ner", "llm"].find((k) => cfg[k] === "loading");
+  if (!m) return setDeepBar("running", "🧠 AI đang phân tích ngữ cảnh…");
+  const p = cfg.progress?.[m];
+  const pct = p?.total ? Math.floor((100 * p.loaded) / p.total) : 0;
+  setDeepBar("running", `🧠 Đang nạp ${m === "ner" ? "NER" : "Qwen3-4B"} (lần đầu phải tải về): ${pct}%${p?.total ? ` (${mb(p.loaded)}/${mb(p.total)} MB)` : ""}…`);
 }
 
 // ---------------------------------------------------------------- messages
@@ -101,7 +165,8 @@ function renderMessages() {
       <h2>Thử VeilGuard</h2>
       <p>Đính kèm một PDF (📎 hoặc kéo thả). File sẽ <strong>bị chặn lại</strong> để AI chạy ngay trên máy tìm dữ liệu nhạy cảm;
       bạn xem lại, rồi chỉ <strong>bản đã ẩn danh</strong> mới được gửi cho AI.</p>
-      <ol><li>File mẫu: <code>backend/fixtures/hop_dong_tin_dung.pdf</code></li>
+      <ol><li>File mẫu (dữ liệu giả): <a href="samples/hop_dong_tin_dung.pdf" download>hợp đồng tín dụng</a> ·
+        <a href="samples/ho_so_nhan_su.pdf" download>hồ sơ nhân sự</a> · <a href="samples/holdout_phieu_kham.pdf" download>phiếu khám</a></li>
       <li>Bật/tắt lớp 🧠 trong cửa sổ kiểm tra để thấy AI bắt thêm được gì</li>
       <li>Mở 🔍 <em>Payload gửi đi</em> để xem đúng thứ AI nhận được</li></ol></div>`;
     return;
@@ -178,12 +243,8 @@ $("#composer").addEventListener("submit", async (e) => {
   const userEl = box.children[box.children.length - 2], aiEl = box.lastElementChild;
   $("#sendBtn").disabled = true;
   try {
-    const r = await fetch(`${API}/api/chat`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ conversation_id: current.id, message: text, attachment_id: att?.attachment_id, overrides: att?.overrides }),
-    });
-    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
-    await readNdjson(r, (ev) => {
+    await apiReady;
+    await api.chat({ conversation_id: current.id, message: text, attachment_id: att?.attachment_id, overrides: att?.overrides }, (ev) => {
       if (ev.type === "meta") { current.id = ev.conversation_id; userMsg.masked = ev.masked_message; updateMessageEl(userEl, userMsg); }
       else if (ev.type === "delta") { aiMsg.masked += ev.text; updateMessageEl(aiEl, aiMsg); box.scrollTop = box.scrollHeight; }
       else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); lastPayload = ev.payload; renderInspector(); }
@@ -248,12 +309,8 @@ function showBlocked(reason) {
 }
 
 async function scanFile(file, mode, signal) {
-  const fd = new FormData();
-  fd.append("file", file);
-  if (current.id) fd.append("conversation_id", current.id);
-  const r = await fetch(`${API}/api/scan?mode=${mode}`, { method: "POST", body: fd, signal });
-  if (!r.ok) throw new Error(`Lỗi máy chủ (${r.status})`);
-  return r.json();
+  await apiReady;
+  return api.scan(file, mode, current.id, signal);
 }
 
 async function handleFile(file) {
@@ -268,10 +325,11 @@ async function handleFile(file) {
   current.id = fast.conversation_id;
   save();
   openReview(file, fast);
-  if (cfg.llm === "ready") {
+  if (canDeep()) {
     review.controller = new AbortController();
     review.deepStarted = performance.now();
     setDeepBar("running", "🧠 AI đang phân tích ngữ cảnh…");
+    renderModelWait();
     scanFile(file, "deep", review.controller.signal)
       .then((deep) => mergeDeep(deep))
       .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `🧠 Lỗi phân tích sâu: ${err.message}`); });
@@ -392,19 +450,13 @@ function refreshPreview() {
   previewTimer = setTimeout(async () => {
     const seq = ++previewSeq;
     try {
-      const r = await fetch(`${API}/api/preview`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ attachment_id: review.data.attachment_id, overrides: overrides(true) }),
-      });
-      const p = await r.json();
+      const p = await api.preview({ attachment_id: review.data.attachment_id, overrides: overrides(true) });
       if (seq !== previewSeq) return;
       // one <div> per line: the masked text keeps the original's line breaks, so line N == line N (scroll sync)
       // page markers at the same line index as in the original, so both panes line up visually too
       const pageAt = new Map(review.data.page_starts.slice(1).map((s, k) => [review.lineStarts.indexOf(s), k + 2]));
-      $("#previewView").innerHTML = r.ok
-        ? p.masked_preview.split("\n").map((l, i) => (pageAt.has(i) ? `<span class="page-break" data-page="${pageAt.get(i)}"></span>` : "") +
-            `<div class="ln">${l ? pills(esc(l)) : "&#8203;"}</div>`).join("")
-        : `<p class="err">${esc(p.detail || "Lỗi")}</p>`;
+      $("#previewView").innerHTML = p.masked_preview.split("\n").map((l, i) => (pageAt.has(i) ? `<span class="page-break" data-page="${pageAt.get(i)}"></span>` : "") +
+            `<div class="ln">${l ? pills(esc(l)) : "&#8203;"}</div>`).join("");
       syncScroll($("#origView"), $("#previewView"));
     } catch (err) {
       $("#previewView").innerHTML = `<p class="err">${esc(err.message)}</p>`;

@@ -1,2 +1,6 @@
 # Dev/test only: drives the real UI in Chrome for backend/scripts/ui_smoke.py
 playwright
+# client-side build: NER -> ONNX export and parity checks (backend/scripts/export_ner_onnx.py)
+onnx
+onnxruntime
+onnxscript

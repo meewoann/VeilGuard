@@ -12,6 +12,13 @@ Nhân viên hay upload PDF (hợp đồng, hồ sơ khách hàng, hồ sơ nhân
 4. Chỉ gửi **bản đã ẩn danh** cho AI bên ngoài (trong demo là AI giả lập, không có chat thật).
 5. **Khôi phục** giá trị thật trong câu trả lời, chỉ hiển thị cho người dùng.
 
+## Hai cách chạy (step 5)
+
+- **Trình duyệt (mặc định, bản public):** site tĩnh trên Cloudflare Pages. PDF được đọc, quét bằng AI và che ngay trên máy
+  người dùng (pdf.js + Transformers.js, WebGPU hoặc WASM, trong Web Worker). Không có backend nhận tài liệu. Chi tiết, số đo
+  và quyết định: [step-5-client-side.md](step-5-client-side.md).
+- **Server Python (`?api=server`):** backend FastAPI bên dưới, giữ lại để phát triển, benchmark và làm baseline.
+
 ## Kiến trúc: AI làm lõi, rule làm lưới an toàn
 
 ```
@@ -63,11 +70,17 @@ backend/                     FastAPI: API + serve frontend
   fixtures/   make_fixtures.py → *.pdf + expected.json (dữ liệu GIẢ, không commit)
   scripts/    download_models.py · eval_layers.py
   requirements.txt · pytest.ini
-frontend/     index.html · app.js · style.css (HTML/JS thuần, không build)
-Makefile · .env.example · CLAUDE.md
+frontend/     index.html · app.js · style.css (HTML/JS thuần, không build) · _headers (CSP cho Pages)
+  local/      gateway.js (port main.py) · worker.js (model, Web Worker) · pipeline.js (port rules/pii/mask) · ner.js · pdf.js
+  tests/      *.test.mjs: pipeline JS == Python, NER ONNX == PyTorch, pdf.js == PyMuPDF (make test-web)
+  models/     NER ONNX cắt <25 MiB (sinh bởi export_ner_onnx.py, không commit)
+Makefile · .env.example · CLAUDE.md · package.json (chỉ tool dev: test Node, wrangler)
 ```
 
 ## Deploy cho người khác truy cập
+
+- **Public (step 5):** `make deploy` → Cloudflare Pages (miễn phí, `*.pages.dev`, HTTPS). Người dùng chỉ mở URL; AI chạy trên
+  máy họ, máy mình tắt web vẫn chạy. Cần `npx wrangler login` một lần.
 
 - **Trong mạng LAN:** `make serve` mở cổng 8000 trên `0.0.0.0`, người khác vào `http://<IP máy>:8000` (đã thử qua IP LAN).
 - **Cấu hình chỉ qua biến môi trường** (`.env.example`): tắt model, giới hạn upload, CORS khi FE host riêng, chạy chỉ API (`VEILGUARD_FRONTEND_DIR=` để trống).
@@ -86,6 +99,7 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 2 | [step-2-ai-ner-core.md](step-2-ai-ner-core.md) | Pipeline nhận diện: NER + rules + gộp + lan truyền, ẩn danh hóa/khôi phục, scan `fast` |
 | 3 | [step-3-ai-llm-context.md](step-3-ai-llm-context.md) | Lớp LLM ngữ cảnh, chống bịa, scan `deep`, bảng so sánh từng lớp AI |
 | 4 | [step-4-demo-ui.md](step-4-demo-ui.md) | UI chat mô phỏng: chặn → review (hiện lớp AI nào phát hiện) → gửi bản ẩn danh, AI giả lập, payload inspector |
+| 5 | [step-5-client-side.md](step-5-client-side.md) | Toàn bộ AI chạy trên trình duyệt người dùng (WebGPU/WASM), deploy Cloudflare Pages |
 
 ## Tiến độ
 
@@ -96,6 +110,7 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 2 | ✅ | 2026-11-28 | Fast mode (rules+NER+lan truyền): recall 1,00 (tên: rules 0,40 → 1,00), precision 0,96, 64ms. 44 test xanh. Tái cấu trúc BE/FE + Makefile + git |
 | 3 | ✅ | 2026-11-28 | Deep mode: recall 1,00 mọi nhãn (bệnh án/thu nhập 0 → 1,00), precision 0,97, 16,9s/hợp đồng. Prompt v5 tốt nhất trong 5 bản. 60 test xanh |
 | 4 | ✅ | 2026-11-28 | UI chat + review + mô phỏng tắt lớp + payload inspector + AI giả lập echo/local. 74 test + UI smoke trên Chrome xanh. Sửa lỗi 1 người ra nhiều token (danh xưng) |
+| 5 | ✅ | 2026-11-29 | Chạy trên trình duyệt: recall 1,00 mọi nhãn, precision 0,94 (bằng server); deep 28s/hợp đồng (server 2,4s); không GPU: NER WASM + rules. 3 chế độ E2E + kiểm tra mạng xanh, 78 test Python + 40 test JS |
 
 ## Việc tiếp theo (gợi ý)
 

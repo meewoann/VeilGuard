@@ -1,0 +1,14 @@
+{
+  "name": "veilguard-web",
+  "private": true,
+  "type": "module",
+  "description": "Dev tooling for the client-side build: JS parity tests (node --test) and Cloudflare Pages deploy. The site itself needs no build step.",
+  "scripts": {
+    "test": "node --test frontend/tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "pdfjs-dist": "6.5.438",
+    "wrangler": "4.162.0"
+  }
+}

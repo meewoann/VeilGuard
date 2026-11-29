@@ -39,6 +39,14 @@ def test_validate_maps_every_occurrence():
     assert [e.start for e in ai_llm.validate(chunk, 0, [("Health", "viêm gan B")])] == [0, chunk.rindex("viêm")]
 
 
+def test_validate_splits_merged_items_into_verbatim_parts():
+    chunk = "Chẩn đoán: sỏi thận hai bên, kèm theo đái tháo đường type 2."
+    got = ai_llm.validate(chunk, 0, [("Health", "sỏi thận hai bên, đái tháo đường type 2"),
+                                     ("Health", "viêm gan và sỏi thận hai bên")])  # 'viêm gan' isn't in the text
+    assert sorted({e.text for e in got}) == ["sỏi thận hai bên", "đái tháo đường type 2"]
+    assert all(chunk[e.start:e.end] == e.text for e in got)
+
+
 def test_chunks_cover_text_with_one_line_overlap(monkeypatch):
     monkeypatch.setattr(ai_llm, "CHUNK_CHARS", 70)  # ~3 lines per chunk
     text = "".join(f"dòng số {i} có nội dung\n" for i in range(8))

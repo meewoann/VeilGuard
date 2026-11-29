@@ -75,6 +75,9 @@ FORMAT = {
     "DateOfBirth": re.compile(r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|\b(19|20)\d{2}\b"),
 }
 COMPACT = {"IdentityNumber", "Phone", "BankAccount"}  # ignore spaces/dots/dashes before the format check
+# A model may merge several values into one item ("sỏi thận hai bên, đái tháo đường type 2"). If the whole item isn't
+# verbatim, its parts still count when each part is (validate never accepts text that isn't in the chunk).
+LIST_SEP = re.compile(r"\s*(?:[,;]|\bvà\b)\s*")
 
 
 class DeadlineExceeded(Exception):
@@ -100,19 +103,24 @@ def parse(raw: str) -> list[tuple[str, str]] | None:
 def validate(chunk: str, offset: int, items: list[tuple[str, str]]) -> list[Entity]:
     """Anti-hallucination: keep only spans copied verbatim from the chunk, at every place they occur."""
     out = []
-    for label, text in items:
-        text = text.strip()
-        if len(text) < 2 or text not in chunk:
-            continue  # invented or paraphrased -> dropped
-        if label not in LABELS:
-            label = "Sensitive"
-        elif label in FORMAT:
-            probe = re.sub(r"[\s.\-]", "", text) if label in COMPACT else text
-            if not FORMAT[label].search(probe):
-                label = "Sensitive"  # still masked (recall first), but not trusted as that type
-        for m in re.finditer(re.escape(text), chunk):
-            out.append(Entity(label, text, offset + m.start(), offset + m.end(), "llm", 0.9))
+    for label, item in items:
+        item = item.strip()
+        parts = [item] if item in chunk else [p for p in LIST_SEP.split(item) if p]
+        for text in parts:
+            out += _validated(chunk, offset, label, text)
     return out
+
+
+def _validated(chunk: str, offset: int, label: str, text: str) -> list[Entity]:
+    if len(text) < 2 or text not in chunk:
+        return []  # invented or paraphrased -> dropped
+    if label not in LABELS:
+        label = "Sensitive"
+    elif label in FORMAT:
+        probe = re.sub(r"[\s.\-]", "", text) if label in COMPACT else text
+        if not FORMAT[label].search(probe):
+            label = "Sensitive"  # still masked (recall first), but not trusted as that type
+    return [Entity(label, text, offset + m.start(), offset + m.end(), "llm", 0.9) for m in re.finditer(re.escape(text), chunk)]
 
 
 def chunks(text: str) -> list[tuple[int, str]]:

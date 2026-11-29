@@ -35,3 +35,12 @@ datasets/
 
 # logs
 *.log
+
+# client-side build (make web): local Node, npm deps, generated model shards, deploy dir
+.tools/
+node_modules/
+frontend/models/
+dist/
+.wrangler/
+frontend/tests/parity.json
+frontend/samples/

@@ -1,0 +1,100 @@
+"""Dump what the Python pipeline produces on the fixtures, so the browser port (frontend/local/) can be checked
+against it: node --test frontend/tests/. Runs on CPU (NER only; LLM candidates come from the gold spans through
+validate(), which exercises the same merge path without the GPU).
+
+Run: .venv/bin/python backend/scripts/parity_dump.py  -> frontend/tests/parity.json (gitignored, fake data)
+"""
+import copy
+import json
+import sys
+from dataclasses import asdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "backend"))
+from app import ai_llm, ai_ner, assistant, pii, rules  # noqa: E402
+from app.mask import Vault, apply_overrides  # noqa: E402
+from app.pdf import PdfError, extract_text  # noqa: E402
+from scripts.eval_layers import load_fixtures  # noqa: E402
+
+OUT = ROOT / "frontend" / "tests" / "parity.json"
+
+EXTRA = [  # edge cases the fixtures don't cover
+    "Ông NGUYỄN VĂN ANH (anh Anh) gọi 0912.345.678, email nva@ví-dụ.vn; CMND số 123456789, hộ chiếu B1234567.\n"
+    "Chị Mai ở Hà Nội. Bà Trần Thị Mai, sinh ngày 01/02/1980, STK: 0123 4567 8901, MST 0101234567-001.\n"
+    "Địa chỉ: số 5 ngõ 10 phố Huế, phường Ngọc Khánh, Hà Nội\r\nDòng cuối không xuống",
+    "Không có gì nhạy cảm ở đây cả.",
+]
+RAWS = [
+    '{"entities":[{"label":"Customer","text":"Nguyễn Văn A"},{"label":"Phone","text":"0912 345 678"}',
+    '{"entities":[]}',
+    "Customer: Nguyễn Văn A\n- Health: \"viêm gan B\"\nIncome: 12.000.000 đồng/tháng\n\nFoo: bar",
+    "KHÔNG",
+    "Xin lỗi, tôi không hiểu.",
+    '{"label":"Email","text":"a\\u00e9@x.vn"}',
+]
+
+
+def ent(e):
+    d = asdict(e)
+    d["sources"] = list(d["sources"])
+    return d
+
+
+def main():
+    ner = ai_ner.load(-1)
+    docs = []
+    for name, text, gold in load_fixtures() + load_fixtures(holdout=True) + [(f"extra{i}", t, []) for i, t in
+                                                                             enumerate(EXTRA)]:
+        ner_ents = ai_ner.detect(ner, text)
+        items = [(g["label"], g["text"]) for g in gold] + [("Sensitive", "không tồn tại trong văn bản")]
+        if len(gold) >= 2:  # a merged item, as small models produce: only its verbatim parts may count
+            items.append(("Health", f"{gold[0]['text']}, {gold[1]['text']} và bịa đặt"))
+        llm_ents = []
+        for off, chunk in ai_llm.chunks(text):
+            llm_ents += ai_llm.validate(chunk, off, items)
+        cands = rules.detect(text, names=False) + ner_ents + llm_ents
+        merged = pii.propagate(text, pii.merge([pii.strip_title(e) for e in cands]))
+        final = pii.flag_disagreements(merged)
+
+        vault = Vault()
+        preview = copy.deepcopy(vault).mask(text, final)
+        overrides = {"disabled": [final[0].id] if final else [], "added": [{"label": "Sensitive", "start": 0, "end": 5}]}
+        reviewed = apply_overrides(text, final, overrides)
+        masked = vault.mask(text, reviewed)
+        msg = "Hỏi về " + " và ".join(e.text for e in final[:4]) + " nhé"
+        known = vault.known_entities(msg)
+        payload = {"system": assistant.SYSTEM_PROMPT,
+                   "messages": [{"role": "user", "content": f"<tài liệu>\n{masked}\n</tài liệu>\n\n{msg}"}]}
+        old = ai_llm.CHUNK_CHARS
+        ai_llm.CHUNK_CHARS = 1200
+        chunks_1200 = ai_llm.chunks(text)
+        ai_llm.CHUNK_CHARS = 2400
+        chunks_2400 = ai_llm.chunks(text)
+        ai_llm.CHUNK_CHARS = old
+        docs.append({
+            "name": name, "text": text, "gold": items,
+            "rules_names": [ent(e) for e in rules.detect(text, names=True)],
+            "rules_nonames": [ent(e) for e in rules.detect(text, names=False)],
+            "ner": [ent(e) for e in ner_ents],
+            "llm": [ent(e) for e in llm_ents],
+            "final": [ent(e) for e in final],
+            "chunks_1200": chunks_1200, "chunks_2400": chunks_2400,
+            "preview": preview, "overrides": overrides, "masked": masked,
+            "msg": msg, "known": [ent(e) for e in known], "unmasked": vault.unmask(masked),
+            "leaks_masked": vault.leaks(masked), "leaks_raw": vault.leaks(text),
+            "echo": assistant.echo_reply(payload), "payload": payload,
+        })
+    parsed = [{"raw": r, "parsed": ai_llm.parse(r)} for r in RAWS]
+    pdfs = []
+    for f in sorted((ROOT / "backend" / "fixtures").glob("*.pdf")):
+        try:
+            pdfs.append({"file": f.name, "pages": extract_text(f.read_bytes())})
+        except PdfError as e:
+            pdfs.append({"file": f.name, "error": str(e)})
+    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs}, ensure_ascii=False, indent=1))
+    print(f"wrote {OUT} ({len(docs)} docs)")
+
+
+if __name__ == "__main__":
+    main()
