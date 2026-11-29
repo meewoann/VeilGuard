@@ -161,7 +161,8 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .review-body { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 0 18px; min-height: 0; }
 .review-body section { display: flex; flex-direction: column; min-height: 0; gap: 6px; }
 .review-body h3 { font-size: .9rem; margin: 0; }
-.doc { flex: 1; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 12px; white-space: pre-wrap;
+.doc { position: relative; /* offsetTop of preview lines is measured against the pane */
+  flex: 1; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 12px; white-space: pre-wrap;
   overflow-wrap: anywhere; font-size: .88rem; line-height: 1.7; background: var(--bg); }
 .page-break { display: block; text-align: center; color: var(--muted); font-size: .75rem; margin: 4px 0; user-select: none; }
 .page-break::before { content: "— trang " attr(data-page) " —"; }
@@ -199,3 +200,4 @@ mark.ent.flash { animation: flash 1.2s ease-in-out 3; }
   .review-tools { padding: 6px 12px; }
   .ghost-btn { padding: 6px 8px; }
 }
+.doc.preview .ln { min-height: 1lh; }

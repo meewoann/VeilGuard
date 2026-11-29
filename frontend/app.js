@@ -336,6 +336,8 @@ function overrides(includeSimulation) {
 function renderReview() {
   const d = review.data;
   review.text = d.pages.join("\n\n");
+  review.lineStarts = [0];
+  for (let i = review.text.indexOf("\n"); i >= 0; i = review.text.indexOf("\n", i + 1)) review.lineStarts.push(i + 1);
   const ents = effectiveEntities();
   const masked = ents.filter(isMasked);
   $("#reviewSub").textContent = `${d.pages.length} trang · ${masked.length} thông tin nhạy cảm sẽ được che · quét ${d.mode} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
@@ -395,11 +397,72 @@ function refreshPreview() {
         body: JSON.stringify({ attachment_id: review.data.attachment_id, overrides: overrides(true) }),
       });
       const p = await r.json();
-      if (seq === previewSeq) $("#previewView").innerHTML = r.ok ? pills(esc(p.masked_preview)) : `<p class="err">${esc(p.detail || "Lỗi")}</p>`;
+      if (seq !== previewSeq) return;
+      // one <div> per line: the masked text keeps the original's line breaks, so line N == line N (scroll sync)
+      // page markers at the same line index as in the original, so both panes line up visually too
+      const pageAt = new Map(review.data.page_starts.slice(1).map((s, k) => [review.lineStarts.indexOf(s), k + 2]));
+      $("#previewView").innerHTML = r.ok
+        ? p.masked_preview.split("\n").map((l, i) => (pageAt.has(i) ? `<span class="page-break" data-page="${pageAt.get(i)}"></span>` : "") +
+            `<div class="ln">${l ? pills(esc(l)) : "&#8203;"}</div>`).join("")
+        : `<p class="err">${esc(p.detail || "Lỗi")}</p>`;
+      syncScroll($("#origView"), $("#previewView"));
     } catch (err) {
       $("#previewView").innerHTML = `<p class="err">${esc(err.message)}</p>`;
     }
   }, 120);
+}
+
+// ---------------------------------------------------------------- synchronized scrolling of the two panes
+// Anchored on line numbers, not on scroll ratio: placeholders are shorter than the values they replace and
+// lines wrap differently, so a ratio drifts. Falls back to the ratio if the line counts ever differ.
+let syncDriven = null;  // pane we just scrolled programmatically; its own scroll event must not echo back
+
+function origLineTop(i) {
+  const pane = $("#origView"), offset = review.lineStarts[i];
+  const segs = pane.querySelectorAll("[data-s]");
+  let lo = 0, hi = segs.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (Number(segs[mid].dataset.s) <= offset) lo = mid; else hi = mid - 1; }
+  const el = segs[lo], node = el && el.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return el ? el.offsetTop : 0;
+  const k = Math.max(0, Math.min(offset - Number(el.dataset.s), node.length - 1));
+  const range = document.createRange();
+  range.setStart(node, k);
+  range.setEnd(node, k + 1);
+  const rect = range.getClientRects()[0] || el.getBoundingClientRect();
+  return rect.top - pane.getBoundingClientRect().top + pane.scrollTop;
+}
+
+function syncScroll(from, to) {
+  const lines = $("#previewView").querySelectorAll(".ln");
+  const n = review.lineStarts.length;
+  let target;
+  if (from.scrollTop <= 0) {
+    target = 0;  // top stays top
+  } else if (from.scrollTop + from.clientHeight >= from.scrollHeight - 2) {
+    target = to.scrollHeight;  // bottom stays bottom
+  } else if (lines.length !== n) {
+    const max = from.scrollHeight - from.clientHeight;
+    target = max > 0 ? (from.scrollTop / max) * (to.scrollHeight - to.clientHeight) : 0;
+  } else {
+    const top = (pane) => pane.id === "origView" ? origLineTop : (i) => lines[i].offsetTop;
+    const topFrom = top(from), topTo = top(to), y = from.scrollTop;
+    let lo = 0, hi = n - 1;  // last line whose top is at or above the viewport top
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (topFrom(mid) <= y) lo = mid; else hi = mid - 1; }
+    const a = topFrom(lo), b = lo + 1 < n ? topFrom(lo + 1) : from.scrollHeight;
+    const c = topTo(lo), d = lo + 1 < n ? topTo(lo + 1) : to.scrollHeight;
+    target = c + (b > a ? Math.min(1, Math.max(0, (y - a) / (b - a))) : 0) * (d - c);
+  }
+  if (Math.abs(to.scrollTop - target) < 1) return;
+  syncDriven = to;
+  to.scrollTop = target;
+  requestAnimationFrame(() => { if (syncDriven === to) syncDriven = null; });  // runs after that scroll event
+}
+
+for (const [from, to] of [["#origView", "#previewView"], ["#previewView", "#origView"]]) {
+  $(from).addEventListener("scroll", () => {
+    if (!review || syncDriven === $(from)) return;
+    syncScroll($(from), $(to));
+  }, { passive: true });
 }
 
 $("#layerFilters").addEventListener("click", (e) => {
