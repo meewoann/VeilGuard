@@ -14,6 +14,24 @@ T.env.localModelPath = MODELS_URL;
 T.env.allowLocalModels = true;
 T.env.allowRemoteModels = true;
 T.env.cacheKey = "veilguard-models-v1";
+// Cache Storage through env.customCache: same storage as the library's default, but a failed write (quota, eviction,
+// a 4 GB file the browser refuses) is reported to the page instead of being swallowed. This is also where OPFS
+// would plug in if Cache Storage ever turns out to be the problem (docs/step-5-client-side.md).
+T.env.useCustomCache = true;
+T.env.customCache = {
+  async match(key) {
+    return (await caches.open(T.env.cacheKey)).match(key);
+  },
+  async put(key, response) {
+    const file = String(key).split("/").pop();
+    try {
+      await (await caches.open(T.env.cacheKey)).put(key, response);
+    } catch (e) {
+      console.warn(`model cache write failed for ${file}: ${e.name}: ${e.message}`);  // file name only, no user data
+      self.postMessage({ type: "cache_error", file, name: e?.name || "Error", message: String(e?.message || e) });
+    }
+  },
+};
 let parts = null;
 const HUB_NER = `https://huggingface.co/${NER_MODEL}/resolve/main/`;
 T.env.fetch = async (url, opts) => {
