@@ -43,6 +43,27 @@ def main():
         expect(page.locator("#previewView")).not_to_contain_text("viêm gan B")
         page.screenshot(path=SHOTS / "3-review-deep.png")
 
+        # scroll sync: the same line sits at the top of both panes, in both directions
+        top_lines = """() => {
+          const o = document.querySelector('#origView'), p = document.querySelector('#previewView');
+          const lines = [...p.querySelectorAll('.ln')];
+          let oi = 0; while (oi + 1 < review.lineStarts.length && origLineTop(oi + 1) <= o.scrollTop + 1) oi++;
+          const pi = lines.findIndex(l => l.offsetTop + l.offsetHeight > p.scrollTop + 1);
+          return {oi, pi, o: o.scrollTop, p: p.scrollTop, n: lines.length, ln: review.lineStarts.length};
+        }"""
+        page.locator("#origView").evaluate("el => el.scrollTop = el.scrollHeight * 0.45")
+        page.wait_for_timeout(300)
+        r = page.evaluate(top_lines)
+        assert r["n"] == r["ln"] and r["p"] > 0 and abs(r["oi"] - r["pi"]) <= 1, r
+        page.screenshot(path=SHOTS / "3b-scroll-sync.png")
+        page.locator("#origView").evaluate("el => el.scrollTop = el.scrollHeight")
+        page.wait_for_timeout(300)
+        r = page.evaluate("() => { const p = document.querySelector('#previewView'); return p.scrollHeight - p.clientHeight - p.scrollTop; }")
+        assert r <= 2, f"preview not at bottom: {r}px left"
+        page.locator("#previewView").evaluate("el => el.scrollTop = 0")
+        page.wait_for_timeout(300)
+        assert page.locator("#origView").evaluate("el => el.scrollTop") <= 2, "original did not follow the preview"
+
         # 2. switch the LLM layer off -> health/income would leak, sending is disabled
         page.click('#layerFilters button[data-layer="llm"]')
         expect(page.locator("mark.ent.lb-Health.leak")).to_have_count(1)
