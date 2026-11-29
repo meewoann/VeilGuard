@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // ------------------------------------------------------------------------------------------------ hardware
 async function detectHardware() {
   const hw = { webgpu: false, f16: false, fallback: false, adapter: null, ram_gb: navigator.deviceMemory ?? null,
-    cores: navigator.hardwareConcurrency ?? null, storage_quota_gb: null, persisted: false };
+    cores: navigator.hardwareConcurrency ?? null };
   try {
     const a = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
     if (a) {
@@ -37,11 +37,32 @@ async function detectHardware() {
       hw.adapter = [a.info?.vendor, a.info?.architecture, a.info?.description].filter(Boolean).join(" ") || "GPU";
     }
   } catch { /* no WebGPU */ }
-  try {
-    hw.storage_quota_gb = +((await navigator.storage.estimate()).quota / 2 ** 30).toFixed(1);
-    hw.persisted = await navigator.storage.persist();  // ask the browser not to evict the model cache
-  } catch { /* storage API unavailable */ }
   return hw;
+}
+
+// ------------------------------------------------------------------------------------------------ storage
+const MIN_QUOTA_GB = 5;  // the models need ~4 GB: below this they may not fit, and get downloaded again every visit
+const gb = (bytes) => +(bytes / 2 ** 30).toFixed(2);
+
+/** persist() asks the browser not to evict the model cache under storage pressure (granted more readily once the
+ * site is installed as an app); estimate() says how much this site may store. */
+async function storageInfo(askPersist = false) {
+  const st = { quota_gb: null, usage_gb: null, free_gb: null, persisted: false, warnings: [] };
+  try {
+    st.persisted = askPersist ? await navigator.storage.persist() : await navigator.storage.persisted();
+    const { quota, usage } = await navigator.storage.estimate();
+    Object.assign(st, { quota_gb: gb(quota), usage_gb: gb(usage), free_gb: gb(quota - usage) });
+  } catch (e) {
+    st.warnings.push(`Trình duyệt không cho biết dung lượng lưu trữ (${e.name})`);
+    return st;
+  }
+  if (st.quota_gb < MIN_QUOTA_GB) {
+    st.warnings.push(`Hạn mức lưu trữ chỉ ${st.quota_gb} GB (< ${MIN_QUOTA_GB} GB): model có thể không lưu được và phải tải lại mỗi lần mở. Giải phóng ổ đĩa hoặc dùng cửa sổ thường (không ẩn danh).`);
+  }
+  if (!st.persisted) {
+    st.warnings.push("Lưu trữ chưa được giữ cố định (persisted = false): trình duyệt có thể xoá model khi thiếu chỗ. Cài ứng dụng (nút ⬇ Cài ứng dụng) để giữ lâu dài.");
+  }
+  return st;
 }
 
 /** Which device/precision each model runs with, and why the LLM can't run (if so). */
@@ -61,11 +82,23 @@ function makePlan(hw) {
   return plan;
 }
 
-async function cachedModels() {
+/** Files a model needs, as they appear in the cache: every one must be there for "read from disk". */
+function modelFiles(plan) {
+  const llm = plan.llm && [`onnx/model_${plan.llm.dtype}.onnx`, `onnx/model_${plan.llm.dtype}.onnx_data`, `onnx/model_${plan.llm.dtype}.onnx_data_1`,
+    "tokenizer.json", "config.json"].map((f) => `${LLM_MODEL}/resolve/main/${f}`);
+  return { ner: [`onnx/model_${plan.ner.dtype}.onnx`, "tokenizer.json", "config.json"].map((f) => `${NER_MODEL}/${f}`), llm };
+}
+
+/** "disk" if every file of the model is in Cache Storage, else "network". */
+async function cacheSource(plan) {
+  const out = { ner: "network", llm: plan.llm ? "network" : null };
   try {
-    const keys = (await (await caches.open(CACHE)).keys()).map((r) => r.url);
-    return { ner: keys.some((u) => u.includes(`${NER_MODEL}/onnx/`)), llm: keys.some((u) => u.includes(`${LLM_MODEL}/resolve/main/onnx/`)) };
-  } catch { return { ner: false, llm: false }; }
+    const keys = (await (await caches.open(CACHE)).keys()).map((r) => decodeURIComponent(r.url));
+    for (const [m, files] of Object.entries(modelFiles(plan))) {
+      if (files && files.every((f) => keys.some((k) => k.endsWith(f)))) out[m] = "disk";
+    }
+  } catch { /* no Cache Storage (e.g. some private windows): everything comes from the network */ }
+  return out;
 }
 
 // ------------------------------------------------------------------------------------------------ worker
@@ -100,13 +133,19 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
   const hw = await detectHardware();
   const plan = makePlan(hw);
   const status = { ner: "not_loaded", llm: plan.llm ? "not_loaded" : "unavailable" };
-  const progress = {}, warmup = {}, errors = {};
+  const progress = {}, warmup = {}, errors = {}, cacheErrors = [];
+  let storage = await storageInfo(true);
+  let source = await cacheSource(plan);
   if (!plan.llm) errors.llm = plan.llm_reason;
   const VAULTS = new Map(), ATTACHMENTS = new Map(), HISTORY = new Map(), PAGES = new WeakMap();
 
-  const onWorker = (m) => {
+  const onWorker = async (m) => {
     if (m.type === "progress") progress[m.model] = { loaded: m.loaded, total: m.total };
     if (m.type === "status") { status[m.model] = m.status; if (m.warmup_s != null) warmup[m.model] = m.warmup_s; }
+    if (m.type === "cache_error") cacheErrors.push(`${m.file}: ${m.name} (${m.message})`.slice(0, 200));
+    if (m.type === "status" && m.status === "ready") {  // the download just landed on disk (or failed to): re-check
+      [storage, source] = await Promise.all([storageInfo(), cacheSource(plan)]);
+    }
     onStatus(config());
   };
   let worker = startWorker(onWorker);
@@ -162,15 +201,18 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
       llm_backend: plan.llm ? "transformers.js (webgpu)" : null,
       warmup_s: { ...warmup },
       errors: { ...errors },
+      storage,
+      source: { ...source },          // where each model will load from: "disk" (cached) | "network"
+      cache_errors: [...cacheErrors], // failed cache writes: the model works this time but downloads again next time
       assistant: assistant === "local" && plan.llm ? "local" : "echo",
     };
   }
 
   // Returning visitors: the models are already on disk, warm them up right away (NER first, it's small).
-  cachedModels().then(async (c) => {
-    if (c.ner) await load("ner").catch(() => {});
-    if (c.llm && plan.llm) await load("llm").catch(() => {});
-  });
+  (async () => {
+    if (source.ner === "disk") await load("ner").catch(() => {});
+    if (source.llm === "disk") await load("llm").catch(() => {});
+  })();
 
   /** pii.detect in the worker. Deep = NER + LLM; if the LLM can't run, the NER result comes back with a warning. */
   async function detect(text, deep) {
@@ -304,6 +346,9 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
 
     /** Dev/bench: raw LLM output for one chunk of text. */
     debugGenerate: (chunk, system = null) => call("generate", { chunk, system }),
+
+    /** Ask again for persistent storage (browsers grant it more readily after the app is installed). */
+    async persist() { storage = await storageInfo(true); onStatus(config()); return storage.persisted; },
 
     /** Start downloading the models ahead of the first file (e.g. from a button). */
     preload() { load("ner").catch(() => {}); if (plan.llm) load("llm").catch(() => {}); },
