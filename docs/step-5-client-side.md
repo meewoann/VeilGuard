@@ -88,6 +88,9 @@ make deploy           # Cloudflare Pages (cần `npx wrangler login` một lần
   module wasm qua blob URL). Server tĩnh local không gửi header nên không lộ. Đã thêm `blob:` vào `script-src`, `make web-serve`
   chạy `wrangler pages dev` để test local đúng header như Pages. E2E trên https://veilguard.pages.dev xanh cả 2 chế độ.
 
+- **Chrome trên Linux tắt WebGPU mặc định** (Windows/macOS bật sẵn): mở bình thường thì không có lớp LLM. Test E2E luôn chạy
+  Chrome với cờ nên không thấy. App giờ hiện hướng dẫn: bật `chrome://flags/#enable-unsafe-webgpu` + `#enable-vulkan`, khởi động lại.
+
 ## Giới hạn / việc sau
 - Deep scan trên trình duyệt 11–28 s. Hướng tăng tốc: WebLLM (MLC) khi có bản Qwen3-4B-2507 chính thức, hoặc model nhỏ hơn
   fine-tune cho PII; KV-cache phần system prompt dùng lại giữa các đoạn.

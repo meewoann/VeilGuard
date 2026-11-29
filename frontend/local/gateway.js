@@ -52,7 +52,11 @@ function makePlan(hw) {
     llm: gpuOk ? { device: "webgpu", dtype: hw.f16 ? "q4f16" : "q4" } : null,
     llm_reason: null,
   };
-  if (!gpuOk) plan.llm_reason = hw.webgpu ? "chỉ có WebGPU phần mềm (không có GPU thật)" : "trình duyệt/thiết bị không hỗ trợ WebGPU";
+  // Chrome on Linux ships with WebGPU off: say how to turn it on instead of a generic "unsupported"
+  const linuxChrome = /Linux/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  if (!gpuOk) plan.llm_reason = hw.webgpu ? "chỉ có WebGPU phần mềm (không có GPU thật)"
+    : linuxChrome ? "Chrome trên Linux tắt WebGPU mặc định: bật chrome://flags/#enable-unsafe-webgpu và #enable-vulkan rồi khởi động lại Chrome"
+    : "trình duyệt/thiết bị không hỗ trợ WebGPU (dùng Chrome/Edge bản mới)";
   else if (hw.ram_gb && hw.ram_gb < MIN_RAM_GB_FOR_LLM) { plan.llm = null; plan.llm_reason = `RAM ${hw.ram_gb} GB, cần ≥ ${MIN_RAM_GB_FOR_LLM} GB`; }
   return plan;
 }
