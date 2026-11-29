@@ -26,7 +26,7 @@ Makefile    setup · models · dev · serve · test · test-fast · fixtures
 - Tốc độ lớp LLM: `VEILGUARD_LLM_PROFILE=fast` (llama.cpp Q8, cần `make setup-gguf`, tự lùi về `hf-fast` nếu thiếu) · `hf-fast` · `baseline`. Đo: `make bench PROFILE=…` (tắt dev server trước). Kết quả và lý do trong `PERF_REPORT.md`.
 - Model (cache ở `~/.cache/huggingface`): `NlpHUST/ner-vietnamese-electra-base`, `Qwen/Qwen3-4B-Instruct-2507` (fp16 + GGUF Q8 của bartowski). Makefile đặt sẵn `HF_HUB_OFFLINE=1`.
 - UI: `.venv/bin/pip install -r backend/requirements-dev.txt` một lần, rồi `.venv/bin/python backend/scripts/ui_smoke.py` khi `make dev` đang chạy (Chrome headless chạy hết kịch bản demo). Tắt dev server trước `make test`: 2 bản model không vừa 12 GB VRAM.
-- Tắt server: `kill $(ss -ltnp | grep :8000 | grep -oP 'pid=\K\d+')` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell).
+- Tắt server: `make stop` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell). `make dev`/`serve` từ chối chạy khi cổng đã có server (uvicorn load model trước khi bind cổng → tranh VRAM rồi treo, Ctrl+C không thoát).
 
 ## Luật cứng
 Không gọi AI đám mây ở đâu cả; fail closed; giá trị thật không rời gateway, không vào log; server tự mask mọi tin nhắn đi ra.

@@ -7,7 +7,7 @@ export HF_HUB_OFFLINE ?= 1
 
 PROFILE ?= fast
 
-.PHONY: setup setup-gguf models dev serve test test-fast fixtures bench
+.PHONY: setup setup-gguf models dev serve test test-fast fixtures bench port-free stop
 
 setup:      ## create .venv + install backend deps (no ensurepip/sudo here, so pip is bootstrapped from its wheel)
 	test -x $(PY) || python3 -m venv --without-pip .venv
@@ -21,10 +21,10 @@ setup-gguf: ## optional fast LLM backend (llama.cpp + CUDA 12 runtime from pip)
 models:     ## download AI models once (needs network)
 	HF_HUB_OFFLINE=0 $(PY) backend/scripts/download_models.py
 
-dev:        ## local only: http://127.0.0.1:$(PORT)
+dev: port-free ## local only: http://127.0.0.1:$(PORT)
 	$(PY) -m uvicorn --app-dir backend app.main:app --host 127.0.0.1 --port $(PORT) $(ENVFILE)
 
-serve:      ## reachable by others on the network: http://<this-machine-ip>:$(PORT)
+serve: port-free ## reachable by others on the network: http://<this-machine-ip>:$(PORT)
 	$(PY) -m uvicorn --app-dir backend app.main:app --host 0.0.0.0 --port $(PORT) $(ENVFILE)
 
 test:       ## full suite incl. GPU model tests
@@ -38,3 +38,10 @@ bench:      ## deep-scan speed + recall, stop `make dev` first. PROFILE=fast|hf-
 
 fixtures:   ## regenerate fake test PDFs
 	$(PY) backend/fixtures/make_fixtures.py
+
+# uvicorn loads the models before binding the port: a second server would fight for VRAM, then hang
+port-free:
+	@! ss -ltn | grep -q ':$(PORT) ' || { echo "port $(PORT) busy (another server holds the GPU), stop it: make stop"; exit 1; }
+
+stop:       ## stop whatever server listens on $(PORT)
+	@pid=$$(ss -ltnp | grep ':$(PORT) ' | grep -oP 'pid=\K\d+'); [ -n "$$pid" ] && kill $$pid && echo "stopped $$pid" || echo "nothing on $(PORT)"
