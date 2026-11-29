@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 from app import ai_llm, ai_ner, assistant, pii, rules  # noqa: E402
 from app.mask import Vault, apply_overrides  # noqa: E402
+from app.pdf import PdfError, extract_text  # noqa: E402
 from scripts.eval_layers import load_fixtures  # noqa: E402
 
 OUT = ROOT / "frontend" / "tests" / "parity.json"
@@ -83,7 +84,13 @@ def main():
             "echo": assistant.echo_reply(payload), "payload": payload,
         })
     parsed = [{"raw": r, "parsed": ai_llm.parse(r)} for r in RAWS]
-    OUT.write_text(json.dumps({"docs": docs, "parse": parsed}, ensure_ascii=False, indent=1))
+    pdfs = []
+    for f in sorted((ROOT / "backend" / "fixtures").glob("*.pdf")):
+        try:
+            pdfs.append({"file": f.name, "pages": extract_text(f.read_bytes())})
+        except PdfError as e:
+            pdfs.append({"file": f.name, "error": str(e)})
+    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs}, ensure_ascii=False, indent=1))
     print(f"wrote {OUT} ({len(docs)} docs)")
 
 
