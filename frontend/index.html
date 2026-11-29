@@ -11,6 +11,9 @@
   <meta name="veilguard-api" content="">
   <title>VeilGuard Chat</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233b5bdb' d='M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#3b5bdb">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -22,6 +25,7 @@
     </div>
     <button id="newChat" class="btn-new" type="button">+ Cuộc trò chuyện mới</button>
     <nav id="convList" class="conv-list" aria-label="Các cuộc trò chuyện"></nav>
+    <button id="installBtn" class="ghost-btn" type="button" hidden title="Cài như một ứng dụng: mở nhanh, chạy offline, trình duyệt giữ model lâu dài">⬇ Cài ứng dụng</button>
     <div id="status" class="status" aria-live="polite">Đang kết nối…</div>
   </aside>
 
@@ -66,6 +70,7 @@
   <header class="review-head">
     <div>
       <h2 id="reviewTitle">Kiểm tra dữ liệu nhạy cảm</h2>
+      <span id="scanMode" class="mode-pill" aria-live="polite"></span>
       <p id="reviewSub" class="muted"></p>
     </div>
     <div id="deepBar" class="deep-bar" hidden></div>

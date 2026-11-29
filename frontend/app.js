@@ -33,7 +33,7 @@ let api = null;
 const apiReady = (MODE === "server" ? Promise.resolve(serverApi)
   : import("./local/gateway.js").then((m) => m.createGateway({
     assistant: new URLSearchParams(location.search).get("assistant") || "echo",
-    onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); },
+    onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); onLayersChanged(); },
   }))).then((a) => (api = a));
 const LABELS = ["Customer", "IdentityNumber", "Phone", "Email", "BankAccount", "TaxCode", "Address",
   "DateOfBirth", "Health", "Income", "Sensitive"];
@@ -132,6 +132,15 @@ function speed(m, p) {
   return rate[m].bps;
 }
 const duration = (s) => s < 60 ? `${Math.ceil(s)} giây` : `${Math.ceil(s / 60)} phút`;
+const size = (bytes) => bytes >= 2 ** 30 ? `${(bytes / 2 ** 30).toFixed(2)} GB` : `${mb(bytes)} MB`;
+const sizes = (loaded, total) => total >= 2 ** 30 ? `${(loaded / 2 ** 30).toFixed(2)}/${(total / 2 ** 30).toFixed(2)} GB` : `${mb(loaded)}/${mb(total)} MB`;
+/** "đang tải từ mạng 7% · 0.28/3.69 GB · 11.0 MB/s · còn ~6 phút" */
+function loadText(m) {
+  const p = cfg.progress?.[m], total = p?.total || (cfg.sizes_mb?.[m] || 0) * 2 ** 20, loaded = p?.loaded || 0;
+  const pct = total ? Math.floor((100 * loaded) / total) : 0, bps = p ? speed(m, p) : 0;
+  const verb = cfg.source?.[m] === "disk" ? "đang đọc từ máy" : "đang tải từ mạng";
+  return { pct, text: `${verb} ${pct}% · ${sizes(loaded, total)}` + (bps > 0 ? ` · ${(bps / 2 ** 20).toFixed(1)} MB/s · còn ~${duration((total - loaded) / bps)}` : "") };
+}
 
 /** One line per model: state in words + a progress bar while it loads, so it's always clear what is happening. */
 function modelRow(m) {
@@ -139,24 +148,35 @@ function modelRow(m) {
   const st = cfg[m], p = cfg.progress?.[m], where = cfg.plan?.[m]?.device === "webgpu" ? "GPU" : "CPU";
   const total = p?.total || (cfg.sizes_mb?.[m] || 0) * 2 ** 20;
   let cls = "mid", text, bar = "";
+  const fromDisk = cfg.source?.[m] === "disk";
   if (st === "ready") {
-    cls = "ok";
-    text = `sẵn sàng trên ${where} · đã lưu trên máy (${mb(total)} MB)`;
+    cls = fromDisk ? "ok" : "mid";
+    text = `sẵn sàng trên ${where} · ${fromDisk ? `đã lưu trên máy (${size(total)})` : "CHƯA lưu được vào máy: lần sau phải tải lại"}`;
   } else if (st === "loading" && p?.total && p.loaded >= p.total) {
-    text = `đã tải xong, đang khởi tạo trên ${where}…`;
+    text = `${fromDisk ? "đã đọc xong" : "đã tải xong"}, đang khởi tạo trên ${where}…`;
     bar = `<progress aria-label="Đang khởi tạo ${name}"></progress>`;  // no value = indeterminate
   } else if (st === "loading") {
-    const pct = p?.total ? Math.floor((100 * p.loaded) / p.total) : 0, bps = p ? speed(m, p) : 0;
-    text = `đang tải ${pct}% · ${mb(p?.loaded || 0)}/${mb(total)} MB` +
-      (bps > 0 ? ` · ${(bps / 2 ** 20).toFixed(1)} MB/s · còn ~${duration((total - p.loaded) / bps)}` : "");
-    bar = `<progress max="100" value="${pct}" aria-label="Tải ${name}"></progress>`;
+    const t = loadText(m);
+    text = t.text;
+    bar = `<progress max="100" value="${t.pct}" aria-label="Tải ${name}"></progress>`;
   } else if (st === "unavailable") {
     cls = "bad";
     text = `không chạy được: ${cfg.errors?.[m] || "không rõ lý do"}`;
   } else {
-    text = `chưa tải (${mb(total)} MB, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
+    text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
   }
   return `<div class="badge model ${cls}"><span><b>${name}</b> ${esc(text)}</span>${bar}</div>`;
+}
+
+/** Where the models live: quota left, persisted or not, failed cache writes. Warnings stand out. */
+function storageRow() {
+  const st = cfg.storage;
+  if (!st) return "";
+  const bad = st.warnings.length || cfg.cache_errors?.length;
+  const head = st.quota_gb == null ? "💾 Lưu trữ: không rõ"
+    : `💾 Lưu trữ: còn được phép ${st.free_gb} GB (hạn mức ${st.quota_gb} GB, đã dùng ${st.usage_gb} GB) · ${st.persisted ? "đã giữ cố định" : "chưa giữ cố định"}`;
+  const warn = [...st.warnings, ...(cfg.cache_errors || []).map((e) => `Ghi cache lỗi: ${e}`)];
+  return `<div class="badge model ${bad ? "bad" : "ok"}" id="storageRow"><span>${esc(head)}${warn.map((w) => `<br><span class="warn-line">⚠ ${esc(w)}</span>`).join("")}</span></div>`;
 }
 
 function renderStatus() {
@@ -173,7 +193,7 @@ function renderStatus() {
   const preload = idle?.length ? `<button type="button" id="preloadBtn" class="ghost-btn">⬇ Tải AI ngay (${idle.map((m) => mb((cfg.sizes_mb?.[m] || 0) * 2 ** 20)).reduce((a, b) => a + b, 0)} MB)</button>` : "";
   $("#status").innerHTML = [
     `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
-    ...(local ? [modelRow("ner"), modelRow("llm"), preload] : []),
+    ...(local ? [modelRow("ner"), modelRow("llm"), preload, storageRow()] : []),
     `<span class="badge ${gpu[0]}">${esc(gpu[1])}</span>`,
     `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>`,
     local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt">Chạy trên máy bạn: tài liệu không rời trình duyệt</span>`
@@ -187,9 +207,7 @@ function renderModelWait() {
   if (!review?.controller) return;
   const m = ["ner", "llm"].find((k) => cfg[k] === "loading");
   if (!m) return setDeepBar("running", "🧠 AI đang phân tích ngữ cảnh…");
-  const p = cfg.progress?.[m];
-  const pct = p?.total ? Math.floor((100 * p.loaded) / p.total) : 0;
-  setDeepBar("running", `🧠 Đang nạp ${m === "ner" ? "NER" : "Qwen3-4B"} (lần đầu phải tải về): ${pct}%${p?.total ? ` (${mb(p.loaded)}/${mb(p.total)} MB)` : ""}…`);
+  setDeepBar("running", `🧠 Quét sâu chờ ${m === "ner" ? "NER" : "Qwen3-4B"}: ${loadText(m).text}. Kết quả quét nhanh đã dùng được.`);
 }
 
 // ---------------------------------------------------------------- messages
@@ -221,7 +239,7 @@ function messageEl(m) {
 
 function updateMessageEl(el, m) {
   if (m.role === "user") {
-    const chip = m.chip ? `<div class="file-chip">📄 ${esc(m.chip.filename)} · 🛡 ${m.chip.count} đã ẩn</div>` : "";
+    const chip = m.chip ? `<div class="file-chip">📄 ${esc(m.chip.filename)} · 🛡 ${m.chip.count} đã ẩn${m.chip.mode ? ` · ${modeText(m.chip.mode)}` : ""}</div>` : "";
     const text = m.text ? `<div class="bubble">${esc(m.text)}</div>` : "";
     const sent = m.masked ? `<details class="sent-as"><summary>AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked))}</details>` : "";
     el.innerHTML = chip + text + sent;
@@ -256,7 +274,7 @@ function renderChip() {
   const box = $("#attachChip");
   box.hidden = !pending;
   if (!pending) return;
-  box.innerHTML = `<span class="file-chip">📄 ${esc(pending.filename)} · 🛡 ${pending.count} đã ẩn${pending.fastOnly ? " · chỉ quét nhanh" : ""}
+  box.innerHTML = `<span class="file-chip">📄 ${esc(pending.filename)} · 🛡 ${pending.count} đã ẩn · ${modeText(pending.mode)}${pending.rescanned ? " (đã quét lại)" : ""}${pending.rescanning ? " · 🔄 đang quét sâu lại…" : ""}
     <button type="button" aria-label="Bỏ file">✕</button></span>`;
   box.querySelector("button").onclick = () => { pending = null; renderChip(); };
 }
@@ -271,7 +289,7 @@ $("#composer").addEventListener("submit", async (e) => {
   input.value = "";
   autoGrow();
   if (current.title === "Cuộc trò chuyện mới") current.title = (text || att.filename).slice(0, 48);
-  const userMsg = { role: "user", text, chip: att && { filename: att.filename, count: att.count } };
+  const userMsg = { role: "user", text, chip: att && { filename: att.filename, count: att.count, mode: att.mode } };
   const aiMsg = { role: "ai", masked: "", display: null, streaming: true };
   current.messages.push(userMsg, aiMsg);
   renderMessages();
@@ -396,17 +414,23 @@ function setDeepBar(cls, text) {
   bar.textContent = text;
 }
 
-function mergeDeep(deep) {
+/** Swap in a newer scan of the same file, keeping the user's review decisions that still apply. */
+function applyScan(d) {
+  const before = new Set(review.data.entities.map((e) => e.id));
+  review.newIds = new Set(d.entities.filter((e) => !before.has(e.id)).map((e) => e.id));
+  review.disabled = new Set([...review.disabled].filter((id) => d.entities.some((e) => e.id === id)));
+  review.data = d;
+  rememberRaw(d);
+}
+
+function mergeDeep(deep, rescan = false) {
   if (!review || !$("#reviewDlg").open) return;
   if (deep.blocked) return setDeepBar("", `🧠 ${deep.reason}`);
-  const before = new Set(review.data.entities.map((e) => e.id));
-  review.newIds = new Set(deep.entities.filter((e) => !before.has(e.id)).map((e) => e.id));
-  review.disabled = new Set([...review.disabled].filter((id) => deep.entities.some((e) => e.id === id)));
-  review.data = deep;
+  applyScan(deep);
   review.controller = null;
-  rememberRaw(deep);
   const secs = ((performance.now() - review.deepStarted) / 1000).toFixed(1);
-  if (deep.mode === "deep") setDeepBar("", `🧠 Đã phân tích ngữ cảnh: +${review.newIds.size} mục mới (${secs}s)`);
+  if (deep.mode === "deep") setDeepBar("", `🧠 Đã phân tích ngữ cảnh${rescan ? " (tự quét lại khi LLM sẵn sàng)" : ""}: +${review.newIds.size} mục mới (${secs}s)`);
+  else if (rescan) setDeepBar("", `🤖 NER vừa sẵn sàng: đã quét lại, +${review.newIds.size} mục mới`);
   else setDeepBar("", "🧠 Phân tích sâu không hoàn tất, đang dùng kết quả quét nhanh");
   if (deep.warnings?.length) { $("#warnBox").hidden = false; $("#warnBox").textContent = deep.warnings.join(" · "); }
   renderReview();
@@ -434,7 +458,11 @@ function renderReview() {
   for (let i = review.text.indexOf("\n"); i >= 0; i = review.text.indexOf("\n", i + 1)) review.lineStarts.push(i + 1);
   const ents = effectiveEntities();
   const masked = ents.filter(isMasked);
-  $("#reviewSub").textContent = `${d.pages.length} trang · ${masked.length} thông tin nhạy cảm sẽ được che · quét ${d.mode} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
+  $("#reviewSub").textContent = `${d.pages.length} trang · ${masked.length} thông tin nhạy cảm sẽ được che · ${d.mode === "deep" ? "quét sâu" : "quét nhanh"} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
+  $("#scanMode").className = `mode-pill ${d.mode === "deep" ? "deep" : "fast"}`;
+  $("#scanMode").textContent = modeText(d.mode) + (d.mode !== "deep" && review.controller ? " · quét sâu đang chạy" : "");
+  $("#scanMode").title = d.mode === "deep" ? "Đã có lớp LLM đọc ngữ cảnh (bệnh án, thu nhập, tên gọi tắt…)"
+    : "Chỉ rules + NER: chưa có LLM đọc ngữ cảnh, hãy tự rà bệnh án, thu nhập, tên gọi tắt";
 
   // layer filter: simulate "what if this layer didn't exist"
   const layers = ["ner", "llm", "rule", "propagated"].filter((l) => d.entities.some((e) => e.sources.includes(l)));
@@ -553,6 +581,64 @@ for (const [from, to] of [["#origView", "#previewView"], ["#previewView", "#orig
   }, { passive: true });
 }
 
+// ---------------------------------------------------------------- re-scan when a model finishes loading
+// The page is usable before the models are: rules (+ NER) answer at once, the LLM downloads in the background. When a
+// layer becomes ready, documents still open are scanned again so they get it too.
+const modeText = (mode) => mode === "deep" ? "🧠 Quét sâu" : "⚡ Quét nhanh";
+let wasReady = { ner: false, llm: false };
+const needsRescan = (d) => (cfg.llm === "ready" && d.mode !== "deep") || (cfg.ner === "ready" && !d.layers.includes("ner"));
+
+function onLayersChanged() {
+  const now = { ner: cfg.ner === "ready", llm: cfg.llm === "ready" };
+  const became = (now.ner && !wasReady.ner) || (now.llm && !wasReady.llm);
+  wasReady = now;
+  if (became) rescanOpen();
+}
+
+function rescanOpen() {
+  const mode = cfg.llm === "ready" ? "deep" : "fast";
+  // 1. the document in the review dialog (a deep pass already waiting for the model picks it up by itself)
+  const r = review;
+  if (r && $("#reviewDlg").open && r.controller && cfg.llm !== "ready" && cfg.ner === "ready" && !r.data.layers.includes("ner")) {
+    // the deep pass is still waiting for the LLM download: give the open document NER now, deep comes later
+    scanFile(r.file, "fast").then((d) => {
+      if (review !== r || !$("#reviewDlg").open || d.blocked || r.data.mode === "deep") return;
+      applyScan(d);
+      renderReview();
+    }).catch(() => {});
+  }
+  if (r && $("#reviewDlg").open && !r.controller && needsRescan(r.data)) {
+    r.controller = new AbortController();
+    r.deepStarted = performance.now();
+    setDeepBar("running", `🔄 ${mode === "deep" ? "LLM" : "NER"} vừa sẵn sàng: đang quét lại…`);
+    renderReview();
+    scanFile(r.file, mode, r.controller.signal)
+      .then((d) => { if (review === r) mergeDeep(d, true); })
+      .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `Lỗi khi quét lại: ${err.message}`); });
+  }
+  // 2. a reviewed attachment waiting to be sent: same review decisions, new scan
+  const att = pending;
+  if (att?.file && !att.rescanning && needsRescan(att)) {
+    att.rescanning = true;
+    renderChip();
+    (async () => {
+      try {
+        const d = await scanFile(att.file, mode);
+        if (d.blocked) return;
+        const p = await api.preview({ attachment_id: d.attachment_id, overrides: att.overrides });
+        if (pending !== att) return;  // sent or removed meanwhile
+        Object.assign(att, { attachment_id: d.attachment_id, count: p.count, mode: d.mode, layers: d.layers, fastOnly: false, rescanned: true });
+        rememberRaw(d);
+      } catch (err) {
+        console.warn("re-scan of the pending attachment failed", err.name);  // the fast result stays in place
+      } finally {
+        att.rescanning = false;
+        if (pending === att) renderChip();
+      }
+    })();
+  }
+}
+
 $("#layerFilters").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-layer]");
   if (!b) return;
@@ -618,11 +704,29 @@ $("#confirmReview").addEventListener("click", () => {
   pending = {
     attachment_id: review.data.attachment_id, overrides: overrides(false), filename: review.file.name,
     count: effectiveEntities().filter(isMasked).length, fastOnly: !!review.controller,
+    file: review.file, mode: review.data.mode, layers: review.data.layers,
   };
   $("#reviewDlg").close();
   renderChip();
   input.focus();
 });
+
+// ---------------------------------------------------------------- PWA: offline app shell + install
+// The service worker caches only the app's own files and the pinned runtime (see sw.js), never user data.
+if (MODE === "local" && "serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker not registered", e.name));
+}
+let installPrompt = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; $("#installBtn").hidden = false; });
+$("#installBtn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null;
+  $("#installBtn").hidden = true;
+});
+// installed apps get persistent storage far more readily: ask again so the models are not evicted
+addEventListener("appinstalled", () => { $("#installBtn").hidden = true; apiReady.then((a) => a.persist?.()); });
 
 // ---------------------------------------------------------------- boot
 current = convs[0] || newConv();
