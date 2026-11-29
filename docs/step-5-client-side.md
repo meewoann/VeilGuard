@@ -39,6 +39,10 @@ Cache: Cache Storage của trình duyệt (`veilguard-models-v1`) + navigator.st
 - *Máy này (Linux + NVIDIA):* Chrome không bật `shader-f16` → LLM dùng bản q4 (3,8 GB) thay vì q4f16 (2,9 GB).
   Windows/macOS thường có f16.
 
+## Bản public
+
+**https://veilguard.pages.dev** (Cloudflare Pages, deploy 2026-11-29). Chỉ file tĩnh: máy chủ của mình tắt vẫn chạy.
+
 ## Chạy
 
 ```bash

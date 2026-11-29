@@ -59,7 +59,8 @@ web-serve:  ## serve the browser-only build like Pages would: http://127.0.0.1:8
 	$(PY) -m http.server 8080 --bind 127.0.0.1 -d frontend
 
 deploy: web ## publish dist/ to Cloudflare Pages (free *.pages.dev + HTTPS). Once: `make setup-web` + `npx wrangler login`
-	$(NODE) npx wrangler pages project list | grep -q ' $(PAGES_PROJECT) ' || $(NODE) npx wrangler pages project create $(PAGES_PROJECT) --production-branch main
+	@# new Pages projects are now delegated to Workers by default; --force keeps a classic Pages project (*.pages.dev)
+	$(NODE) npx wrangler pages project list | grep -q '$(PAGES_PROJECT)' || $(NODE) npx wrangler pages project create $(PAGES_PROJECT) --production-branch main --force
 	$(NODE) npx wrangler pages deploy dist --project-name $(PAGES_PROJECT) --branch main --commit-dirty=true
 
 fixtures:   ## regenerate fake test PDFs
