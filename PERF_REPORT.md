@@ -1,6 +1,6 @@
 # Báo cáo tăng tốc deep scan
 
-Nhánh `perf/deep-scan-speed`, chưa merge vào main (`master`). Mốc trước khi tối ưu: tag `baseline-perf-20261129`.
+Nhánh `perf/deep-scan-speed`, **đã merge vào main (`master`) ngày 2026-11-29** theo yêu cầu, profile mặc định `fast`. Mốc trước khi tối ưu: tag `baseline-perf-20261129`.
 
 ## Tóm tắt
 
