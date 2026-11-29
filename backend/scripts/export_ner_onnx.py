@@ -1,6 +1,9 @@
 """Export the Vietnamese NER model to ONNX for the in-browser pipeline (Transformers.js layout), check it against
 PyTorch on the fixtures, and split big files into <25 MiB parts (Cloudflare Pages per-file limit).
 
+Only fp16 is published: it gives exactly the PyTorch entities on every fixture. int8 (dynamic, even per-channel)
+is half the size but cuts a name short on the hold-out set ("TRẦN QUỐC" -> "TRẦN"), and recall comes first.
+
 Run: .venv/bin/python backend/scripts/export_ner_onnx.py   (writes frontend/models/, gitignored)
 """
 import json
@@ -12,7 +15,8 @@ import numpy as np
 import onnxruntime as ort
 import torch
 from huggingface_hub import snapshot_download
-from onnxruntime.quantization import QuantType, quantize_dynamic
+import onnx
+from onnxruntime.transformers.float16 import convert_float_to_float16
 from transformers import AutoModelForTokenClassification, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -71,13 +75,13 @@ def main():
 
     fp32 = OUT / "onnx" / "model.onnx"
     export(tok, model, fp32)
-    q8 = OUT / "onnx" / "model_quantized.onnx"
-    quantize_dynamic(str(fp32), str(q8), weight_type=QuantType.QInt8)
+    fp16 = OUT / "onnx" / "model_fp16.onnx"
+    onnx.save(convert_float_to_float16(onnx.load(fp32), keep_io_types=True), fp16)
+    fp32.unlink()
 
     texts = [t for _, t, _ in load_fixtures() + load_fixtures(holdout=True)]
-    for p in (fp32, q8):
-        acc, worst = agreement(tok, model, p, texts)
-        print(f"{p.name:24s} {p.stat().st_size / 2**20:6.1f} MiB  argmax agreement {acc:.4f}  max|Δlogit| {worst:.3f}")
+    acc, worst = agreement(tok, model, fp16, texts)
+    print(f"{fp16.name} {fp16.stat().st_size / 2**20:.1f} MiB  argmax agreement {acc:.4f}  max|Δlogit| {worst:.3f}")
 
     parts = {}
     for p in sorted(OUT.rglob("*")):
