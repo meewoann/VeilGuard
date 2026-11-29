@@ -24,7 +24,7 @@ function assemble() {
       if (f.isFile() && !f.name.includes(".part")) copyFileSync(join(SRC, NER_MODEL, sub, f.name), join(DST, NER_MODEL, sub, f.name));
     }
   }
-  for (const [path, n] of Object.entries(parts)) {
+  for (const [path, { n }] of Object.entries(parts)) {
     if (existsSync(join(DST, path))) continue;
     writeFileSync(join(DST, path), Buffer.concat([...Array(n).keys()].map((i) => readFileSync(join(SRC, `${path}.part${i}`)))));
   }

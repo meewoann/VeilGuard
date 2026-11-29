@@ -1,0 +1,307 @@
+// The VeilGuard gateway running in the browser: a port of backend/app/main.py with the same request/response
+// shapes, so app.js works against either. PDF parsing, detection, masking and the simulated AI all happen on this
+// device; nothing about the document is sent anywhere (the only requests are for the runtime and model files).
+import * as pdfjs from "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.min.mjs";
+
+import { extractText, PdfError } from "./pdf.js";
+import {
+  ASSISTANT_PROMPT, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
+} from "./pipeline.js";
+import { NER_MODEL } from "./ner.js";
+
+const PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs";
+// pdf.js parses in its own worker; a cross-origin worker script needs a same-origin (blob) module shim.
+pdfjs.GlobalWorkerOptions.workerPort = new Worker(
+  URL.createObjectURL(new Blob([`import "${PDFJS_WORKER}";`], { type: "text/javascript" })), { type: "module" });
+
+const MAX_UPLOAD_BYTES = 20 * 2 ** 20;
+const DEEP_TIMEOUT_MS = 300_000;  // longer than the server's 120 s: user hardware varies a lot
+const ECHO_DELAY_MS = 10;
+const MIN_RAM_GB_FOR_LLM = 6;     // navigator.deviceMemory; the 4B model needs ~3-4 GB on top of the browser
+const CACHE = "veilguard-models-v1";
+const SIZES = { ner: 266, llm: { q4f16: 2889, q4: 3962 } };  // MB, for the UI
+
+const uid = () => crypto.randomUUID().replaceAll("-", "");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ------------------------------------------------------------------------------------------------ hardware
+async function detectHardware() {
+  const hw = { webgpu: false, f16: false, fallback: false, adapter: null, ram_gb: navigator.deviceMemory ?? null,
+    cores: navigator.hardwareConcurrency ?? null, storage_quota_gb: null, persisted: false };
+  try {
+    const a = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" });
+    if (a) {
+      hw.webgpu = true;
+      hw.f16 = a.features.has("shader-f16");
+      hw.fallback = !!a.info?.isFallbackAdapter;  // software (SwiftShader): far too slow for a 4B model
+      hw.adapter = [a.info?.vendor, a.info?.architecture, a.info?.description].filter(Boolean).join(" ") || "GPU";
+    }
+  } catch { /* no WebGPU */ }
+  try {
+    hw.storage_quota_gb = +((await navigator.storage.estimate()).quota / 2 ** 30).toFixed(1);
+    hw.persisted = await navigator.storage.persist();  // ask the browser not to evict the model cache
+  } catch { /* storage API unavailable */ }
+  return hw;
+}
+
+/** Which device/precision each model runs with, and why the LLM can't run (if so). */
+function makePlan(hw) {
+  const gpuOk = hw.webgpu && !hw.fallback;
+  const plan = {
+    ner: gpuOk && hw.f16 ? { device: "webgpu", dtype: "fp16" } : { device: "wasm", dtype: "fp16" },
+    llm: gpuOk ? { device: "webgpu", dtype: hw.f16 ? "q4f16" : "q4" } : null,
+    llm_reason: null,
+  };
+  if (!gpuOk) plan.llm_reason = hw.webgpu ? "chỉ có WebGPU phần mềm (không có GPU thật)" : "trình duyệt/thiết bị không hỗ trợ WebGPU";
+  else if (hw.ram_gb && hw.ram_gb < MIN_RAM_GB_FOR_LLM) { plan.llm = null; plan.llm_reason = `RAM ${hw.ram_gb} GB, cần ≥ ${MIN_RAM_GB_FOR_LLM} GB`; }
+  return plan;
+}
+
+async function cachedModels() {
+  try {
+    const keys = (await (await caches.open(CACHE)).keys()).map((r) => r.url);
+    return { ner: keys.some((u) => u.includes(`${NER_MODEL}/onnx/`)), llm: keys.some((u) => u.includes(`${LLM_MODEL}/resolve/main/onnx/`)) };
+  } catch { return { ner: false, llm: false }; }
+}
+
+// ------------------------------------------------------------------------------------------------ worker
+function startWorker(onMessage) {
+  const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  const calls = new Map();
+  let seq = 0;
+  worker.onmessage = ({ data }) => {
+    const call = calls.get(data.id);
+    if (data.type === "result") { calls.delete(data.id); call.resolve(data.value); }
+    else if (data.type === "error") { calls.delete(data.id); call.reject(Object.assign(new Error(data.message), { name: data.name })); }
+    else if (data.type === "delta") call?.onDelta?.(data.text);
+    else onMessage(data);
+  };
+  worker.onerror = (e) => { for (const c of calls.values()) c.reject(new Error(e.message || "worker crashed")); calls.clear(); };
+  return {
+    call: (type, args = {}, onDelta = null) => new Promise((resolve, reject) => {
+      const id = ++seq;
+      calls.set(id, { resolve, reject, onDelta });
+      worker.postMessage({ id, type, ...args });
+    }),
+    terminate() {
+      worker.terminate();
+      for (const c of calls.values()) c.reject(new Error("worker restarted"));
+      calls.clear();
+    },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------ gateway
+export async function createGateway({ onStatus = () => {}, assistant = "echo" } = {}) {
+  const hw = await detectHardware();
+  const plan = makePlan(hw);
+  const status = { ner: "not_loaded", llm: plan.llm ? "not_loaded" : "unavailable" };
+  const progress = {}, warmup = {}, errors = {};
+  if (!plan.llm) errors.llm = plan.llm_reason;
+  const VAULTS = new Map(), ATTACHMENTS = new Map(), HISTORY = new Map(), PAGES = new WeakMap();
+
+  const onWorker = (m) => {
+    if (m.type === "progress") progress[m.model] = { loaded: m.loaded, total: m.total };
+    if (m.type === "status") { status[m.model] = m.status; if (m.warmup_s != null) warmup[m.model] = m.warmup_s; }
+    onStatus(config());
+  };
+  let worker = startWorker(onWorker);
+  const call = (...a) => worker.call(...a);
+  await call("init", { plan });
+
+  /** A failed GPU load (usually out of VRAM) can leave the worker's WebGPU device broken for every model:
+   * start a clean worker without the LLM and bring the NER back (from cache, on its own device). */
+  async function resetWithoutLlm(reason) {
+    worker.terminate();
+    plan.llm = null;
+    plan.llm_reason = reason;
+    errors.llm = reason;
+    status.llm = "unavailable";
+    const nerWasReady = status.ner === "ready";
+    status.ner = "not_loaded";
+    worker = startWorker(onWorker);
+    await call("init", { plan });
+    onStatus(config());
+    if (nerWasReady) await load("ner").catch(() => {});
+  }
+
+  const load = (model) => {
+    if (status[model] === "unavailable") return Promise.reject(new Error(errors[model]));
+    return call("load", { model }).catch(async (e) => {
+      const msg = `${e.name}: ${e.message}`;
+      if (msg.includes("worker restarted")) throw e;  // another load already failed and reset the worker
+      if (model === "llm") {
+        const vram = /memory|Invalid Buffer|device (was )?lost/i.test(msg);
+        await resetWithoutLlm(vram ? "không đủ bộ nhớ GPU cho Qwen3-4B (cần ~4-5 GB VRAM trống)" : `không chạy được trên GPU này (${msg.slice(0, 200)})`);
+      } else {
+        status[model] = "unavailable";
+        errors[model] = msg.slice(0, 300);
+        onStatus(config());
+      }
+      throw e;
+    });
+  };
+
+  function config() {
+    return {
+      runtime: "browser",
+      gpu: plan.llm !== null || plan.ner.device === "webgpu",
+      gpu_name: hw.adapter,
+      hardware: hw,
+      plan,
+      ner: status.ner,
+      llm: status.llm,
+      llm_loadable: !!plan.llm,
+      progress: { ...progress },
+      sizes_mb: { ner: SIZES.ner, llm: plan.llm ? SIZES.llm[plan.llm.dtype] : null },
+      models: { ner: NER_MODEL, llm: plan.llm ? `${LLM_MODEL} (${plan.llm.dtype})` : null },
+      llm_backend: plan.llm ? "transformers.js (webgpu)" : null,
+      warmup_s: { ...warmup },
+      errors: { ...errors },
+      assistant: assistant === "local" && plan.llm ? "local" : "echo",
+    };
+  }
+
+  // Returning visitors: the models are already on disk, warm them up right away (NER first, it's small).
+  cachedModels().then(async (c) => {
+    if (c.ner) await load("ner").catch(() => {});
+    if (c.llm && plan.llm) await load("llm").catch(() => {});
+  });
+
+  /** pii.detect in the worker. Deep = NER + LLM; if the LLM can't run, the NER result comes back with a warning. */
+  async function detect(text, deep) {
+    const timeoutMs = DEEP_TIMEOUT_MS;
+    if (!deep) {
+      const useNer = status.ner === "ready";
+      if (status.ner === "not_loaded") load("ner").catch(() => {});  // download in the background, deep waits for it
+      return call("detect", { text, useNer, useLlm: false, timeoutMs });
+    }
+    const pre = [];
+    let useNer = true, useLlm = !!plan.llm;
+    await load("ner").catch(() => { useNer = false; pre.push(`Lớp NER không khả dụng (${errors.ner})`); });
+    if (useLlm) await load("llm").catch(() => { useLlm = false; });
+    if (!useLlm) pre.push(`Lớp LLM không khả dụng (${errors.llm}), chỉ có kết quả fast`);
+    let r;
+    try { r = await call("detect", { text, useNer, useLlm, timeoutMs }); }
+    catch (e) {  // the deep pass failed as a whole: fall back to the fast layers (still fail closed if that fails too)
+      if (useLlm) await resetWithoutLlm(`lỗi khi chạy (${e.name})`);
+      r = await call("detect", { text, useNer: status.ner === "ready", useLlm: false, timeoutMs });
+      pre.push(`Lớp LLM lỗi (${e.name}), chỉ có kết quả fast`);
+    }
+    r.info.warnings = pre.concat(r.info.warnings);
+    return r;
+  }
+
+  async function extract(file) {
+    if (!PAGES.has(file)) PAGES.set(file, file.arrayBuffer().then((b) => extractText(pdfjs, new Uint8Array(b))));
+    return PAGES.get(file);
+  }
+
+  function attachmentEntities(attachmentId, overrides, conversationId = null) {
+    const att = ATTACHMENTS.get(attachmentId);
+    if (!att || (conversationId && att.conversation_id !== conversationId)) throw new Error("Không tìm thấy file đính kèm");
+    return [att, applyOverrides(att.text, att.entities, overrides)];
+  }
+
+  return {
+    config,
+
+    async scan(file, mode, conversationId, signal) {
+      if (file.size > MAX_UPLOAD_BYTES) return { blocked: true, reason: `File quá lớn (> ${MAX_UPLOAD_BYTES / 2 ** 20} MB)` };
+      let pages;
+      try { pages = await extract(file); }
+      catch (e) {
+        if (e instanceof PdfError) return { blocked: true, reason: e.message };
+        throw e;
+      }
+      const [text, starts] = joinPages(pages);
+      const t0 = performance.now();
+      let ents, info;
+      try { ({ ents, info } = await detect(text, mode === "deep")); }
+      catch (e) {  // fail closed: a detection error must never let the file through
+        console.error("detection failed", e.name);
+        return { blocked: true, reason: "Lỗi khi nhận diện dữ liệu nhạy cảm, file bị chặn để an toàn" };
+      }
+      if (signal?.aborted) throw new DOMException("aborted", "AbortError");
+      const tookMs = Math.round(performance.now() - t0);
+
+      let cid = conversationId;
+      if (!VAULTS.has(cid)) { cid = uid(); VAULTS.set(cid, new Vault()); }
+      const preview = VAULTS.get(cid).clone().mask(text, ents);
+      const attachmentId = uid();
+      ATTACHMENTS.set(attachmentId, { conversation_id: cid, text, entities: ents, pages: pages.length });
+      const stats = {};
+      for (const e of ents) stats[e.label] = (stats[e.label] || 0) + 1;
+      return {
+        blocked: false, conversation_id: cid, attachment_id: attachmentId,
+        mode: info.mode, mode_requested: mode, warnings: info.warnings, layers: info.layers, took_ms: tookMs,
+        pages, page_starts: starts,
+        entities: ents.map((e) => ({ id: entId(e), label: e.label, text: e.text, start: e.start, end: e.end,
+          page: pageOf(starts, e.start), source: e.source, sources: e.sources, score: e.score, uncertain: e.score <= UNCERTAIN })),
+        masked_preview: preview, stats,
+      };
+    },
+
+    async preview({ attachment_id, overrides }) {
+      const [att, ents] = attachmentEntities(attachment_id, overrides);
+      return { masked_preview: VAULTS.get(att.conversation_id).clone().mask(att.text, ents), count: ents.length };
+    },
+
+    /** Same flow as POST /api/chat; events: meta -> delta* -> done (or error). */
+    async chat({ conversation_id, message = "", attachment_id = null, overrides = null }, onEvent) {
+      message = message.normalize("NFC").trim();
+      let att = null, docEnts = [], cid;
+      if (attachment_id) { [att, docEnts] = attachmentEntities(attachment_id, overrides, conversation_id); cid = att.conversation_id; }
+      else if (VAULTS.has(conversation_id)) cid = conversation_id;
+      else { cid = uid(); VAULTS.set(cid, new Vault()); }
+      if (!message && !att) throw new Error("Tin nhắn trống");
+      const vault = VAULTS.get(cid);
+
+      const maskedDoc = att ? vault.mask(att.text, docEnts) : null;  // document first: its values become "known"
+      let msgEnts = [];
+      if (message) {
+        try {  // whatever layers are already loaded; a chat message never triggers a model download
+          const { ents } = await call("detect", { text: message, useNer: status.ner === "ready", useLlm: status.llm === "ready", timeoutMs: DEEP_TIMEOUT_MS });
+          msgEnts = merge(ents.concat(vault.knownEntities(message)));
+        } catch (e) {  // fail closed: if we can't check the message, it doesn't go out
+          throw new Error("Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn");
+        }
+      }
+      const maskedQ = message ? vault.mask(message, msgEnts) : "Hãy tóm tắt tài liệu này.";
+      const content = att ? `<tài liệu>\n${maskedDoc}\n</tài liệu>\n\n${maskedQ}` : maskedQ;
+      if (!HISTORY.has(cid)) HISTORY.set(cid, []);
+      const history = HISTORY.get(cid);
+      const payload = { system: ASSISTANT_PROMPT, messages: [...history, { role: "user", content }] };
+      const leaked = vault.leaks(payload.messages.map((m) => m.content).join("\n"));
+      if (leaked.length) throw new Error(`VeilGuard chặn tin nhắn: còn dữ liệu thật chưa được che (${leaked.join(", ")})`);
+      history.push(payload.messages[payload.messages.length - 1]);
+
+      onEvent({ type: "meta", conversation_id: cid, masked_message: maskedQ, masked_count: docEnts.length + msgEnts.length });
+      let masked = "";
+      try {
+        if (config().assistant === "local") {
+          const msgs = [{ role: "system", content: payload.system }, ...payload.messages];
+          masked = await call("chat", { messages: msgs, maxNewTokens: 700 }, (t) => onEvent({ type: "delta", text: t }));
+        } else {
+          for (const piece of echoPieces(echoReply(payload))) {
+            masked += piece;
+            onEvent({ type: "delta", text: piece });
+            await sleep(ECHO_DELAY_MS);
+          }
+        }
+      } catch (e) {
+        console.error("assistant failed", e.name);
+        onEvent({ type: "error", message: "AI giả lập gặp lỗi" });
+        return;
+      }
+      history.push({ role: "assistant", content: masked });
+      onEvent({ type: "done", masked, display: vault.unmask(masked), payload });
+    },
+
+    /** Dev/bench: raw LLM output for one chunk of text. */
+    debugGenerate: (chunk, system = null) => call("generate", { chunk, system }),
+
+    /** Start downloading the models ahead of the first file (e.g. from a button). */
+    preload() { load("ner").catch(() => {}); if (plan.llm) load("llm").catch(() => {}); },
+  };
+}

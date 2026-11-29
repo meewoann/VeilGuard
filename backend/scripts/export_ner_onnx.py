@@ -53,15 +53,16 @@ def agreement(tok, model, path: Path, texts: list[str]) -> tuple[float, float]:
     return same / total, worst
 
 
-def split(path: Path) -> int:
+def split(path: Path) -> dict | None:
+    """file -> file.part0..N; the browser joins them back (frontend/local/worker.js) using parts.json."""
     data = path.read_bytes()
     if len(data) <= PART:
-        return 0
+        return None
     n = 0
     for n, i in enumerate(range(0, len(data), PART)):
         Path(f"{path}.part{n}").write_bytes(data[i:i + PART])
     path.unlink()
-    return n + 1
+    return {"n": n + 1, "size": len(data)}
 
 
 def main():

@@ -271,9 +271,16 @@ export function nerEntities(text, found) {
 }
 
 // ------------------------------------------------------------------------------------------------ ai_llm.py
+// Prompt v6 (backend/app/ai_llm.py SYSTEM_PROMPT_LINES) + 3 example lines with generic values. The 4-bit browser model
+// read the bare format line "Nhãn: đoạn văn bản…" literally and copied the whole document; with examples it
+// answers in the right format (docs/step-5-client-side.md). The server's Q8 model keeps plain v6.
 export const LLM_SYSTEM_PROMPT = `Bạn là bộ lọc dữ liệu nhạy cảm (PII) cho văn bản tiếng Việt. Đọc từng dòng và liệt kê MỌI thông tin nhạy cảm (tên người, ngày sinh, số giấy tờ, SĐT, email, tài khoản, mã số thuế, địa chỉ, bệnh, thu nhập), kể cả người thứ hai, thứ ba. Mỗi giá trị chỉ ghi một lần.
 Trả lời DUY NHẤT theo dạng mỗi dòng một mục:
 Nhãn: đoạn văn bản chép nguyên văn
+ví dụ:
+Customer: Trần Văn Bình
+Phone: 0901 234 567
+Health: hen suyễn
 Nếu không có gì nhạy cảm, chỉ trả lời: KHÔNG
 Nhãn thuộc:
 - Customer: tên người (cả bên ký, người bảo lãnh, cán bộ, người quản lý) và tên gọi tắt như "anh Tuấn", "chị Mai"
@@ -283,6 +290,7 @@ Nhãn thuộc:
 - Health: tên bệnh hoặc tình trạng sức khỏe, chép ngắn gọn (ví dụ "đái tháo đường")
 - Income: số tiền lương/thu nhập của một cá nhân, chép kèm đơn vị (ví dụ "12.000.000 đồng/tháng")
 Đoạn văn bản phải được chép NGUYÊN VĂN. Không đưa tên công ty, ngân hàng, bệnh viện, cơ quan nhà nước, địa danh công cộng, doanh thu công ty.`;
+export const LLM_MODEL = "onnx-community/Qwen3-4B-Instruct-2507-ONNX";  // same weights as the server's Qwen3-4B-Instruct-2507
 export const LLM_CHUNK_CHARS = 2400;  // profile "fast" (line format)
 export const LLM_MAX_NEW_TOKENS = 700;
 

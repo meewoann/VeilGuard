@@ -5,9 +5,9 @@ import { aggregateSimple, alignTokens, nerChunks } from "./pipeline.js";
 export const NER_MODEL = "NlpHUST/ner-vietnamese-electra-base";
 
 /** -> async (text) => [{group, score, start, end}] with offsets into text, like ai_ner.detect's `found`. */
-export async function loadNer(T, { device = "wasm", dtype = "q8", progress_callback } = {}) {
-  const tokenizer = await T.AutoTokenizer.from_pretrained(NER_MODEL, { progress_callback });
-  const model = await T.AutoModelForTokenClassification.from_pretrained(NER_MODEL, { device, dtype, progress_callback });
+export async function loadNer(T, { device = "wasm", dtype = "fp16", progress_callback, local_files_only = false } = {}) {
+  const tokenizer = await T.AutoTokenizer.from_pretrained(NER_MODEL, { progress_callback, local_files_only });
+  const model = await T.AutoModelForTokenClassification.from_pretrained(NER_MODEL, { device, dtype, progress_callback, local_files_only });
   const id2label = model.config.id2label;
   const count = (s) => tokenizer.encode(s, { add_special_tokens: false }).length;
 
