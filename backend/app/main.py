@@ -41,7 +41,7 @@ def load_models():
         return
     for name, loader, warm in (
         ("ner", lambda: ai_ner.load(0), lambda m: ai_ner.raw(m, "Ông Nguyễn Văn A sống ở Hà Nội.")),
-        ("llm", ai_llm.LLM, lambda m: m.raw_entities("Ông Nguyễn Văn A, SĐT 0912345678.", 60)),
+        ("llm", ai_llm.load, lambda m: m.raw_entities("Ông Nguyễn Văn A, SĐT 0912345678.", 60)),
     ):
         t = time.perf_counter()
         try:
@@ -84,7 +84,9 @@ def get_config():
         "vram_allocated_gb": round(torch.cuda.memory_allocated() / 2**30, 2) if gpu else 0,
         "ner": MODELS["status"]["ner"],
         "llm": MODELS["status"]["llm"],
-        "models": {"ner": ai_ner.MODEL, "llm": ai_llm.MODEL},
+        "models": {"ner": ai_ner.MODEL, "llm": MODELS["llm"].name if MODELS["llm"] else None},
+        "llm_profile": ai_llm.PROFILE,
+        "llm_backend": MODELS["llm"].backend if MODELS["llm"] else None,
         "warmup_s": MODELS["warmup_s"],
         "errors": MODELS["errors"],
         "hf_offline": os.environ.get("HF_HUB_OFFLINE") == "1",

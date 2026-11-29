@@ -20,10 +20,11 @@ FIXTURES = BACKEND / "fixtures"
 CONTEXT_LABELS = {"Health", "Income"}  # only the LLM layer (step 3) can see these
 
 
-def load_fixtures() -> list[tuple[str, str, list[dict]]]:
+def load_fixtures(holdout: bool = False) -> list[tuple[str, str, list[dict]]]:
+    """The tuning set, or the hold-out set (never used to choose prompts/settings)."""
     import make_fixtures
     make_fixtures.build()
-    expected = json.loads((FIXTURES / "expected.json").read_text())
+    expected = json.loads((FIXTURES / ("holdout_expected.json" if holdout else "expected.json")).read_text())
     return [(name, pii.join_pages(extract_text((FIXTURES / name).read_bytes()))[0], gold)
             for name, gold in expected.items()]
 
@@ -79,7 +80,7 @@ def main():
     fixtures = load_fixtures()
     gpu = torch.cuda.is_available()
     ner = ai_ner.load(0) if gpu else None
-    llm = ai_llm.LLM() if gpu else None
+    llm = ai_llm.load() if gpu else None  # active profile (VEILGUARD_LLM_PROFILE)
     if llm:
         llm.generate(["warm-up"], 5)
     results = {name: score(fixtures, fn) for name, fn in combos(ner, llm).items()}

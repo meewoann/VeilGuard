@@ -1,0 +1,8 @@
+# Optional fast backend (profile "fast"): llama.cpp with CUDA. The prebuilt wheel links CUDA 12, so the CUDA 12
+# runtime + cuBLAS come from pip next to torch's CUDA 13 (different package names, no conflict).
+# Without these, VEILGUARD_LLM_PROFILE=fast falls back to hf-fast automatically.
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu124
+--only-binary=llama-cpp-python
+llama-cpp-python==0.3.19
+nvidia-cuda-runtime-cu12
+nvidia-cublas-cu12

@@ -73,7 +73,26 @@ System prompt: **the source of truth is `SYSTEM_PROMPT` in `backend/app/ai_llm.p
 - **Label check:** if the LLM says `IdentityNumber`/`Phone`/`Email` but the span fails the rules-layer format, keep it masked but relabel to `Sensitive` (recall first).
 - Unknown labels → `Sensitive`.
 
-## Performance
+## Performance (measured on the perf/deep-scan-speed branch, see PERF_REPORT.md)
+
+Speed is chosen with one flag, `VEILGUARD_LLM_PROFILE`:
+
+| Profile | How | Contract (2 pages) | Recall |
+|---|---|---|---|
+| `fast` (default) | llama.cpp, Qwen3-4B-Instruct-2507 GGUF Q8_0, prompt-lookup 10, line output, chunk 2400 | 2.75 s | 1.00 |
+| `hf-fast` | transformers fp16, prompt-lookup 20/3, line output, chunk 2400 | 3.95 s | 1.00 |
+| `baseline` | transformers fp16, JSON output, chunk 1200, batch 4 | ~17 s | 1.00 |
+
+Lessons (keep them in mind before "optimising" again):
+- Decode here is **overhead-bound**, not bandwidth-bound: padded batching made it *slower*; batch 1 sequential beat batch 4.
+- **Prompt lookup** is the big win for extraction (output copies the input). It needs batch 1.
+- Fewer output tokens: line format beats JSON; ask for each value once (validate() maps every occurrence).
+- Smaller models (Qwen3-1.7B/0.6B) are fast but lose exactly the contextual labels (Health/Income) and fail hold-out. Don't.
+- Prefix KV caching and a 0.6B draft model (assisted decoding) gave no gain. torch.compile: -12% but ~4.5 min first compile (opt-in `VEILGUARD_LLM_COMPILE=1`).
+- llama-cpp-python needs `logits_all=True` (prompt lookup), ~2.5 GB RAM at n_ctx 4096; the CUDA 12 wheel's libs come from pip (`backend/requirements-gguf.txt`).
+- Always check `make bench PROFILE=… ` (has `--holdout`) after any change: recall_all must stay 1.00 and mandatory labels 1.00.
+
+## Older notes
 
 - Load both models **once** at startup (FastAPI lifespan), then warm up with a dummy call. Loading takes ~10 s; the first generate is slow.
 - Wrap inference in a single `asyncio.Lock` and run it in `run_in_threadpool`, because the GPU is shared. `# ponytail: one request at a time; batch queue if concurrent users matter`.
