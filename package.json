@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Dev tooling for the client-side build: JS parity tests (node --test) and Cloudflare Pages deploy. The site itself needs no build step.",
   "scripts": {
-    "test": "node --test frontend/tests/"
+    "test": "node --test frontend/tests/*.test.mjs"
   },
   "devDependencies": {
     "@huggingface/transformers": "4.3.2",

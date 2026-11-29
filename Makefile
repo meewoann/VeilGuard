@@ -6,8 +6,10 @@ PIPWHL  := /tmp/veilguard-pip
 export HF_HUB_OFFLINE ?= 1
 
 PROFILE ?= fast
+NODEV   := 22.12.0
+NODE    := PATH=$(CURDIR)/.tools/node/bin:$$PATH
 
-.PHONY: setup setup-gguf models dev serve test test-fast fixtures bench port-free stop
+.PHONY: setup setup-gguf setup-web models dev serve test test-fast test-web fixtures bench port-free stop
 
 setup:      ## create .venv + install backend deps (no ensurepip/sudo here, so pip is bootstrapped from its wheel)
 	test -x $(PY) || python3 -m venv --without-pip .venv
@@ -17,6 +19,10 @@ setup:      ## create .venv + install backend deps (no ensurepip/sudo here, so p
 
 setup-gguf: ## optional fast LLM backend (llama.cpp + CUDA 12 runtime from pip)
 	.venv/bin/pip install -q -r backend/requirements-gguf.txt
+
+setup-web:  ## Node $(NODEV) in .tools/ (system node is too old, no sudo) + JS dev deps
+	test -x .tools/node/bin/node || (mkdir -p .tools && curl -sL https://nodejs.org/dist/v$(NODEV)/node-v$(NODEV)-linux-x64.tar.xz | tar xJ -C .tools && mv .tools/node-v$(NODEV)-linux-x64 .tools/node)
+	$(NODE) npm ci --no-audit --no-fund
 
 models:     ## download AI models once (needs network)
 	HF_HUB_OFFLINE=0 $(PY) backend/scripts/download_models.py
@@ -35,6 +41,10 @@ test-fast:  ## no GPU needed
 
 bench:      ## deep-scan speed + recall, stop `make dev` first. PROFILE=fast|hf-fast|baseline
 	$(PY) backend/scripts/bench_deep.py --label $(PROFILE) --profile $(PROFILE) --holdout
+
+test-web:   ## browser pipeline gives exactly the Python output (CPU only)
+	CUDA_VISIBLE_DEVICES= $(PY) backend/scripts/parity_dump.py
+	$(NODE) node --test frontend/tests/*.test.mjs
 
 fixtures:   ## regenerate fake test PDFs
 	$(PY) backend/fixtures/make_fixtures.py

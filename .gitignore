@@ -42,3 +42,4 @@ node_modules/
 frontend/models/
 dist/
 .wrangler/
+frontend/tests/parity.json
