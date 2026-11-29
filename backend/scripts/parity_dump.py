@@ -48,6 +48,8 @@ def main():
                                                                              enumerate(EXTRA)]:
         ner_ents = ai_ner.detect(ner, text)
         items = [(g["label"], g["text"]) for g in gold] + [("Sensitive", "không tồn tại trong văn bản")]
+        if len(gold) >= 2:  # a merged item, as small models produce: only its verbatim parts may count
+            items.append(("Health", f"{gold[0]['text']}, {gold[1]['text']} và bịa đặt"))
         llm_ents = []
         for off, chunk in ai_llm.chunks(text):
             llm_ents += ai_llm.validate(chunk, off, items)

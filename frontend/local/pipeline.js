@@ -319,18 +319,25 @@ export function parse(raw) {
   return null;
 }
 
+// A model may merge several values into one item; if the whole item isn't verbatim, each verbatim part counts.
+const LIST_SEP = new RegExp(`\\s*(?:[,;]|${NOT_AFTER_W}và${NOT_BEFORE_W})\\s*`, "u");
+
 export function validate(chunk, offset, items) {
   const out = [];
-  for (let [label, text] of items) {
-    text = text.trim();
-    if (text.length < 2 || !chunk.includes(text)) continue;
-    if (!LABELS.includes(label)) label = "Sensitive";
-    else if (FORMAT[label]) {
-      const probe = COMPACT.has(label) ? text.replace(/[\s.\-]/g, "") : text;
-      if (!FORMAT[label].test(probe)) label = "Sensitive";
-    }
-    for (let i = chunk.indexOf(text); i !== -1; i = chunk.indexOf(text, i + text.length)) {
-      out.push(entity(label, text, offset + i, offset + i + text.length, "llm", 0.9));
+  for (let [label, item] of items) {
+    item = item.trim();
+    const parts = chunk.includes(item) ? [item] : item.split(LIST_SEP).filter(Boolean);
+    for (let text of parts) {
+      if (text.length < 2 || !chunk.includes(text)) continue;
+      let lb = label;
+      if (!LABELS.includes(lb)) lb = "Sensitive";
+      else if (FORMAT[lb]) {
+        const probe = COMPACT.has(lb) ? text.replace(/[\s.\-]/g, "") : text;
+        if (!FORMAT[lb].test(probe)) lb = "Sensitive";
+      }
+      for (let i = chunk.indexOf(text); i !== -1; i = chunk.indexOf(text, i + text.length)) {
+        out.push(entity(lb, text, offset + i, offset + i + text.length, "llm", 0.9));
+      }
     }
   }
   return out;
