@@ -121,6 +121,44 @@ async function loadConfig() {
 const canDeep = () => cfg.llm === "ready" || !!cfg.llm_loadable;
 const mb = (bytes) => Math.round(bytes / 2 ** 20);
 
+const rate = {};  // model -> {t, loaded, bps}: download speed for the ETA
+function speed(m, p) {
+  const now = performance.now(), r = rate[m];
+  if (!r || p.loaded < r.loaded) { rate[m] = { t: now, loaded: p.loaded, bps: 0 }; return 0; }
+  if (now - r.t >= 1000) {
+    const bps = ((p.loaded - r.loaded) * 1000) / (now - r.t);
+    rate[m] = { t: now, loaded: p.loaded, bps: r.bps ? 0.7 * r.bps + 0.3 * bps : bps };
+  }
+  return rate[m].bps;
+}
+const duration = (s) => s < 60 ? `${Math.ceil(s)} giây` : `${Math.ceil(s / 60)} phút`;
+
+/** One line per model: state in words + a progress bar while it loads, so it's always clear what is happening. */
+function modelRow(m) {
+  const name = m === "ner" ? "🤖 NER" : "🧠 Qwen3-4B";
+  const st = cfg[m], p = cfg.progress?.[m], where = cfg.plan?.[m]?.device === "webgpu" ? "GPU" : "CPU";
+  const total = p?.total || (cfg.sizes_mb?.[m] || 0) * 2 ** 20;
+  let cls = "mid", text, bar = "";
+  if (st === "ready") {
+    cls = "ok";
+    text = `sẵn sàng trên ${where} · đã lưu trên máy (${mb(total)} MB)`;
+  } else if (st === "loading" && p?.total && p.loaded >= p.total) {
+    text = `đã tải xong, đang khởi tạo trên ${where}…`;
+    bar = `<progress aria-label="Đang khởi tạo ${name}"></progress>`;  // no value = indeterminate
+  } else if (st === "loading") {
+    const pct = p?.total ? Math.floor((100 * p.loaded) / p.total) : 0, bps = p ? speed(m, p) : 0;
+    text = `đang tải ${pct}% · ${mb(p?.loaded || 0)}/${mb(total)} MB` +
+      (bps > 0 ? ` · ${(bps / 2 ** 20).toFixed(1)} MB/s · còn ~${duration((total - p.loaded) / bps)}` : "");
+    bar = `<progress max="100" value="${pct}" aria-label="Tải ${name}"></progress>`;
+  } else if (st === "unavailable") {
+    cls = "bad";
+    text = `không chạy được: ${cfg.errors?.[m] || "không rõ lý do"}`;
+  } else {
+    text = `chưa tải (${mb(total)} MB, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
+  }
+  return `<div class="badge model ${cls}"><span><b>${name}</b> ${esc(text)}</span>${bar}</div>`;
+}
+
 function renderStatus() {
   const deep = cfg.ner === "ready" && cfg.llm === "ready";
   const det = deep ? ["ok", "deep: NER + Qwen3-4B + rules"]
@@ -129,22 +167,20 @@ function renderStatus() {
     : cfg.ner === "loading" ? ["mid", "fast: đang tải NER…"]
     : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở PDF đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
   const local = cfg.runtime === "browser";
-  const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", `Không có WebGPU: NER chạy CPU (WASM), không có lớp LLM${cfg.plan?.llm_reason?.includes("chrome://") ? `. ${cfg.plan.llm_reason}` : ""}`])
+  const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", "Không có WebGPU: NER chạy CPU (WASM)"])
     : (cfg.gpu ? ["ok", "GPU: " + cfg.gpu_name] : ["bad", "Không có GPU"]);
-  const loading = local ? ["ner", "llm"].filter((m) => cfg[m] === "loading").map((m) => {
-    const p = cfg.progress?.[m];
-    const pct = p?.total ? Math.floor((100 * p.loaded) / p.total) : 0;
-    return `<span class="badge mid load" title="Tải một lần, lưu trên máy cho lần sau">⬇ ${m === "ner" ? "NER" : "Qwen3-4B"} ${pct}% · ${p ? mb(p.loaded) : 0}/${p?.total ? mb(p.total) : cfg.sizes_mb?.[m]} MB<progress max="100" value="${pct}"></progress></span>`;
-  }) : [];
+  const idle = local && ["ner", "llm"].filter((m) => cfg[m] === "not_loaded");
+  const preload = idle?.length ? `<button type="button" id="preloadBtn" class="ghost-btn">⬇ Tải AI ngay (${idle.map((m) => mb((cfg.sizes_mb?.[m] || 0) * 2 ** 20)).reduce((a, b) => a + b, 0)} MB)</button>` : "";
   $("#status").innerHTML = [
-    `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy${cfg.errors?.llm ? ` · LLM: ${esc(cfg.errors.llm)}` : ""}">${esc(det[1])}</span>`,
-    ...loading,
+    `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
+    ...(local ? [modelRow("ner"), modelRow("llm"), preload] : []),
     `<span class="badge ${gpu[0]}">${esc(gpu[1])}</span>`,
     `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>`,
     local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt">Chạy trên máy bạn: tài liệu không rời trình duyệt</span>`
       : `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
   ].join("");
 }
+$("#status").addEventListener("click", (e) => { if (e.target.closest("#preloadBtn")) api?.preload?.(); });
 
 /** While a deep scan waits for the models to download, say so in the review dialog. */
 function renderModelWait() {

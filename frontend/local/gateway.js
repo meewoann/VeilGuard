@@ -19,7 +19,7 @@ const DEEP_TIMEOUT_MS = 300_000;  // longer than the server's 120 s: user hardwa
 const ECHO_DELAY_MS = 10;
 const MIN_RAM_GB_FOR_LLM = 8;     // navigator.deviceMemory (capped at 8 by browsers); Chrome holds ~10 GB with the 4B model loaded
 const CACHE = "veilguard-models-v1";
-const SIZES = { ner: 266, llm: { q4f16: 2889, q4: 3962 } };  // MB, for the UI
+const SIZES = { ner: 254, llm: { q4f16: 2756, q4: 3779 } };  // MiB (what the progress shows), before the download starts
 
 const uid = () => crypto.randomUUID().replaceAll("-", "");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
