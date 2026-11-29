@@ -129,7 +129,7 @@ function renderStatus() {
     : cfg.ner === "loading" ? ["mid", "fast: đang tải NER…"]
     : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở PDF đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
   const local = cfg.runtime === "browser";
-  const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", `Không có WebGPU: NER chạy CPU (WASM), không có lớp LLM`])
+  const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", `Không có WebGPU: NER chạy CPU (WASM), không có lớp LLM${cfg.plan?.llm_reason?.includes("chrome://") ? `. ${cfg.plan.llm_reason}` : ""}`])
     : (cfg.gpu ? ["ok", "GPU: " + cfg.gpu_name] : ["bad", "Không có GPU"]);
   const loading = local ? ["ner", "llm"].filter((m) => cfg[m] === "loading").map((m) => {
     const p = cfg.progress?.[m];
@@ -334,7 +334,7 @@ async function handleFile(file) {
       .then((deep) => mergeDeep(deep))
       .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `🧠 Lỗi phân tích sâu: ${err.message}`); });
   } else {
-    setDeepBar("", "🧠 Lớp LLM không khả dụng: chỉ quét nhanh");
+    setDeepBar("", `🧠 Lớp LLM không khả dụng: chỉ quét nhanh${cfg.errors?.llm ? ` (${cfg.errors.llm})` : ""}`);
   }
 }
 
