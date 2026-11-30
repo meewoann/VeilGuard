@@ -40,7 +40,7 @@ def echo_reply(payload: dict) -> str:
     else:
         lines.append("Tin nhắn không chứa mã thay thế nào.")
     lines += ["", "Tôi không thấy họ tên, số giấy tờ, số điện thoại hay bệnh án thật nào. "
-                  "Bật 👁 để VeilGuard đổi các mã về giá trị thật, ngay trên máy của bạn."]
+                  "Bấm “Hiện dữ liệu thật” để VeilGuard đổi các mã về giá trị thật, ngay trên máy của bạn."]
     return "\n".join(lines)
 
 

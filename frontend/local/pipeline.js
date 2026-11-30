@@ -493,7 +493,7 @@ export function echoReply(payload) {
     for (const [label, v] of tokens) lines.push(`- **${label}**: ${v.join(", ")}`);
   } else lines.push("Tin nhắn không chứa mã thay thế nào.");
   lines.push("", "Tôi không thấy họ tên, số giấy tờ, số điện thoại hay bệnh án thật nào. " +
-    "Bật 👁 để VeilGuard đổi các mã về giá trị thật, ngay trên máy của bạn.");
+    "Bấm “Hiện dữ liệu thật” để VeilGuard đổi các mã về giá trị thật, ngay trên máy của bạn.");
   return lines.join("\n");
 }
 
