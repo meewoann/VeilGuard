@@ -39,6 +39,17 @@ Cache: Cache Storage của trình duyệt (`veilguard-models-v1`) + navigator.st
 - *Máy này (Linux + NVIDIA):* Chrome không bật `shader-f16` → LLM dùng bản q4 (3,8 GB) thay vì q4f16 (2,9 GB).
   Windows/macOS thường có f16.
 
+## Các trang
+
+| Trang | Nội dung |
+|---|---|
+| `index.html` | Landing nền tối, không có script |
+| `anonymize.html` | Chọn PDF → kiểm tra → copy/tải bản đã ẩn danh (.txt); không gửi gì cho AI |
+| `chat.html` | Chatbot giả lập (`?api=server` = backend Python, `?debug` hiện thêm AI giả lập trong trạng thái) |
+
+Hai trang app dùng chung `app.js`, `dialogs.js` (hộp thoại + sprite icon) và `style.css`. Font Be Vietnam Pro và icon Lucide tự host
+(`assets/fonts`, `icons/lucide.svg`): không nới CSP, không gọi Google Fonts. Trên Pages, `chat.html` chạy ở `/chat`.
+
 ## Bản public
 
 **https://veilguard.pages.dev** (Cloudflare Pages, deploy 2026-11-29). Chỉ file tĩnh: máy chủ của mình tắt vẫn chạy.
