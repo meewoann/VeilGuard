@@ -25,7 +25,7 @@ function assemble() {
     }
   }
   for (const [path, { n }] of Object.entries(parts)) {
-    if (existsSync(join(DST, path))) continue;
+    if (!path.startsWith(`${NER_MODEL}/`) || existsSync(join(DST, path))) continue;
     writeFileSync(join(DST, path), Buffer.concat([...Array(n).keys()].map((i) => readFileSync(join(SRC, `${path}.part${i}`)))));
   }
 }

@@ -1,0 +1,4 @@
+# Training and exporting the browser's small LLM (backend/distill/). `pip install --no-deps -r` keeps torch as it is.
+peft==0.21.3
+accelerate
+onnxruntime-genai==0.11.4

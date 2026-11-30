@@ -2,7 +2,7 @@
   "id": "./",
   "name": "VeilGuard Chat",
   "short_name": "VeilGuard",
-  "description": "Chặn PDF chứa dữ liệu nhạy cảm: AI chạy ngay trên máy bạn tìm và che thông tin trước khi gửi cho AI.",
+  "description": "Chặn tài liệu chứa dữ liệu nhạy cảm: AI chạy ngay trên máy bạn tìm và che thông tin trước khi gửi cho AI.",
   "lang": "vi",
   "start_url": "chat.html",
   "scope": "./",

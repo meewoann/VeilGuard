@@ -88,7 +88,9 @@ def main():
     for p in sorted(OUT.rglob("*")):
         if p.is_file() and (n := split(p)):
             parts[str(p.relative_to(OUT.parents[1]))] = n
-    (OUT.parents[1] / "parts.json").write_text(json.dumps(parts, indent=1))
+    listing = OUT.parents[1] / "parts.json"
+    old = json.loads(listing.read_text()) if listing.exists() else {}  # keep the LLM's parts (backend/distill/export_onnx.py)
+    listing.write_text(json.dumps({k: v for k, v in old.items() if not k.startswith(ai_ner.MODEL)} | parts, indent=1))
     print("split:", parts)
 
 

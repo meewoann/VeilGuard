@@ -57,6 +57,7 @@ test-leak: web ## Playwright: no canary value from a document or a typed message
 
 web:        ## static site in dist/ for Cloudflare Pages: frontend + NER model parts + sample PDFs (fake data)
 	test -f frontend/models/parts.json || $(PY) backend/scripts/export_ner_onnx.py
+	@test -d frontend/models/VeilGuard || { echo "no LLM weights: run backend/distill (docs/step-6) or copy frontend/models/VeilGuard from a deploy"; exit 1; }
 	$(PY) backend/fixtures/make_fixtures.py
 	mkdir -p frontend/samples && cp $(addprefix backend/fixtures/,$(SAMPLES)) frontend/samples/
 	rm -rf dist && mkdir dist && cp -r $(addprefix frontend/,$(WEBFILES)) dist/

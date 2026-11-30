@@ -1,6 +1,6 @@
 # VeilGuard
 
-Gateway chặn file PDF trước khi chúng tới các nền tảng AI. **AI chạy ngay trên máy** tự tìm dữ liệu nhạy cảm, thay bằng mã (`Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`), rồi chỉ gửi bản ẩn danh. Người dùng vẫn nhờ AI giải quyết được việc, còn dữ liệu thật không rời khỏi máy.
+Gateway chặn tài liệu (PDF, Word, Excel, PowerPoint, văn bản) trước khi chúng tới các nền tảng AI. **AI chạy ngay trên máy** tự tìm dữ liệu nhạy cảm, thay bằng mã (`Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`), rồi chỉ gửi bản ẩn danh. Người dùng vẫn nhờ AI giải quyết được việc, còn dữ liệu thật không rời khỏi máy.
 
 Repo kèm một giao diện chat để demo. Bản web chat với **AI thật qua proxy Cloudflare**, chỉ gửi bản đã ẩn danh (xem [Chat proxy](#chat-proxy)). Bản server Python (`?api=server`) và `?assistant=echo|local` dùng **AI giả lập**, không gọi dịch vụ nào.
 
@@ -21,6 +21,16 @@ Cấu hình qua biến môi trường, xem `.env.example`. Đáng chú ý:
 - `VEILGUARD_ASSISTANT=local`: AI giả lập dùng chính Qwen trên máy để trả lời thật trên bản ẩn danh.
 - `VEILGUARD_MODELS=off`: chạy không cần GPU (chỉ lớp rules).
 - `VEILGUARD_CORS_ORIGINS`: dùng khi host `frontend/` ở chỗ khác. Lúc đó sửa thẻ `<meta name="veilguard-api">` trong `index.html`.
+
+## Bản trình duyệt: AI gì, nặng bao nhiêu
+
+| Model | Tải một lần | Chạy trên |
+|---|---|---|
+| NER tiếng Việt (ELECTRA) | 254 MB | CPU hoặc GPU |
+| Qwen3-0.6B fine-tune cho nhận diện PII | 359 MB (323 MB nếu GPU có f16) | WebGPU |
+
+Tải từ chính site, lưu lại trên máy; mở lại mất khoảng 3 giây. Không có WebGPU thì chỉ chạy NER + rules và giao diện nói rõ.
+Cách train, số liệu so với Qwen3-4B và giới hạn: [docs/step-6](docs/step-6-formats-progress-small-llm.md).
 
 ## Chat proxy
 
@@ -90,6 +100,20 @@ Số lần gửi khi chưa quét sâu: mở `/dpo`, nhập mã truy cập demo.
 Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): chỉ cần in link https://veilguard.pages.dev/chat. Khi bật lại mã, dùng câu:
 
 > Mở https://veilguard.pages.dev/chat, gửi tin nhắn đầu tiên. Khi hiện ô **“Mã truy cập demo”**, nhập mã: `____________` (mã do người tổ chức điền; chỉ cần nhập một lần cho mỗi tab).
+
+## Định dạng file
+
+| | Định dạng |
+|---|---|
+| Đưa vào | PDF có lớp chữ · Word `.docx` · Excel `.xlsx` · PowerPoint `.pptx` · `.txt` `.md` `.csv` `.tsv` `.json` `.log` `.xml` (UTF-8 hoặc UTF-16) · tối đa 20 MB |
+| Xuất ra (trang Ẩn danh) | `.docx` · `.pdf` · `.txt` · `.md`; file bảng thêm `.xlsx` · `.csv`. Mặc định là định dạng của file gốc |
+| Bị chặn | PDF scan, file có mật khẩu, `.doc` `.xls` `.ppt` đời cũ, file chỉ có ảnh, file hỏng, định dạng khác |
+
+- Word đọc cả đầu trang, chân trang, chú thích, nhận xét, hộp chữ. Excel đọc mọi sheet (kể cả sheet ẩn), ngày tháng đổi về `dd/mm/yyyy`.
+- Xuất Word từ Word **giữ định dạng gốc** (kiểu chữ, bảng, đầu trang) và bỏ metadata, nhận xét, chữ đã xoá, ảnh, liên kết, tên người sửa.
+  File tạo ra được đọc lại và so với bản đã che; không khớp thì tạo file Word mới chỉ có chữ, và giao diện nói rõ.
+- Xuất PDF và Excel là file mới dựng từ bản đã che, không giữ bố cục gốc. Tên file tải về không lấy tên file gốc (hay chứa tên người).
+- Giới hạn: ô Excel dạng số làm mất số 0 ở đầu (CCCD còn 11 số) thì rule không nhận ra, trừ khi ô có định dạng `000…`.
 
 ## Kịch bản demo 3 phút
 

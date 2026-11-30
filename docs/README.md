@@ -111,6 +111,7 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 3 | ✅ | 2026-11-28 | Deep mode: recall 1,00 mọi nhãn (bệnh án/thu nhập 0 → 1,00), precision 0,97, 16,9s/hợp đồng. Prompt v5 tốt nhất trong 5 bản. 60 test xanh |
 | 4 | ✅ | 2026-11-28 | UI chat + review + mô phỏng tắt lớp + payload inspector + AI giả lập echo/local. 74 test + UI smoke trên Chrome xanh. Sửa lỗi 1 người ra nhiều token (danh xưng) |
 | 5 | ✅ | 2026-11-29 | Chạy trên trình duyệt: recall 1,00 mọi nhãn, precision 0,94 (bằng server); deep 28s/hợp đồng (server 2,4s); không GPU: NER WASM + rules. 3 chế độ E2E + kiểm tra mạng xanh, 78 test Python + 40 test JS |
+| 6 | ✅ | 2026-12-01 | Word/Excel/PowerPoint/văn bản vào + xuất docx/pdf/xlsx/csv; thanh tiến trình, hết giật; Qwen3-0.6B fine-tune 359 MB thay Qwen3-4B 3,7 GB trong trình duyệt, deep 28 s → 6,6 s, recall ≥ 4B. [step-6](step-6-formats-progress-small-llm.md) |
 
 ## Việc tiếp theo (gợi ý)
 

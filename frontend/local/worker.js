@@ -9,11 +9,10 @@ import { DeadlineExceeded, detect, LLM_MAX_NEW_TOKENS, LLM_MODEL, LLM_SYSTEM_PRO
 
 const MODELS_URL = new URL("../models/", import.meta.url).href;
 
-// The NER model is served by this site (split into <25 MiB parts); the LLM comes straight from the Hugging Face
-// hub. Both end up in Cache Storage, so a second visit loads from disk.
+// Both models are served by this site (split into <25 MiB parts) and end up in Cache Storage, so a second visit loads from disk.
 T.env.localModelPath = MODELS_URL;
 T.env.allowLocalModels = true;
-T.env.allowRemoteModels = true;
+T.env.allowRemoteModels = true;  // asked for on the hub = answered by this site (env.fetch below); the CSP blocks the hub anyway
 T.env.cacheKey = "veilguard-models-v1";
 // Cache Storage through env.customCache: same storage as the library's default, but a failed write (quota, eviction,
 // a 4 GB file the browser refuses) is reported to the page instead of being swallowed. This is also where OPFS
@@ -34,24 +33,51 @@ T.env.customCache = {
   },
 };
 let parts = null;
-const HUB_NER = `https://huggingface.co/${NER_MODEL}/resolve/main/`;
+const HUB = "https://huggingface.co/";
+const PARALLEL = 4, TRIES = 4;
+
+/** One part, retried: a dropped connection costs one 20 MB part, not the whole model (finished parts are in the HTTP cache). */
+async function fetchPart(url) {
+  for (let k = 1; ; k++) {
+    try {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return new Uint8Array(await r.arrayBuffer());
+    } catch (e) {
+      if (k === TRIES) throw new Error(`${e.message} for ${url.split("/").pop()}`);
+      await new Promise((ok) => setTimeout(ok, 1000 * 2 ** k));
+    }
+  }
+}
+
 T.env.fetch = async (url, opts) => {
   let u = String(url instanceof Request ? url.url : url);
   // Transformers.js 4.3.2 probes tokenizer_config.json on the hub even with local_files_only: answer it locally
-  if (u.startsWith(HUB_NER)) u = `${MODELS_URL}${NER_MODEL}/${u.slice(HUB_NER.length).split("?")[0]}`;
+  if (u.startsWith(HUB)) u = `${MODELS_URL}${u.slice(HUB.length).replace("/resolve/main/", "/").split("?")[0]}`;
   if (!u.startsWith(MODELS_URL)) return fetch(url, opts);
   const rel = decodeURIComponent(u.slice(MODELS_URL.length));
-  if (!rel.startsWith(`${NER_MODEL}/`)) return new Response(null, { status: 404 });  // not hosted here -> hub
-  parts ??= await fetch(`${MODELS_URL}parts.json`).then((r) => r.json());
-  const p = parts[rel];
+  if (![NER_MODEL, LLM_MODEL].some((m) => rel.startsWith(`${m}/`))) return new Response(null, { status: 404 });  // not hosted here
+  parts ??= fetch(`${MODELS_URL}parts.json`, { cache: "no-cache" }).then((r) => r.json()).catch((e) => { parts = null; throw e; });
+  const p = (await parts)[rel];
   if (!p) return fetch(u, opts);
-  let i = 0;
+  // a few parts at a time (keeps the line full between parts), handed on in order
+  const coming = [];
+  let next = 0, sent = 0;
+  const more = () => {
+    while (next < p.n && coming.length < PARALLEL) {
+      const part = fetchPart(`${u}.part${next++}`);
+      part.catch(() => {});  // reported when its turn comes
+      coming.push(part);
+    }
+  };
   const body = new ReadableStream({
     async pull(ctrl) {
-      if (i >= p.n) return ctrl.close();
-      const r = await fetch(`${u}.part${i++}`);
-      if (!r.ok) return ctrl.error(new Error(`HTTP ${r.status} for part ${i - 1}`));
-      ctrl.enqueue(new Uint8Array(await r.arrayBuffer()));
+      if (sent === p.n) return ctrl.close();
+      more();
+      const bytes = await coming.shift();
+      sent++;
+      more();
+      for (let i = 0; i < bytes.length; i += 2 ** 21) ctrl.enqueue(bytes.subarray(i, i + 2 ** 21));  // small pieces: smooth progress
     },
   });
   return new Response(body, { headers: { "content-length": String(p.size), "content-type": "application/octet-stream" } });
@@ -87,7 +113,6 @@ function loadModel(name) {
 async function loadNerModel() {
   post({ type: "status", model: "ner", status: "loading" });
   const t = performance.now();
-  // served by this site only: never ask the hub about it (no request for files the export doesn't ship)
   const ner = await loadNer(T, { ...plan.ner, local_files_only: true, progress_callback: progress("ner") });
   await ner("Ông Nguyễn Văn A sống ở Hà Nội.");  // warm-up (WebGPU shader compile / WASM init)
   post({ type: "status", model: "ner", status: "ready", warmup_s: +((performance.now() - t) / 1000).toFixed(1) });
@@ -98,22 +123,20 @@ async function loadLlm() {
   if (!plan.llm) throw new Error("Thiết bị không có WebGPU, lớp LLM không chạy được");
   post({ type: "status", model: "llm", status: "loading" });
   const t = performance.now();
-  const opts = { progress_callback: progress("llm") };
+  const opts = { progress_callback: progress("llm"), local_files_only: true };
   const tok = await T.AutoTokenizer.from_pretrained(LLM_MODEL, opts);
   const model = await T.AutoModelForCausalLM.from_pretrained(LLM_MODEL, { ...plan.llm, ...opts });
 
-  const run = async (messages, maxNewTokens, onText = null) => {
-    const inputs = tok.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true });
-    const streamer = onText ? new T.TextStreamer(tok, { skip_prompt: true, skip_special_tokens: true, callback_function: onText }) : undefined;
-    const out = await model.generate({ ...inputs, max_new_tokens: maxNewTokens, do_sample: false, streamer });
+  const run = async (messages, maxNewTokens) => {
+    const inputs = tok.apply_chat_template(messages, { add_generation_prompt: true, enable_thinking: false, return_dict: true });
+    const out = await model.generate({ ...inputs, max_new_tokens: maxNewTokens, do_sample: false });
     const n = inputs.input_ids.dims[1];
     return tok.batch_decode(out.slice(null, [n, null]), { skip_special_tokens: true })[0];
   };
-  const llm = {
-    generate: (chunk) => run([{ role: "system", content: LLM_SYSTEM_PROMPT }, { role: "user", content: chunk }], LLM_MAX_NEW_TOKENS),
-    chat: run,
-  };
-  await llm.generate("Ông Nguyễn Văn A, SĐT 0912345678.");  // warm-up
+  const llm = { generate: (chunk, system = LLM_SYSTEM_PROMPT) => run([{ role: "system", content: system }, { role: "user", content: chunk }], LLM_MAX_NEW_TOKENS) };
+  // warm-up (shader compile) and self-test: a GPU/driver that computes wrongly must not pass for a deep scan that found nothing
+  const raw = await llm.generate("Ông Nguyễn Văn Bình, SĐT 0912345678, đang điều trị viêm gan B.");
+  if (!["Nguyễn Văn Bình", "0912345678", "viêm gan B"].every((v) => raw.includes(v))) throw new Error("self-test failed");
   post({ type: "status", model: "llm", status: "ready", warmup_s: +((performance.now() - t) / 1000).toFixed(1) });
   return llm;
 }
@@ -154,20 +177,13 @@ const handlers = {
   },
 
   /** Dev/bench: raw model output + timing for one chunk (returned to the page only, never logged). */
-  async generate({ chunk, system = null }) {
+  async generate({ chunk, system }) {
     const llm = await loadModel("llm");
     return exclusive(async () => {
       const t = performance.now();
-      const raw = system ? await llm.chat([{ role: "system", content: system }, { role: "user", content: chunk }], LLM_MAX_NEW_TOKENS)
-        : await llm.generate(chunk);
+      const raw = await llm.generate(chunk, system);
       return { raw, ms: Math.round(performance.now() - t) };
     });
-  },
-
-  /** The simulated cloud AI in "local" mode: the on-device LLM answers the masked conversation. */
-  async chat({ messages, maxNewTokens }, id) {
-    const llm = await loadModel("llm");
-    return exclusive(() => llm.chat(messages, maxNewTokens, (text) => text && post({ id, type: "delta", text })));
   },
 };
 

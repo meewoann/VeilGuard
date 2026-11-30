@@ -51,6 +51,13 @@ def audit_network(requests: list, secrets: list[str]) -> list[str]:
     return bad
 
 
+def latest_build(page):
+    """The service worker serves the previous build once after a change: let it update, then start from the new one."""
+    page.evaluate("async () => { const r = await navigator.serviceWorker.ready; await r.update().catch(() => {}); }")
+    page.wait_for_timeout(2500)
+    page.reload()
+
+
 def check_exports(page, secrets: list[str], formats: set[str]):
     """Every offered format downloads, reads back, holds placeholders and none of the values; the file name says nothing."""
     expect(page.locator("#saveResult")).to_be_enabled(timeout=30_000)
@@ -84,16 +91,18 @@ def main():
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
         page.goto(URL)
+        if not SERVER:
+            latest_build(page)
         if SERVER:
             expect(page.locator("#status")).to_contain_text("deep: NER + Qwen3-4B + rules", timeout=10_000)
         else:
             expect(page.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
             page.evaluate("() => api.preload()")
             t = time.time()
-            want = "fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-4B + rules"
+            want = "fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-0.6B + rules"
             # settled = ready, or a layer turned unavailable (then fail now, not after the download timeout)
             expect(page.locator("#status")).to_contain_text(
-                re.compile(r"deep: NER \+ Qwen3-4B \+ rules|fast: NER \+ rules|chỉ rules"), timeout=MODEL_TIMEOUT_MS)
+                re.compile(r"deep: NER \+ Qwen3-[\d.]+B \+ rules|fast: NER \+ rules|chỉ rules"), timeout=MODEL_TIMEOUT_MS)
             cfg = page.evaluate("() => api.config()")
             assert want in page.locator("#statusPop").text_content(), f"models not ready: {cfg['errors']}"
             print(f"models ready in {time.time() - t:.0f}s: {page.locator('#status').inner_text()!r}")

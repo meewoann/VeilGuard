@@ -22,11 +22,12 @@ function loadPdfjs() {
 }
 
 const MAX_UPLOAD_BYTES = 20 * 2 ** 20;
-const DEEP_TIMEOUT_MS = 300_000;  // longer than the server's 120 s: user hardware varies a lot
+const DEEP_TIMEOUT_MS = 900_000;  // about 250 chunks on a mid-range GPU; the progress bar shows where it is
 const ECHO_DELAY_MS = 10;
-const MIN_RAM_GB_FOR_LLM = 8;     // navigator.deviceMemory (capped at 8 by browsers); Chrome holds ~10 GB with the 4B model loaded
+const MIN_RAM_GB_FOR_LLM = 4;     // navigator.deviceMemory
 const CACHE = "veilguard-models-v1";
-const SIZES = { ner: 254, llm: { q4f16: 2756, q4: 3779 } };  // MiB (what the progress shows), before the download starts
+const LLM_NAME = "Qwen3-0.6B";
+const SIZES = { ner: 254, llm: { q4f16: 340, q4: 387 } };  // MiB (what the progress shows), before the download starts
 
 const uid = () => crypto.randomUUID().replaceAll("-", "");
 const idle = (fn) => globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 300);
@@ -41,7 +42,7 @@ async function detectHardware() {
     if (a) {
       hw.webgpu = true;
       hw.f16 = a.features.has("shader-f16");
-      hw.fallback = !!a.info?.isFallbackAdapter;  // software (SwiftShader): far too slow for a 4B model
+      hw.fallback = !!a.info?.isFallbackAdapter;  // software (SwiftShader): far too slow for an LLM
       hw.adapter = [a.info?.vendor, a.info?.architecture, a.info?.description].filter(Boolean).join(" ") || "GPU";
     }
   } catch { /* no WebGPU */ }
@@ -49,7 +50,7 @@ async function detectHardware() {
 }
 
 // ------------------------------------------------------------------------------------------------ storage
-const MIN_QUOTA_GB = 5;  // the models need ~4 GB: below this they may not fit, and get downloaded again every visit
+const MIN_QUOTA_GB = 1;  // the models need ~0.7 GB: below this they may not fit, and get downloaded again every visit
 const gb = (bytes) => +(bytes / 2 ** 30).toFixed(2);
 
 /** persist() asks the browser not to evict the model cache under storage pressure (granted more readily once the
@@ -95,8 +96,7 @@ function makePlan(hw) {
 
 /** Files a model needs, as they appear in the cache: every one must be there for "read from disk". */
 function modelFiles(plan) {
-  const llm = plan.llm && [`onnx/model_${plan.llm.dtype}.onnx`, `onnx/model_${plan.llm.dtype}.onnx_data`, `onnx/model_${plan.llm.dtype}.onnx_data_1`,
-    "tokenizer.json", "config.json"].map((f) => `${LLM_MODEL}/resolve/main/${f}`);
+  const llm = plan.llm && [`onnx/model_${plan.llm.dtype}.onnx`, `onnx/model_${plan.llm.dtype}.onnx_data`, "tokenizer.json", "config.json"].map((f) => `${LLM_MODEL}/${f}`);
   return { ner: [`onnx/model_${plan.ner.dtype}.onnx`, "tokenizer.json", "config.json"].map((f) => `${NER_MODEL}/${f}`), llm };
 }
 
@@ -112,6 +112,14 @@ async function cacheSource(plan) {
   return out;
 }
 
+/** Files of models this version no longer uses (e.g. the 3.7 GB Qwen3-4B) must not stay on the user's disk. */
+async function dropOldModels() {
+  try {
+    const cache = await caches.open(CACHE);
+    for (const req of await cache.keys()) if (![NER_MODEL, LLM_MODEL].some((m) => decodeURIComponent(req.url).includes(`/${m}/`))) await cache.delete(req);
+  } catch { /* no Cache Storage */ }
+}
+
 // ------------------------------------------------------------------------------------------------ worker
 function startWorker(plan, onMessage) {
   const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
@@ -121,7 +129,6 @@ function startWorker(plan, onMessage) {
     const call = calls.get(data.id);
     if (data.type === "result") { calls.delete(data.id); call.resolve(data.value); }
     else if (data.type === "error") { calls.delete(data.id); call.reject(Object.assign(new Error(data.message), { name: data.name })); }
-    else if (data.type === "delta") call?.onEvent?.(data.text);
     else if (data.type === "step") call?.onEvent?.(data);
     else onMessage(data);
   };
@@ -190,7 +197,7 @@ async function askProxy(payload, scan, askCode, onEvent) {
 }
 class ChatError extends Error {}  // message is safe to show
 
-/** assistant: "proxy" (cloud AI through the proxy, masked text only) | "echo" | "local" (simulated, offline) */
+/** assistant: "proxy" (cloud AI through the proxy, masked text only) | "echo" (simulated, offline) */
 export async function createGateway({ onStatus = () => {}, assistant = "proxy", askCode = null } = {}) {
   const hw = await detectHardware();
   const plan = makePlan(hw);
@@ -230,9 +237,16 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     return workerOf(model).call("load", { model }).catch((e) => {
       const msg = `${e.name}: ${e.message}`;
       if (msg.includes("worker restarted")) throw e;  // another load already failed and reset the worker
+      if (model === "llm" && plan.llm?.dtype === "q4f16" && !msg.includes("memory")) {
+        // half precision does not work on this device: the float32 variant of the same model does
+        llmWorker?.terminate();
+        llmWorker = null;
+        plan.llm = { device: "webgpu", dtype: "q4" };
+        return load("llm");
+      }
       if (model === "llm") {
         const vram = /memory|Invalid Buffer|device (was )?lost/i.test(msg);
-        resetWithoutLlm(vram ? "không đủ bộ nhớ GPU cho Qwen3-4B (cần ~4-5 GB VRAM trống)" : `không chạy được trên GPU này (${msg.slice(0, 200)})`);
+        resetWithoutLlm(vram ? `không đủ bộ nhớ GPU cho ${LLM_NAME} (cần ~1-2 GB VRAM trống)` : `không chạy được trên GPU này (${msg.slice(0, 200)})`);
       } else {
         status[model] = "unavailable";
         errors[model] = msg.slice(0, 300);
@@ -254,6 +268,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       llm_loadable: !!plan.llm,
       progress: { ...progress },
       sizes_mb: { ner: SIZES.ner, llm: SIZES.llm[plan.llm?.dtype ?? "q4"] },
+      llm_name: LLM_NAME,
       models: { ner: NER_MODEL, llm: plan.llm ? `${LLM_MODEL} (${plan.llm.dtype})` : null },
       llm_backend: plan.llm ? "transformers.js (webgpu)" : null,
       warmup_s: { ...warmup },
@@ -261,15 +276,18 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       storage,
       source: { ...source },          // where each model will load from: "disk" (cached) | "network"
       cache_errors: [...cacheErrors], // failed cache writes: the model works this time but downloads again next time
-      assistant: assistant === "local" && !plan.llm ? "echo" : assistant,
+      assistant,
     };
   }
 
-  // Returning visitors: the models are already on disk, warm them up once the page has settled (NER first, it's small).
+  // Get the models going once the page has settled, NER first: from disk for returning visitors, else downloaded while the user is
+  // still choosing a file (~0.6 GB in all). Not on metered connections: there the first file starts it.
   idle(async () => {
+    dropOldModels();
     loadPdfjs().catch(() => {});
-    if (source.ner === "disk") await load("ner").catch(() => {});
-    if (source.llm === "disk") await load("llm").catch(() => {});
+    const net = navigator.connection, metered = net?.saveData || net?.type === "cellular";
+    if (source.ner === "disk" || !metered) await load("ner").catch(() => {});
+    if (plan.llm && (source.llm === "disk" || !metered)) await load("llm").catch(() => {});
   });
 
   /** pii.detect in the worker. Deep = NER + LLM; if the LLM can't run, the NER result comes back with a warning. */
@@ -401,9 +419,6 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       try {
         if (config().assistant === "proxy") {
           masked = await askProxy(payload, scan, askCode, onEvent);
-        } else if (config().assistant === "local") {
-          const msgs = [{ role: "system", content: payload.system }, ...payload.messages];
-          masked = await workerOf("llm").call("chat", { messages: msgs, maxNewTokens: 700 }, (t) => onEvent({ type: "delta", text: t }));
         } else {
           for (const piece of echoPieces(echoReply(payload))) {
             masked += piece;
@@ -422,7 +437,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     },
 
     /** Dev/bench: raw LLM output for one chunk of text. */
-    debugGenerate: (chunk, system = null) => workerOf("llm").call("generate", { chunk, system }),
+    debugGenerate: (chunk, system = undefined) => workerOf("llm").call("generate", { chunk, system }),
 
     /** Ask again for persistent storage (browsers grant it more readily after the app is installed). */
     async persist() { storage = await storageInfo(true); onStatus(config()); return storage.persisted; },

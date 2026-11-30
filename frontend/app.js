@@ -38,7 +38,7 @@ const serverApi = {
 let api = null;
 const apiReady = (MODE === "server" ? Promise.resolve(serverApi)
   : import("./local/gateway.js").then((m) => m.createGateway({
-    assistant: ["echo", "local"].find((a) => a === new URLSearchParams(location.search).get("assistant")) || "proxy",
+    assistant: new URLSearchParams(location.search).get("assistant") === "echo" ? "echo" : "proxy",
     askCode,
     onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); onLayersChanged(); renderScanWarn(); },
   }))).then((a) => (api = a));
@@ -131,6 +131,7 @@ async function loadConfig() {
   if (MODE === "local") onGpuState();
 }
 
+const llmName = () => cfg.llm_name || "Qwen3-4B";  // the server runs the 4B model, the browser its fine-tuned 0.6B
 const canDeep = () => cfg.llm === "ready" || !!cfg.llm_loadable;
 const mb = (bytes) => Math.round(bytes / 2 ** 20);
 
@@ -157,7 +158,7 @@ function loadText(m) {
 
 /** One line per model: state in words + a progress bar while it loads, so it's always clear what is happening. */
 function modelRow(m) {
-  const name = m === "ner" ? "NER" : "Qwen3-4B";
+  const name = m === "ner" ? "NER" : llmName();
   const st = cfg[m], p = cfg.progress?.[m], where = cfg.plan?.[m]?.device === "webgpu" ? "GPU" : "CPU";
   const total = p?.total || (cfg.sizes_mb?.[m] || 0) * 2 ** 20;
   let cls = "mid", text, bar = "";
@@ -180,7 +181,7 @@ function modelRow(m) {
       bar = `<button type="button" id="gpuGuideBtn" class="ghost-btn">${icon("zap")} Bật AI quét sâu</button>`;
     }
   } else {
-    text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
+    text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở file đầu tiên, chỉ tải một lần)`;
   }
   return `<div class="badge model ${cls}"><span>${icon(m === "ner" ? "bot" : "brain")} <b>${name}</b> ${esc(text)}</span>${bar}</div>`;
 }
@@ -219,11 +220,11 @@ function setPill(cls, text, pct = null) {
 
 function renderStatus() {
   const deep = cfg.ner === "ready" && cfg.llm === "ready";
-  const det = deep ? ["ok", "deep: NER + Qwen3-4B + rules"]
-    : cfg.llm_loadable ? ["mid", cfg.llm === "loading" || cfg.ner === "loading" ? "deep: đang tải AI…" : "deep: AI tải khi mở PDF đầu tiên"]
+  const det = deep ? ["ok", `deep: NER + ${llmName()} + rules`]
+    : cfg.llm_loadable ? ["mid", cfg.llm === "loading" || cfg.ner === "loading" ? "deep: đang tải AI…" : "deep: AI tải khi mở file đầu tiên"]
     : cfg.ner === "ready" ? ["mid", "fast: NER + rules"]
     : cfg.ner === "loading" ? ["mid", "fast: đang tải NER…"]
-    : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở PDF đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
+    : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở file đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
   const local = cfg.runtime === "browser";
   const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", "Không có WebGPU: NER chạy CPU (WASM)"])
     : (cfg.gpu ? ["ok", "GPU: " + cfg.gpu_name] : ["bad", "Không có GPU"]);
@@ -286,7 +287,7 @@ function openGpuGuide() {
   $("#gpuSteps").innerHTML = g.steps.map((s, i) => `<li>${s}${g.urls[i] ? copy(g.urls[i]) : ""}</li>`).join("");
   $("#gpuMore").innerHTML = g.more ? `<summary>Vẫn chưa được?</summary><p>${esc(g.more)}</p>${copy(g.moreUrl)}` : "";
   $("#gpuMore").hidden = !g.more;
-  $("#gpuAfter").textContent = g.urls.length ? `Bật xong, mở lại trang này: Qwen3-4B (${size((cfg.sizes_mb?.llm || 0) * 2 ** 20)}) tự tải, có thanh tiến trình, chỉ tải một lần.` : "";
+  $("#gpuAfter").textContent = g.urls.length ? `Bật xong, mở lại trang này: ${llmName()} (${size((cfg.sizes_mb?.llm || 0) * 2 ** 20)}) tự tải, có thanh tiến trình, chỉ tải một lần.` : "";
   $("#gpuHide").checked = !!prefs.get(GUIDE_HIDE);
   $("#gpuDlg").showModal();
 }
@@ -310,7 +311,7 @@ function renderModelWait() {
   const m = ["ner", "llm"].find((k) => cfg[k] === "loading");
   if (!m) return setDeepBar("running", "AI đang phân tích ngữ cảnh…", "brain", review.deepPct);
   const t = loadText(m);
-  setDeepBar("running", `Quét sâu chờ ${m === "ner" ? "NER" : "Qwen3-4B"}: ${t.text}. Kết quả quét nhanh đã dùng được.`, "brain", t.pct);
+  setDeepBar("running", `Quét sâu chờ ${m === "ner" ? "NER" : llmName()}: ${t.text}. Kết quả quét nhanh đã dùng được.`, "brain", t.pct);
 }
 
 // ---------------------------------------------------------------- sample files (fake data)
@@ -523,8 +524,8 @@ const missed = (hasNer) => `${hasNer ? "" : "tên người, "}bệnh án, thu nh
 function scanWarnHtml(hasNer, waiting, canWait, id) {
   const t = cfg.llm === "loading" ? loadText("llm") : null;
   return `<span>${icon("triangle-alert")} <b>Chưa quét sâu:</b> ${missed(hasNer)}. ` +
-    `Bôi đen đoạn cần giấu trong bản xem lại để tự che.${t ? `<br>Qwen3-4B ${esc(t.text)}` : ""}</span>` +
-    (t ? `<progress max="100" value="${t.pct}" aria-label="Tải Qwen3-4B"></progress>` : "") +
+    `Bôi đen đoạn cần giấu trong bản xem lại để tự che.${t ? `<br>${llmName()} ${esc(t.text)}` : ""}</span>` +
+    (t ? `<progress max="100" value="${t.pct}" aria-label="Tải ${llmName()}"></progress>` : "") +
     (canWait ? `<button type="button" id="${id}" class="ghost-btn" aria-pressed="${waiting}">${waiting ? "Đang đợi quét sâu… (bấm để huỷ)" : "Đợi quét sâu xong rồi gửi"}</button>` : "");
 }
 function setWarn(sel, html) {
@@ -1021,6 +1022,11 @@ $("#confirmReview").addEventListener("click", () => {
 // The service worker caches only the app's own files and the pinned runtime (see sw.js), never user data.
 if (MODE === "local" && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker not registered", e.name));
+  // a new version of the site just took over: load it now if that interrupts nothing, else at the next visit
+  const updating = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (updating && !job && !review && !pending && !lastPayload && !input?.value && !document.querySelector("dialog[open]")) location.reload();
+  });
 }
 let installPrompt = null;
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if ($("#installBtn")) $("#installBtn").hidden = false; });

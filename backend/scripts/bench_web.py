@@ -117,7 +117,7 @@ def bench_browser(sets) -> dict:
         idle = {"rss_gb": rss_gb(chrome_pids(profile)), "vram_gb": vram_gb(chrome_pids(profile))}
         t = time.time()
         page.evaluate("() => api.preload()")
-        expect(page.locator("#status")).to_contain_text("fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-4B + rules",
+        expect(page.locator("#status")).to_contain_text("fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-0.6B + rules",
                                                        timeout=60 * 60_000)
         load_s = round(time.time() - t, 1)
         cfg = page.evaluate("() => api.config()")
