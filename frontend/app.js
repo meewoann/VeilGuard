@@ -181,7 +181,7 @@ function modelRow(m) {
       bar = `<button type="button" id="gpuGuideBtn" class="ghost-btn">${icon("zap")} Bật AI quét sâu</button>`;
     }
   } else {
-    text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
+    text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở file đầu tiên, chỉ tải một lần)`;
   }
   return `<div class="badge model ${cls}"><span>${icon(m === "ner" ? "bot" : "brain")} <b>${name}</b> ${esc(text)}</span>${bar}</div>`;
 }
@@ -221,10 +221,10 @@ function setPill(cls, text, pct = null) {
 function renderStatus() {
   const deep = cfg.ner === "ready" && cfg.llm === "ready";
   const det = deep ? ["ok", `deep: NER + ${llmName()} + rules`]
-    : cfg.llm_loadable ? ["mid", cfg.llm === "loading" || cfg.ner === "loading" ? "deep: đang tải AI…" : "deep: AI tải khi mở PDF đầu tiên"]
+    : cfg.llm_loadable ? ["mid", cfg.llm === "loading" || cfg.ner === "loading" ? "deep: đang tải AI…" : "deep: AI tải khi mở file đầu tiên"]
     : cfg.ner === "ready" ? ["mid", "fast: NER + rules"]
     : cfg.ner === "loading" ? ["mid", "fast: đang tải NER…"]
-    : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở PDF đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
+    : cfg.ner === "not_loaded" ? ["mid", "fast: NER tải khi mở file đầu tiên"] : ["bad", "chỉ rules (không có AI)"];
   const local = cfg.runtime === "browser";
   const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", "Không có WebGPU: NER chạy CPU (WASM)"])
     : (cfg.gpu ? ["ok", "GPU: " + cfg.gpu_name] : ["bad", "Không có GPU"]);
