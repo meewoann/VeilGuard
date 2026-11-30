@@ -11,8 +11,8 @@ MAX_INPUT_CHARS = "24000"
 MAX_OUTPUT_TOKENS = "2048"
 ALLOWED_ORIGINS = "https://veilguard.pages.dev"
 
-# Rate limit + counters. `npx wrangler d1 create veilguard-chat` prints the real id: put it here before deploying.
+# Rate limit + counters. `npx wrangler d1 create veilguard-chat` made this one; another account needs its own id.
 [[d1_databases]]
 binding = "DB"
 database_name = "veilguard-chat"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "a41ce835-b223-41a2-b8a4-1dc6112bd0d8"
