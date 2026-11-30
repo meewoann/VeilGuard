@@ -36,7 +36,7 @@ const mock = createServer(async (req, res) => {
 
 async function startProxy(port, extra = {}) {
   const mockUrl = `http://127.0.0.1:${mock.address().port}`;
-  const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0", OPENROUTER_API_KEY: "", CHAT_PROVIDERS: "groq,cerebras,gemini",
+  const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0", REQUIRE_ACCESS_CODE: "1", OPENROUTER_API_KEY: "", CHAT_PROVIDERS: "groq,cerebras,gemini",
     GROQ_BASE_URL: `${mockUrl}/groq`, CEREBRAS_BASE_URL: `${mockUrl}/cerebras`, GEMINI_BASE_URL: `${mockUrl}/gemini`,
     RATE_LIMIT_PER_HOUR: "1000", PROVIDER_TIMEOUT_MS: "1500", ...extra };
   const p = spawn("npx", ["wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(port + 100), "--persist-to", join(tmp, String(port)),
@@ -57,11 +57,12 @@ const events = async (r) => (await r.text()).trim().split("\n").map((l) => JSON.
 const text = (evs) => evs.filter((e) => e.type === "delta").map((e) => e.text).join("");
 const refused = async (r, statusCode, error) => { assert.equal(r.status, statusCode); assert.equal((await r.json()).error, error); };
 
-let main, tight, router;
+let main, tight, router, open;
 before(async () => {
   await new Promise((r) => mock.listen(0, "127.0.0.1", r));
   main = await startProxy(8791);  // one after the other: two wranglers starting together can pick the same free port
   tight = await startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" });
+  open = await startProxy(8797, { REQUIRE_ACCESS_CODE: "0", RATE_LIMIT_PER_HOUR: "2" });
   router = await startProxy(8796, { CHAT_PROVIDERS: "openrouter,nemotron,groq", OPENROUTER_API_KEY: "k-or",
     OPENROUTER_BASE_URL: `http://127.0.0.1:${mock.address().port}/openrouter`, NEMOTRON_BASE_URL: `http://127.0.0.1:${mock.address().port}/nemotron` });
 });
@@ -159,6 +160,20 @@ test("over the hourly limit -> 429 with Retry-After", async () => {
   assert.ok(Number(r.headers.get("retry-after")) > 0);
   await refused(r, 429, "rate_limited");
   assert.equal(seen.length, 2);
+});
+
+test("REQUIRE_ACCESS_CODE=0: chat is open, still limited per IP and by origin; the DPO counters still need the code", async () => {
+  await refused(await ask(open, { code: null, origin: "https://evil.example" }), 403, "bad_origin");
+  assert.equal((await ask(open, { code: null })).status, 200);
+  assert.equal((await ask(open, { code: "sai" })).status, 200);
+  await refused(await ask(open, { code: null }), 429, "rate_limited");
+  await refused(await ask(open, { code: null, path: "/api/stats" }), 401, "bad_code");
+  assert.equal((await ask(open, { path: "/api/stats" })).status, 200);
+});
+
+test("sending no code is not counted as a wrong guess", async () => {
+  for (let i = 0; i < 5; i++) await refused(await ask(tight, { code: null }), 401, "bad_code");
+  await refused(await ask(tight), 429, "rate_limited");  // the code is still accepted: only the hourly limit stops it
 });
 
 test("too many wrong codes -> 429, even with the right code afterwards", async () => {

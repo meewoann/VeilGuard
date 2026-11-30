@@ -54,17 +54,20 @@ export function checkOrigin(request, cfg) {
   if (!local && !cfg.origins.includes(origin)) throw new Refusal("bad_origin");
 }
 
-/** Wrong codes are counted before comparing, so guessing stops working after a few tries. Returns the IP's key. */
-export async function checkCode(request, env, cfg) {
-  if (!cfg.accessCode || !env.DB) throw new Refusal("not_configured");
+/** Identifies the caller (salted IP hash) and checks the code. Wrong codes are counted, so guessing stops working after a
+ * few tries; sending none is not a guess (the page tries without before asking its user). */
+export async function checkCode(request, env, cfg, required = true) {
+  if ((required && !cfg.accessCode) || !env.DB) throw new Refusal("not_configured");
   await schema(env.DB);
   const now = Math.floor(Date.now() / 1000), win = Math.floor(now / HOUR), retry = { "retry-after": String(HOUR - (now % HOUR)) };
   const ip = await sha256(`${cfg.accessCode}|${ipBucket(request.headers.get("cf-connecting-ip") || "unknown")}`);
   const key = [...ip.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
   const bad = await env.DB.prepare("SELECT n FROM rate WHERE k = ? AND win = ?").bind(`bad:${key}`, win).first("n");
+  if (!required) return { key, win, retry };
   if (bad >= cfg.badCodesPerHour) throw new Refusal("too_many_attempts", retry);
-  if (!(await sameSecret(request.headers.get("x-access-code") || "", cfg.accessCode))) {
-    await bump(env.DB, `bad:${key}`, win);
+  const code = request.headers.get("x-access-code") || "";
+  if (!(await sameSecret(code, cfg.accessCode))) {
+    if (code) await bump(env.DB, `bad:${key}`, win);
     throw new Refusal("bad_code");
   }
   return { key, win, retry };

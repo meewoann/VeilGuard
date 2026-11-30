@@ -15,7 +15,7 @@ export async function handleChat({ request, env, waitUntil }) {
     // 4 bytes per char is the worst case: refuse before reading a huge body
     const bytes = Number(request.headers.get("content-length"));
     if (!bytes || bytes > cfg.maxInputChars * 4 + 20000) throw new Refusal("too_large");
-    const caller = await checkCode(request, env, cfg);
+    const caller = await checkCode(request, env, cfg, cfg.requireCode);
     const { messages, scan } = parseBody(await request.text(), cfg);
     if (!cfg.providers.length) throw new Refusal("not_configured");
     await checkRate(env, cfg, caller);
