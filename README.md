@@ -29,8 +29,8 @@ Cấu hình qua biến môi trường, xem `.env.example`. Đáng chú ý:
 ```
 Trên máy người dùng                                         Cloudflare                     Nhà cung cấp
 PDF / tin nhắn ─▶ NER + LLM + rules ─▶ bản ẩn danh ─▶ POST /api/chat ─▶ kiểm origin, mã, lượt ─▶ OpenRouter
-   ▲                                 [Customer_1]…         (Pages Function)      │ lỗi/429/timeout  ├▶ Groq, Cerebras
-   └── khôi phục giá trị thật ◀── câu trả lời có mã ◀────── stream NDJSON ◀──────┘                  └▶ Gemini
+   ▲                                 [Customer_1]…         (Pages Function)      │ lỗi/429/timeout  ├▶ Gemini, Nemotron
+   └── khôi phục giá trị thật ◀── câu trả lời có mã ◀────── stream NDJSON ◀──────┘                  └▶ Groq, Cerebras
 ```
 
 - Nhận diện và khôi phục chỉ chạy trên máy. Proxy chỉ nhận bản đã thay bằng `[Label_N]`, không ghi nội dung; log chỉ có thời gian, nhà cung cấp, mã lỗi.
@@ -68,7 +68,7 @@ Chạy trên máy: `cp .dev.vars.example .dev.vars`, điền key, mã và `ALLOW
 
 | Muốn đổi | Sửa trong `wrangler.toml` `[vars]`, rồi `make deploy` |
 |---|---|
-| Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "openrouter,nemotron,groq,cerebras,gemini"` |
+| Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "openrouter,gemini,nemotron,groq,cerebras"` |
 | Chat có hỏi mã truy cập hay không | `REQUIRE_ACCESS_CODE` (`"0"` = mở cho mọi người, đang dùng; `"1"` = hỏi `DEMO_ACCESS_CODE`). Trang `/dpo` luôn cần mã |
 | Lượt mỗi IP mỗi giờ (cả lớp sau một NAT dùng chung) | `RATE_LIMIT_PER_HOUR` (30) |
 | Độ dài input / output | `MAX_INPUT_CHARS` (24000) · `MAX_OUTPUT_TOKENS` (2048) |

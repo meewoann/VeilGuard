@@ -20,7 +20,7 @@ const num = (v, fallback) => (Number(v) > 0 ? Number(v) : fallback);
 export function settings(env) {
   return {
     /** Providers in the order they are tried; one without a key is skipped. */
-    providers: (env.CHAT_PROVIDERS || "openrouter,nemotron,groq,cerebras,gemini").split(",").map((id) => id.trim()).filter((id) => PROVIDERS[id])
+    providers: (env.CHAT_PROVIDERS || "openrouter,gemini,nemotron,groq,cerebras").split(",").map((id) => id.trim()).filter((id) => PROVIDERS[id])
       .map((id) => {
         const p = PROVIDERS[id], up = id.toUpperCase();
         const model = env[`${up}_MODEL`] || p.model, extra = { ...p.extra };
