@@ -148,13 +148,61 @@ Quyền lợi: BHXH, khám sức khỏe hằng năm, thưởng tháng 13.
 Nộp hồ sơ tại cổng số 2, KCN Amata, Biên Hòa.""",
 }
 
+# Second set: written after the pilot model was inspected on DOCS and before the final training; scored once, at the end.
+TEST = {
+"bao_lanh_vien_phi": """GIẤY CAM KẾT BẢO LÃNH VIỆN PHÍ
+Tôi là {{Customer|Hàng Thị Nết}}, CCCD {{IdentityNumber|096184007755}}, là con gái của bệnh nhân {{Customer|HÀNG VĂN CHƠN}} (giường 12, khoa Ngoại thần kinh).
+Cha tôi nhập viện ngày 03/08/2026 do {{Health|xuất huyết dưới nhện}}, kèm {{Health|tăng men tim}}. Bệnh viện Đa khoa Trung ương Cần Thơ đã tạm thu 15.000.000 đồng.
+Gia đình tôi buôn bán nhỏ, mỗi tháng được chừng {{Income|9 triệu}}, xin được đóng dần. Liên lạc: {{Phone|0939.018.226}}.""",
+"slack": """@all: {{Customer|Quách Gia Bảo}} xin WFH từ thứ 2 vì {{Health|sốt siêu vi}}, ai có task gấp ping Bảo trên Slack nha.
+Còn {{Customer|chị Diệp}} team QA {{Health|vừa sảy thai}}, mọi người thông cảm đừng giao việc, tháng này chị vẫn nhận đủ {{Income|22tr5}}.
+Budget sự kiện 80 triệu đã duyệt.""",
+"kk_thu_nhap": """BẢN KÊ KHAI TÀI SẢN, THU NHẬP
+Người kê khai: {{Customer|Viên Quốc Trị}}, sinh ngày {{DateOfBirth|19/8/1972}}, Phó Chánh Văn phòng
+Vợ: {{Customer|Châu Ngọc Sương}}, giáo viên trường THCS Lê Lợi
+Tổng thu nhập trong năm của người kê khai: {{Income|286.400.000 đồng}}; của vợ: {{Income|154 triệu đồng}}
+Nhà ở: 01 căn tại {{Address|số 77 đường 3 Tháng 2, phường Hưng Lợi, quận Ninh Kiều}}; giá trị kê khai 3,2 tỷ đồng.
+Xe ô tô Toyota Vios, giá mua 540 triệu đồng.""",
+"hoc_ba": """NHẬN XÉT CUỐI KỲ
+Học sinh: {{Customer|Nông Ích Đạt}} - lớp 8A3 - sinh ngày {{DateOfBirth|07.10.2012}}
+Em ngoan, học lực khá. Em {{Health|bị hen suyễn}} nên được miễn chạy bền. Từ tháng 11 em có biểu hiện {{Health|trầm cảm nhẹ}} sau khi bố mẹ ly thân.
+Phụ huynh: bà {{Customer|Lô Thị Dìn}}, điện thoại {{Phone|0372 665 190}}.
+GVCN: cô {{Customer|Bế Thu Hiền}}. Mức đóng quỹ lớp 300.000 đồng/học kỳ.""",
+"bang_tuyen_sinh": """Họ và tên;Năm sinh;SĐT phụ huynh;Đối tượng ưu tiên
+{{Customer|Ksor H'Bli}};{{DateOfBirth|2008}};{{Phone|0353221009}};con mồ côi
+{{Customer|Trà Văn Sĩ}};{{DateOfBirth|2008}};{{Phone|0866709451}};{{Health|khuyết tật vận động tay trái}}
+{{Customer|Lại Minh Nhật}};{{DateOfBirth|2009}};{{Phone|0917340088}};không""",
+"email_bhyt": """Chào anh/chị BHXH quận 10,
+Tôi tên {{Customer|Đàm Vĩnh Phúc}}, email {{Email|phucdv1980@zoho.com}}. Tôi đi mổ {{Health|thoát vị rốn}} hồi tháng 6 tại BV Nhân dân 115, hóa đơn 23.870.000đ nhưng chưa được thanh toán.
+Tôi đang hưởng trợ cấp thất nghiệp {{Income|5,4 triệu/tháng}}, rất mong sớm nhận tiền. STK: {{BankAccount|0441 0009 87654}} VCB.
+Cảm ơn.""",
+"canh_sat": """BIÊN BẢN GHI LỜI KHAI
+Người khai: {{Customer|Mùa A Sử}}, sinh {{DateOfBirth|1990}}, HKTT: {{Address|bản Tà Số, xã Chiềng Hắc, huyện Mộc Châu}}.
+Hỏi: Anh có quan hệ thế nào với {{Customer|Vừ Thị Mỉ}}?
+Đáp: Mỉ là vợ tôi. Hôm đó tôi {{Health|say rượu}} nên không nhớ. Mỉ bị {{Health|gãy hai xương sườn}}, đang nằm ở Trung tâm Y tế huyện.
+Hỏi: Anh làm gì, thu nhập ra sao?
+Đáp: Tôi làm thuê, ngày được {{Income|hai trăm năm mươi nghìn}}.""",
+"gioi_thieu_kh": """Trích yếu: Giới thiệu khách hàng VIP
+KH {{Customer|MADAM TÔN NỮ TỊNH VÂN}}, chủ chuỗi spa Lá Sen (doanh thu 48 tỷ/năm), số dư tiền gửi 12 tỷ.
+Lưu ý khi tiếp: KH {{Health|dị ứng phấn hoa}}, không cắm hoa tươi trong phòng.
+Đầu mối: thư ký {{Customer|Mỹ Duyên}}, {{Email|duyen.vp@lasenspa.vn}}""",
+"am_hop_dong": """HỢP ĐỒNG NGUYÊN TẮC SỐ 45/2026
+Bên A: Công ty CP Bao bì Tân Tiến. Bên B: Công ty TNHH Giấy Sài Gòn.
+Giá trị dự kiến: 6.800.000.000 đồng. Thanh toán trong 45 ngày. Phạt chậm 0,05%/ngày.
+Địa điểm giao hàng: Lô C7 KCN Vĩnh Lộc. Bảo hành 12 tháng. Nghỉ lễ theo quy định Nhà nước.""",
+"am_cam_nang": """CẨM NANG PHỤC HỒI SAU ĐỘT QUỴ
+Người bệnh đột quỵ thường yếu liệt nửa người, khó nuốt. Nên tập vật lý trị liệu ngày 2 lần.
+Chi phí một đợt phục hồi khoảng 8-12 triệu đồng, được BHYT chi trả 80%.
+Cần kiểm soát huyết áp, đường huyết và bỏ thuốc lá.""",
+}
+
 MARK = re.compile(r"\{\{(\w+)\|(.*?)\}\}", re.S)
 
 
-def load() -> list[tuple[str, str, list[dict]]]:
+def load(docs: dict = DOCS) -> list[tuple[str, str, list[dict]]]:
     """[(name, text, [{"label", "text"}])] in the format eval_layers.score expects."""
     out = []
-    for name, raw in DOCS.items():
+    for name, raw in docs.items():
         seen = {}
         for lb, x in MARK.findall(raw): seen.setdefault(x, lb)
         out.append((name, MARK.sub(r"\2", raw), [{"label": lb, "text": x} for x, lb in seen.items()]))
