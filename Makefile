@@ -8,7 +8,7 @@ export HF_HUB_OFFLINE ?= 1
 PROFILE ?= fast
 PAGES_PROJECT ?= veilguard
 SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_gia_lap.pdf
-WEBFILES := index.html app.js style.css 404.html _headers manifest.webmanifest sw.js icons local models samples
+WEBFILES := index.html app.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models samples
 NODEV   := 22.12.0
 NODE    := PATH=$(CURDIR)/.tools/node/bin:$$PATH
 
