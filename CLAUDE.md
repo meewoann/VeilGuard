@@ -33,4 +33,5 @@ Makefile    setup · models · dev · serve · test · test-fast · fixtures
 - Tắt server: `make stop` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell). `make dev`/`serve` từ chối chạy khi cổng đã có server (uvicorn load model trước khi bind cổng → tranh VRAM rồi treo, Ctrl+C không thoát).
 
 ## Luật cứng
-Không gọi AI đám mây ở đâu cả; fail closed; giá trị thật không rời gateway, không vào log; server tự mask mọi tin nhắn đi ra.
+Chỉ phần chat được gọi AI đám mây, qua proxy Cloudflare, và chỉ gửi bản đã ẩn danh. Mọi bước nhận diện dữ liệu nhạy cảm vẫn chạy trên máy người dùng. Proxy không bao giờ nhận dữ liệu thô.
+Fail closed; giá trị thật không rời gateway, không vào log; server tự mask mọi tin nhắn đi ra.
