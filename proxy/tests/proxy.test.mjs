@@ -39,7 +39,7 @@ async function startProxy(port, extra = {}) {
   const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0",
     GROQ_BASE_URL: `${mockUrl}/groq`, CEREBRAS_BASE_URL: `${mockUrl}/cerebras`, GEMINI_BASE_URL: `${mockUrl}/gemini`,
     RATE_LIMIT_PER_HOUR: "1000", PROVIDER_TIMEOUT_MS: "1500", ...extra };
-  const p = spawn("npx", ["wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", String(port), "--persist-to", join(tmp, String(port)),
+  const p = spawn("npx", ["wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(port + 100), "--persist-to", join(tmp, String(port)),
     ...Object.entries(vars).flatMap(([k, v]) => ["--binding", `${k}=${v}`])], { detached: true, env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" } });
   const s = { url: `http://127.0.0.1:${port}`, log: "", kill: () => { try { process.kill(-p.pid, "SIGTERM"); } catch { /* gone */ } } };
   for (const out of [p.stdout, p.stderr]) out.on("data", (d) => { s.log += d; });
@@ -60,7 +60,8 @@ const refused = async (r, statusCode, error) => { assert.equal(r.status, statusC
 let main, tight;
 before(async () => {
   await new Promise((r) => mock.listen(0, "127.0.0.1", r));
-  [main, tight] = await Promise.all([startProxy(8791), startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" })]);
+  main = await startProxy(8791);  // one after the other: two wranglers starting together can pick the same free port
+  tight = await startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" });
 });
 after(() => { servers.forEach((s) => s.kill()); mock.close(); mock.closeAllConnections(); rmSync(tmp, { recursive: true, force: true }); });
 beforeEach(() => { seen = []; behave = { groq: answer("Khách là [Customer_1], CCCD [IdentityNumber_1]."), cerebras: answer("cerebras"), gemini: answer("gemini") }; });
