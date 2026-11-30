@@ -52,7 +52,7 @@ async function firstAnswer(cfg, messages, attempts) {
       const res = await fetch(`${provider.baseUrl}/chat/completions`, {
         method: "POST", signal: ctl.signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
-        body: JSON.stringify({ model: provider.model, stream: true, max_completion_tokens: cfg.maxOutputTokens, ...provider.extra,
+        body: JSON.stringify({ model: provider.model, stream: true, [provider.tokensParam || "max_completion_tokens"]: cfg.maxOutputTokens, ...provider.extra,
           messages: [{ role: "system", content: ASSISTANT_PROMPT }, ...messages] }),
       });
       if (res.ok && res.body) {
@@ -99,7 +99,7 @@ async function nextText(events) {
     if (value.error) return { error: true };
     const choice = value.choices?.[0];
     finish = choice?.finish_reason || finish;
-    if (choice?.delta?.content) return { text: choice.delta.content, finish };
+    if (choice?.delta?.content) return { text: choice.delta.content, finish, model: value.model };
   }
 }
 
@@ -111,7 +111,7 @@ function relay({ provider, events, first, ctl }, cfg, log, scan) {
       const send = (o) => out.enqueue(enc.encode(JSON.stringify(o) + "\n"));
       let finish = first.finish, outcome = "ok";
       try {
-        send({ type: "provider", name: provider.name, model: provider.model.split("/").pop() });
+        send({ type: "provider", name: provider.name, model: (first.model || provider.model).split("/").pop().replace(/:free$/, "") });
         for (let ev = first; ; ) {
           if (ev.error) throw new Error("stream_error");
           finish = ev.finish || finish;

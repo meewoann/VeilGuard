@@ -28,21 +28,23 @@ Cấu hình qua biến môi trường, xem `.env.example`. Đáng chú ý:
 
 ```
 Trên máy người dùng                                         Cloudflare                     Nhà cung cấp
-PDF / tin nhắn ─▶ NER + LLM + rules ─▶ bản ẩn danh ─▶ POST /api/chat ─▶ kiểm origin, mã, lượt ─▶ Groq
-   ▲                                 [Customer_1]…         (Pages Function)      │ lỗi/429/timeout  ├▶ Cerebras
+PDF / tin nhắn ─▶ NER + LLM + rules ─▶ bản ẩn danh ─▶ POST /api/chat ─▶ kiểm origin, mã, lượt ─▶ OpenRouter
+   ▲                                 [Customer_1]…         (Pages Function)      │ lỗi/429/timeout  ├▶ Groq, Cerebras
    └── khôi phục giá trị thật ◀── câu trả lời có mã ◀────── stream NDJSON ◀──────┘                  └▶ Gemini
 ```
 
 - Nhận diện và khôi phục chỉ chạy trên máy. Proxy chỉ nhận bản đã thay bằng `[Label_N]`, không ghi nội dung; log chỉ có thời gian, nhà cung cấp, mã lỗi.
 - Trước khi gửi, gateway đối chiếu lại mọi giá trị thật đã biết; còn sót là chặn. Tài liệu chưa qua NER cũng bị chặn. Mục người dùng **tự bỏ che** trong hộp kiểm tra thì được gửi nguyên văn.
 - Chưa quét sâu (LLM chưa chạy) vẫn gửi được, kèm cảnh báo: bệnh án và thu nhập có thể chưa được che.
+- **`nemotron` (NVIDIA free trên OpenRouter) có thể dùng prompt để huấn luyện**; `openrouter` (Gemma) chỉ đi tới nơi cam kết không thu thập. Muốn chặt thì bỏ `nemotron` khỏi `CHAT_PROVIDERS`.
 - **Gói free của Gemini cho phép Google dùng nội dung gửi lên và có thể có người đọc.** Chỉ dùng dữ liệu giả khi demo, hoặc bỏ `gemini` khỏi `CHAT_PROVIDERS`.
 
 ### Cài đặt một lần
 
-1. Tạo key:
+1. Tạo key (cần ít nhất một; bên nào không có key thì proxy tự bỏ qua):
+   - **OpenRouter:** https://openrouter.ai/settings/keys. Model miễn phí chỉ 50 lượt/ngày (1.000/ngày nếu đã nạp từ 10 USD), 20 lượt/phút, tính chung cả tài khoản.
    - **Groq:** https://console.groq.com/keys → *Create API Key*.
-   - **Cerebras:** https://cloud.cerebras.ai → *API Keys*. Theo tài liệu ngày 2026-11-30 chỉ có gói thử 5 USD trong 30 ngày, không còn gói free vĩnh viễn. Không có key thì proxy tự bỏ qua bên này.
+   - **Cerebras:** https://cloud.cerebras.ai → *API Keys*. Theo tài liệu ngày 2026-11-30 chỉ có gói thử 5 USD trong 30 ngày, không còn gói free vĩnh viễn.
    - **Gemini:** https://aistudio.google.com/apikey → *Create API key*.
 2. Tạo database đếm lượt rồi chép `database_id` in ra vào `wrangler.toml` (chưa thay thì deploy lỗi):
    ```bash
@@ -51,6 +53,7 @@ PDF / tin nhắn ─▶ NER + LLM + rules ─▶ bản ẩn danh ─▶ POST /ap
    ```
 3. Đặt secret (lệnh hỏi giá trị, không hiện ra màn hình), xong mới deploy:
    ```bash
+   npx wrangler pages secret put OPENROUTER_API_KEY --project-name veilguard
    npx wrangler pages secret put GROQ_API_KEY     --project-name veilguard
    npx wrangler pages secret put CEREBRAS_API_KEY --project-name veilguard
    npx wrangler pages secret put GEMINI_API_KEY   --project-name veilguard
@@ -65,10 +68,10 @@ Chạy trên máy: `cp .dev.vars.example .dev.vars`, điền key, mã và `ALLOW
 
 | Muốn đổi | Sửa trong `wrangler.toml` `[vars]`, rồi `make deploy` |
 |---|---|
-| Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "groq,cerebras,gemini"` |
+| Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "openrouter,nemotron,groq,cerebras,gemini"` |
 | Lượt mỗi IP mỗi giờ (cả lớp sau một NAT dùng chung) | `RATE_LIMIT_PER_HOUR` (30) |
 | Độ dài input / output | `MAX_INPUT_CHARS` (24000) · `MAX_OUTPUT_TOKENS` (2048) |
-| Model hoặc endpoint | `GROQ_MODEL`, `GROQ_BASE_URL` (tương tự `CEREBRAS_`, `GEMINI_`); mặc định ở `proxy/config.js` |
+| Model hoặc endpoint | `GROQ_MODEL`, `GROQ_BASE_URL` (tương tự `OPENROUTER_`, `NEMOTRON_`, `CEREBRAS_`, `GEMINI_`); mặc định ở `proxy/config.js` |
 | Số lần nhập sai mã mỗi giờ, thời gian chờ | `BAD_CODES_PER_HOUR` (30) · `PROVIDER_TIMEOUT_MS` (15000) |
 
 Số lần gửi khi chưa quét sâu: mở `/dpo`, nhập mã truy cập demo.

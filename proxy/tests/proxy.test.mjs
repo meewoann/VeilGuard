@@ -36,7 +36,7 @@ const mock = createServer(async (req, res) => {
 
 async function startProxy(port, extra = {}) {
   const mockUrl = `http://127.0.0.1:${mock.address().port}`;
-  const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0",
+  const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0", OPENROUTER_API_KEY: "", CHAT_PROVIDERS: "groq,cerebras,gemini",
     GROQ_BASE_URL: `${mockUrl}/groq`, CEREBRAS_BASE_URL: `${mockUrl}/cerebras`, GEMINI_BASE_URL: `${mockUrl}/gemini`,
     RATE_LIMIT_PER_HOUR: "1000", PROVIDER_TIMEOUT_MS: "1500", ...extra };
   const p = spawn("npx", ["wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(port + 100), "--persist-to", join(tmp, String(port)),
@@ -57,11 +57,13 @@ const events = async (r) => (await r.text()).trim().split("\n").map((l) => JSON.
 const text = (evs) => evs.filter((e) => e.type === "delta").map((e) => e.text).join("");
 const refused = async (r, statusCode, error) => { assert.equal(r.status, statusCode); assert.equal((await r.json()).error, error); };
 
-let main, tight;
+let main, tight, router;
 before(async () => {
   await new Promise((r) => mock.listen(0, "127.0.0.1", r));
   main = await startProxy(8791);  // one after the other: two wranglers starting together can pick the same free port
   tight = await startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" });
+  router = await startProxy(8796, { CHAT_PROVIDERS: "openrouter,nemotron,groq", OPENROUTER_API_KEY: "k-or",
+    OPENROUTER_BASE_URL: `http://127.0.0.1:${mock.address().port}/openrouter`, NEMOTRON_BASE_URL: `http://127.0.0.1:${mock.address().port}/nemotron` });
 });
 after(() => { servers.forEach((s) => s.kill()); mock.close(); mock.closeAllConnections(); rmSync(tmp, { recursive: true, force: true }); });
 beforeEach(() => { seen = []; behave = { groq: answer("Khách là [Customer_1], CCCD [IdentityNumber_1]."), cerebras: answer("cerebras"), gemini: answer("gemini") }; });
@@ -102,6 +104,23 @@ for (const [name, b] of Object.entries({ "500": status(500), "503": status(503),
     assert.equal(text(await events(await ask(main))), "cerebras");
   });
 }
+
+test("OpenRouter: no-collection models first, then NVIDIA, then the others", async () => {
+  behave.openrouter = (res) => { res.writeHead(200); res.write(": OPENROUTER PROCESSING\n\n");
+    res.end(`data: ${JSON.stringify({ model: "google/gemma-4-26b-a4b-it:free", choices: [{ delta: { content: "gemma" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`); };
+  behave.nemotron = answer("nemotron");
+  const evs = await events(await ask(router));
+  assert.deepEqual(evs[0], { type: "provider", name: "OpenRouter", model: "gemma-4-26b-a4b-it" });  // the model that really answered
+  assert.equal(text(evs), "gemma");
+  assert.equal(seen[0].auth, "Bearer k-or");
+  assert.equal(seen[0].body.provider.data_collection, "deny");
+  assert.equal(seen[0].body.max_tokens, 2048);
+  assert.ok(seen[0].body.models.every((m) => m.endsWith(":free")), "never fall back to a paid model");
+  behave.openrouter = status(429);
+  assert.equal(text(await events(await ask(router))), "nemotron");
+  behave.nemotron = status(429);
+  assert.equal((await events(await ask(router)))[0].name, "Groq");
+});
 
 test("a stream that dies halfway is reported, not silently cut", async () => {
   behave.groq = (res) => { res.writeHead(200); chunk(res, { content: "một nửa" }); };  // then silence
