@@ -116,6 +116,7 @@ async function loadConfig() {
     return;
   }
   renderStatus();
+  if (MODE === "local") onGpuState();
 }
 
 const canDeep = () => cfg.llm === "ready" || !!cfg.llm_loadable;
@@ -162,6 +163,10 @@ function modelRow(m) {
   } else if (st === "unavailable") {
     cls = "bad";
     text = `không chạy được: ${cfg.errors?.[m] || "không rõ lý do"}`;
+    if (m === "llm" && cfg.plan?.llm_fix) {
+      text = `chưa tải (${size(total)}): ${cfg.errors?.llm}`;
+      bar = `<button type="button" id="gpuGuideBtn" class="ghost-btn">⚡ Bật AI quét sâu</button>`;
+    }
   } else {
     text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
   }
@@ -200,7 +205,70 @@ function renderStatus() {
       : `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
   ].join("");
 }
-$("#status").addEventListener("click", (e) => { if (e.target.closest("#preloadBtn")) api?.preload?.(); });
+$("#status").addEventListener("click", (e) => {
+  if (e.target.closest("#preloadBtn")) api?.preload?.();
+  if (e.target.closest("#gpuGuideBtn")) openGpuGuide();
+});
+
+// ---------------------------------------------------------------- WebGPU guide
+// A page can neither change browser flags nor link to chrome:// pages, so the guide gives the address to paste.
+const GPU_GUIDES = {
+  "linux-flags": {
+    why: "Chrome trên Linux tắt WebGPU mặc định nên chưa dùng được GPU của máy.",
+    urls: ["chrome://flags/#enable-vulkan"],
+    steps: ["Copy địa chỉ dưới đây, mở <strong>tab mới</strong> rồi dán vào thanh địa chỉ:",
+      "Ở mục <strong>Vulkan</strong>, đổi <em>Default</em> thành <strong>Enabled</strong>.",
+      "Bấm nút <strong>Relaunch</strong> ở góc dưới. Chrome tự khởi động lại."],
+    more: "Bật thêm cờ này rồi Relaunch lần nữa (một số GPU Intel/AMD cần). Máy phải có GPU thật và driver Vulkan.",
+    moreUrl: "chrome://flags/#enable-unsafe-webgpu",
+  },
+  hwaccel: {
+    why: "Trình duyệt hỗ trợ WebGPU nhưng chưa dùng được GPU: thường do tắt tăng tốc phần cứng hoặc driver cũ.",
+    urls: ["chrome://settings/system"],
+    steps: ["Copy địa chỉ dưới đây, mở <strong>tab mới</strong> rồi dán vào thanh địa chỉ:",
+      "Bật <strong>Sử dụng chế độ tăng tốc đồ họa khi có</strong> (Use graphics acceleration when available).",
+      "Bấm <strong>Chạy lại</strong> (Relaunch). Nếu vẫn chưa được, cập nhật trình duyệt và driver GPU."],
+  },
+  browser: {
+    why: "Trình duyệt này không có WebGPU.",
+    urls: [],
+    steps: ["Mở trang này bằng <strong>Chrome</strong> hoặc <strong>Edge</strong> bản mới trên máy tính có GPU."],
+  },
+};
+const prefs = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* blocked storage */ } } };
+const GUIDE_HIDE = "veilguard-gpu-guide-hide", GUIDE_PENDING = "veilguard-gpu-guide-pending";
+
+/** At startup: no GPU -> show the guide; GPU on after following it -> start the download it announced. */
+function onGpuState() {
+  if (cfg.plan?.llm_fix) { if (!prefs.get(GUIDE_HIDE)) openGpuGuide(); return; }
+  if (cfg.plan?.llm && prefs.get(GUIDE_PENDING)) { prefs.set(GUIDE_PENDING, null); api.preload(); }
+}
+function openGpuGuide() {
+  const g = GPU_GUIDES[cfg.plan?.llm_fix];
+  if (!g || $("#gpuDlg").open) return;
+  const copy = (u) => `<span class="copy-row"><code>${esc(u)}</code><button type="button" class="ghost-btn" data-copy="${esc(u)}">Copy</button></span>`;
+  $("#gpuWhy").textContent = g.why;
+  $("#gpuSteps").innerHTML = g.steps.map((s, i) => `<li>${s}${g.urls[i] ? copy(g.urls[i]) : ""}</li>`).join("");
+  $("#gpuMore").innerHTML = g.more ? `<summary>Vẫn chưa được?</summary><p>${esc(g.more)}</p>${copy(g.moreUrl)}` : "";
+  $("#gpuMore").hidden = !g.more;
+  $("#gpuAfter").textContent = g.urls.length ? `Bật xong, mở lại trang này: Qwen3-4B (${size((cfg.sizes_mb?.llm || 0) * 2 ** 20)}) tự tải, có thanh tiến trình, chỉ tải một lần.` : "";
+  $("#gpuHide").checked = !!prefs.get(GUIDE_HIDE);
+  $("#gpuDlg").showModal();
+}
+$("#gpuDlg").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-copy]");
+  if (!btn) return;
+  prefs.set(GUIDE_PENDING, "1");
+  try {
+    await navigator.clipboard.writeText(btn.dataset.copy);
+    btn.textContent = "✓ Đã copy";
+  } catch {  // clipboard blocked: select the text so Ctrl+C works
+    getSelection().selectAllChildren(btn.previousElementSibling);
+    btn.textContent = "Nhấn Ctrl+C";
+  }
+});
+$("#gpuDlg").addEventListener("close", () => prefs.set(GUIDE_HIDE, $("#gpuHide").checked ? "1" : null));
 
 /** While a deep scan waits for the models to download, say so in the review dialog. */
 function renderModelWait() {

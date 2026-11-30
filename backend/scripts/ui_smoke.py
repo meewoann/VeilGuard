@@ -79,6 +79,20 @@ def main():
             cfg = page.evaluate("() => api.config()")
             assert want in page.locator("#status").inner_text(), f"models not ready: {cfg['errors']}"
             print(f"models ready in {time.time() - t:.0f}s: {page.locator('#status').inner_text()!r}")
+        if NO_GPU:  # no WebGPU: the guide opens by itself, remembers "don't show again", and stays one click away
+            expect(page.locator("#gpuDlg")).to_be_visible()
+            expect(page.locator("#gpuSteps code")).to_have_text("chrome://flags/#enable-vulkan")
+            page.screenshot(path=SHOTS / "0-gpu-guide.png")
+            page.check("#gpuHide")
+            page.click("#gpuDlg form button")
+            page.reload()
+            expect(page.locator("#gpuGuideBtn")).to_be_visible(timeout=30_000)
+            expect(page.locator("#gpuDlg")).to_be_hidden()
+            page.click("#gpuGuideBtn")
+            page.uncheck("#gpuHide")  # leave the profile as found
+            page.click("#gpuDlg form button")
+            page.evaluate("() => api.preload()")
+            expect(page.locator("#status")).to_contain_text("fast: NER + rules", timeout=MODEL_TIMEOUT_MS)
         page.screenshot(path=SHOTS / "1-welcome.png")
 
         # 1. upload -> fast results immediately, deep results later

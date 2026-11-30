@@ -111,6 +111,19 @@
   <form method="dialog"><button class="primary-btn">Đóng</button></form>
 </dialog>
 
+<dialog id="gpuDlg" class="blocked guide" aria-labelledby="gpuTitle">
+  <h2 id="gpuTitle">⚡ Bật GPU để AI quét sâu</h2>
+  <p id="gpuWhy"></p>
+  <ol id="gpuSteps"></ol>
+  <details id="gpuMore"></details>
+  <p id="gpuAfter" class="muted"></p>
+  <p class="muted">Chưa bật vẫn dùng được quét nhanh (NER + rules), nhưng không bắt được thông tin cần hiểu ngữ cảnh như sức khỏe, thu nhập.</p>
+  <form method="dialog">
+    <label><input type="checkbox" id="gpuHide"> Không tự hiện lại</label>
+    <button class="primary-btn">Để sau</button>
+  </form>
+</dialog>
+
 <script src="app.js"></script>
 </body>
 </html>

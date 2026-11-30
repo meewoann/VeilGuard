@@ -72,12 +72,15 @@ function makePlan(hw) {
     ner: gpuOk && hw.f16 ? { device: "webgpu", dtype: "fp16" } : { device: "wasm", dtype: "fp16" },
     llm: gpuOk ? { device: "webgpu", dtype: hw.f16 ? "q4f16" : "q4" } : null,
     llm_reason: null,
+    llm_fix: null,
   };
-  // Chrome on Linux ships with WebGPU off: say how to turn it on instead of a generic "unsupported"
-  const linuxChrome = /Linux/.test(navigator.userAgent) && /Chrome\//.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
-  if (!gpuOk) plan.llm_reason = hw.webgpu ? "chỉ có WebGPU phần mềm (không có GPU thật)"
-    : linuxChrome ? "Chrome trên Linux tắt WebGPU mặc định: bật chrome://flags/#enable-unsafe-webgpu và #enable-vulkan rồi khởi động lại Chrome"
-    : "trình duyệt/thiết bị không hỗ trợ WebGPU (dùng Chrome/Edge bản mới)";
+  // no usable GPU: llm_fix tells the UI which "turn it on" guide to show (a page cannot change browser flags itself)
+  if (!gpuOk) {
+    const ua = navigator.userAgent, chromium = /Chrome\//.test(ua) && !/Android/.test(ua);
+    plan.llm_fix = !chromium ? "browser" : /Linux/.test(ua) ? "linux-flags" : "hwaccel";
+    plan.llm_reason = hw.webgpu ? "WebGPU đang chạy bằng phần mềm, chưa dùng GPU thật"
+      : plan.llm_fix === "browser" ? "trình duyệt/thiết bị không hỗ trợ WebGPU" : "trình duyệt chưa bật WebGPU";
+  }
   else if (hw.ram_gb && hw.ram_gb < MIN_RAM_GB_FOR_LLM) { plan.llm = null; plan.llm_reason = `RAM ${hw.ram_gb} GB, cần ≥ ${MIN_RAM_GB_FOR_LLM} GB`; }
   return plan;
 }
@@ -196,7 +199,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
       llm: status.llm,
       llm_loadable: !!plan.llm,
       progress: { ...progress },
-      sizes_mb: { ner: SIZES.ner, llm: plan.llm ? SIZES.llm[plan.llm.dtype] : null },
+      sizes_mb: { ner: SIZES.ner, llm: SIZES.llm[plan.llm?.dtype ?? "q4"] },
       models: { ner: NER_MODEL, llm: plan.llm ? `${LLM_MODEL} (${plan.llm.dtype})` : null },
       llm_backend: plan.llm ? "transformers.js (webgpu)" : null,
       warmup_s: { ...warmup },
