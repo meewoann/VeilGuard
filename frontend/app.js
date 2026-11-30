@@ -595,6 +595,7 @@ async function handleFile(file) {
     review.deepStarted = performance.now();
     setDeepBar("running", "AI đang phân tích ngữ cảnh…");
     renderModelWait();
+    renderScanWarn();  // a deep scan is running now: offer to wait for it
     scanFile(file, "deep", review.controller.signal)
       .then((deep) => mergeDeep(deep))
       .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `Lỗi phân tích sâu: ${err.message}`); });

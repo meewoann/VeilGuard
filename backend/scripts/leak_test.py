@@ -53,7 +53,7 @@ def leaks(blob: str, manual=False) -> list[str]:
 
 def serve(tmp: str):
     env = {**os.environ, "PATH": f"{ROOT}/.tools/node/bin:{os.environ['PATH']}", "CI": "1", "WRANGLER_SEND_METRICS": "false"}
-    p = subprocess.Popen(["npx", "wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", str(PORT), "--persist-to", tmp],
+    p = subprocess.Popen(["npx", "wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", str(PORT), "--inspector-port", str(PORT + 100), "--persist-to", tmp],
                          cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     for _ in range(120):
         try:
@@ -175,6 +175,19 @@ def main():
             expect(p.locator(".msg.user").last).to_contain_text("Cảm ơn")
             p.wait_for_timeout(1500)
             assert len(t.sent) == n + 1
+            # 3b. same in the review dialog: "wait" confirms by itself when the deep result lands (deep scan stubbed, no GPU here)
+            p.evaluate("""() => { cfg = {...cfg, llm: 'loading', llm_loadable: true}; const scan = api.scan;
+              api.scan = async (f, mode, c, s) => { const d = await scan(f, 'fast', c, s); if (mode !== 'deep') return d;
+                await new Promise((r) => { window.landDeep = r; }); return {...d, mode: 'deep'}; }; }""")
+            t.attach(pdf, wait_ner=True)
+            p.click("#waitDeep")
+            expect(p.locator("#waitDeep")).to_have_attribute("aria-pressed", "true")
+            p.wait_for_timeout(2500)
+            expect(p.locator("#reviewDlg")).to_be_visible()
+            p.evaluate("window.landDeep()")
+            expect(p.locator("#reviewDlg")).to_be_hidden()
+            expect(p.locator("#attachChip")).to_contain_text("Quét sâu")
+            p.click("#attachChip button")
             # 4. out of messages: clear error, text and nothing else lost
             p.unroute("**/api/chat")
             p.route("**/api/chat", lambda r: r.fulfill(status=429, headers={"retry-after": "600"}, json={"error": "rate_limited", "message": "Đã hết lượt chat trong giờ này, hãy thử lại sau"}))
