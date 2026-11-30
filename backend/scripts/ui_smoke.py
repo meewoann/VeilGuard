@@ -90,10 +90,10 @@ def main():
             expect(page.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
             page.evaluate("() => api.preload()")
             t = time.time()
-            want = "fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-4B + rules"
+            want = "fast: NER + rules" if NO_GPU else "deep: NER + Qwen3-0.6B + rules"
             # settled = ready, or a layer turned unavailable (then fail now, not after the download timeout)
             expect(page.locator("#status")).to_contain_text(
-                re.compile(r"deep: NER \+ Qwen3-4B \+ rules|fast: NER \+ rules|chỉ rules"), timeout=MODEL_TIMEOUT_MS)
+                re.compile(r"deep: NER \+ Qwen3-[\d.]+B \+ rules|fast: NER \+ rules|chỉ rules"), timeout=MODEL_TIMEOUT_MS)
             cfg = page.evaluate("() => api.config()")
             assert want in page.locator("#statusPop").text_content(), f"models not ready: {cfg['errors']}"
             print(f"models ready in {time.time() - t:.0f}s: {page.locator('#status').inner_text()!r}")
