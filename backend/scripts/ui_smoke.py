@@ -189,7 +189,9 @@ def main():
             anon.on("pageerror", lambda e: errors.append(f"anonymize pageerror: {e}"))
             anon.on("console", lambda m: m.type == "error" and errors.append(f"anonymize console: {m.text}"))
             anon.goto(site)
-            expect(anon.locator("h1")).to_have_text("VeilGuard")
+            expect(anon.locator("h1")).to_contain_text("Gửi tài liệu cho AI")
+            expect(anon.locator("#demo")).to_have_class(re.compile("sent"), timeout=10_000)  # the demo plays by itself
+            expect(anon.locator(".paper")).not_to_contain_text("079090012345")
             anon.click("text=Ẩn danh tài liệu")
             expect(anon.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
             if NO_GPU:

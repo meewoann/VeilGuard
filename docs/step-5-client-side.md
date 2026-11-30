@@ -43,7 +43,7 @@ Cache: Cache Storage của trình duyệt (`veilguard-models-v1`) + navigator.st
 
 | Trang | Nội dung |
 |---|---|
-| `index.html` | Landing nền tối, không có script |
+| `index.html` | Landing (`landing.css`, `landing.js`): khung demo chuyển bản gốc ↔ bản gửi cho AI, không gửi gì. Kiểm tra: `backend/scripts/landing_check.py` |
 | `anonymize.html` | Chọn PDF → kiểm tra → copy/tải bản đã ẩn danh (.txt); không gửi gì cho AI |
 | `chat.html` | Chatbot giả lập (`?api=server` = backend Python, `?debug` hiện thêm AI giả lập trong trạng thái) |
 

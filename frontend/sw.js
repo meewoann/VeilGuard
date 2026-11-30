@@ -3,8 +3,8 @@
 // Model files are not cached here either: Transformers.js already keeps them in Cache Storage (veilguard-models-v1);
 // a second copy would double ~4 GB.
 const SHELL = "veilguard-shell-v1";
-const SHELL_FILES = ["./", "chat.html", "anonymize.html", "app.js", "dialogs.js", "style.css", "manifest.webmanifest",
-  "icons/lucide.svg", "assets/favicon.ico", "assets/logo.webp", "assets/fonts/be-vietnam-pro.css",
+const SHELL_FILES = ["./", "landing.css", "landing.js", "chat.html", "anonymize.html", "app.js", "dialogs.js", "style.css", "manifest.webmanifest",
+  "icons/lucide.svg", "assets/favicon.ico", "assets/logo.webp", "assets/fonts/be-vietnam-pro.css", "assets/fonts/jetbrains-mono.css",
   "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js"];
 const SCOPE = new URL(self.registration.scope);
 const STATIC = new URL("assets/", SCOPE).href;  // fonts and images: cached as they are used
