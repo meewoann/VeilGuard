@@ -48,3 +48,8 @@ def test_blocked_files(name):
 def test_blocked_bytes(name, data):
     with pytest.raises(PdfError):
         extract(name, data)
+
+
+def test_names_do_not_cross_table_cells():
+    from app import rules
+    assert not [e for e in rules.detect("Lương\tGhi chú") if e.label == "Customer"]

@@ -42,7 +42,7 @@ PATTERNS = [
     ("DateOfBirth", r"(?i)(?:ngày sinh|sinh ngày|DOB)\s*[:：]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4})", 75),
     # Address: anchored on a label, runs to end of line
     ("Address", r"(?i)(?:địa chỉ|thường trú|tạm trú|nơi ở hiện tại|chỗ ở)\s*[:：]\s*([^\n]{5,150})", 60),
-    ("Customer", rf"(?<![{UP}{LO}])(?:{SURNAMES})(?:[ \t]+{WORD}){{1,3}}", 50),
+    ("Customer", rf"(?<![{UP}{LO}])(?:{SURNAMES})(?: +{WORD}){{1,3}}", 50),
 ]
 COMPILED = [(label, re.compile(p), prio) for label, p, prio in PATTERNS]
 

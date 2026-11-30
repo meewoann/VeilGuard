@@ -55,7 +55,7 @@ const PATTERNS = [
   ["BankAccount", "(?:STK|số tài khoản|tài khoản số)\\s*[:：]?\\s*(\\d[\\d ]{6,18}\\d)", "i", 75],
   ["DateOfBirth", "(?:ngày sinh|sinh ngày|DOB)\\s*[:：]?\\s*(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})", "i", 75],
   ["Address", "(?:địa chỉ|thường trú|tạm trú|nơi ở hiện tại|chỗ ở)\\s*[:：]\\s*([^\\n]{5,150})", "i", 60],
-  ["Customer", `(?<![${UP}${LO}])(?:${SURNAMES})(?:[ \\t]+${WORD}){1,3}`, "", 50],
+  ["Customer", `(?<![${UP}${LO}])(?:${SURNAMES})(?: +${WORD}){1,3}`, "", 50],
 ].map(([label, src, flags, prio]) => [label, new RegExp(src, `dgu${flags}`), prio]);
 
 export function rulesDetect(text, names = true) {
