@@ -16,7 +16,7 @@ function pageText(items) {
   return out && !out.endsWith("\n") ? out + "\n" : out;
 }
 
-export async function extractText(pdfjs, data) {
+export async function extractText(pdfjs, data, onPage = () => {}) {
   const head = new TextDecoder("latin1").decode(data.subarray(0, 5));
   if (head !== "%PDF-") throw new PdfError("Không phải file PDF");
   // text only: no fonts, no eval; verbosity 0 keeps pdf.js from logging anything about the document
@@ -37,6 +37,7 @@ export async function extractText(pdfjs, data) {
         const page = await doc.getPage(i);
         pages.push(pageText((await page.getTextContent()).items).normalize("NFC"));
         page.cleanup();
+        onPage(i, doc.numPages);
       }
     } catch (e) {
       throw new PdfError(`Lỗi khi trích xuất text (${e?.name || "Error"})`);

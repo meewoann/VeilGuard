@@ -12,6 +12,12 @@ logs/
 
 # generated test data (rebuilt by backend/tests/conftest.py)
 backend/fixtures/*.pdf
+backend/fixtures/*.docx
+backend/fixtures/*.xlsx
+backend/fixtures/*.pptx
+backend/fixtures/*.csv
+backend/fixtures/*.txt
+backend/fixtures/*.zip
 backend/fixtures/expected.json
 backend/fixtures/holdout_expected.json
 
