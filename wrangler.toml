@@ -4,7 +4,7 @@ pages_build_output_dir = "./dist"
 compatibility_date = "2026-06-01"
 
 [vars]
-CHAT_PROVIDERS = "openrouter,nemotron,groq,cerebras,gemini"  # order in which providers are tried
+CHAT_PROVIDERS = "openrouter,gemini,nemotron,groq,cerebras"  # order in which providers are tried
 REQUIRE_ACCESS_CODE = "0"                         # "1": chat asks for DEMO_ACCESS_CODE ("0" = open to anyone)
 RATE_LIMIT_PER_HOUR = "30"                       # messages per IP per hour (a class behind one NAT shares it)
 MAX_INPUT_CHARS = "24000"
