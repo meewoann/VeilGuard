@@ -89,7 +89,9 @@ make deploy           # Cloudflare Pages (cần `npx wrangler login` một lần
   chạy `wrangler pages dev` để test local đúng header như Pages. E2E trên https://veilguard.pages.dev xanh cả 2 chế độ.
 
 - **Chrome trên Linux tắt WebGPU mặc định** (Windows/macOS bật sẵn): mở bình thường thì không có lớp LLM. Test E2E luôn chạy
-  Chrome với cờ nên không thấy. App giờ hiện hướng dẫn: bật `chrome://flags/#enable-unsafe-webgpu` + `#enable-vulkan`, khởi động lại.
+  Chrome với cờ nên không thấy. App tự hiện
+  hộp thoại hướng dẫn (trang web không được đổi cờ hay link tới `chrome://`, nên chỉ có nút Copy địa chỉ); bật xong mở lại là
+  tự tải Qwen. Đo trên Chrome 158 + RTX 3060: chỉ cần `#enable-vulkan`; riêng `#enable-unsafe-webgpu` không có tác dụng.
 
 ## Cache model + PWA (2026-11-30)
 
