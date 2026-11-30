@@ -4,7 +4,8 @@
 // a second copy would double ~4 GB.
 const SHELL = "veilguard-shell-v1";
 const SHELL_FILES = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icons/icon-192.png",
-  "icons/icon-512.png", "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js"];
+  "icons/icon-512.png", "assets/favicon.ico", "assets/logo.webp", "assets/hero.webp", "assets/step-1.webp",
+  "assets/step-2.webp", "assets/step-3.webp", "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js"];
 const SCOPE = new URL(self.registration.scope);
 const SHELL_URLS = new Set(SHELL_FILES.map((f) => new URL(f, SCOPE).href));
 // versions are pinned in the import URLs, so these never change: cache-first

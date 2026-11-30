@@ -284,13 +284,20 @@ function renderMessages() {
   const box = $("#messages");
   if (!current.messages.length) {
     box.innerHTML = `<div class="welcome">
-      <h2>Thử VeilGuard</h2>
-      <p>Đính kèm một PDF (📎 hoặc kéo thả). File sẽ <strong>bị chặn lại</strong> để AI chạy ngay trên máy tìm dữ liệu nhạy cảm;
-      bạn xem lại, rồi chỉ <strong>bản đã ẩn danh</strong> mới được gửi cho AI.</p>
-      <ol><li>File mẫu (dữ liệu giả): <a href="samples/hop_dong_tin_dung.pdf" download>hợp đồng tín dụng</a> ·
-        <a href="samples/ho_so_nhan_su.pdf" download>hồ sơ nhân sự</a> · <a href="samples/holdout_phieu_kham.pdf" download>phiếu khám</a></li>
-      <li>Bật/tắt lớp 🧠 trong cửa sổ kiểm tra để thấy AI bắt thêm được gì</li>
-      <li>Mở 🔍 <em>Payload gửi đi</em> để xem đúng thứ AI nhận được</li></ol></div>`;
+      <div class="hero">
+        <div>
+          <h2>Thử VeilGuard</h2>
+          <p>Đính kèm một PDF (📎 hoặc kéo thả). File sẽ <strong>bị chặn lại</strong> để AI chạy ngay trên máy tìm dữ liệu nhạy cảm;
+          bạn xem lại, rồi chỉ <strong>bản đã ẩn danh</strong> mới được gửi cho AI.</p>
+        </div>
+        <img class="hero-img" src="assets/hero.webp" alt="" width="520" height="520">
+      </div>
+      <ol class="steps">
+        <li><img src="assets/step-1.webp" alt="" width="160" height="160"><span>Thử bằng file mẫu (dữ liệu giả): <a href="samples/hop_dong_tin_dung.pdf" download>hợp đồng tín dụng</a> ·
+          <a href="samples/ho_so_nhan_su.pdf" download>hồ sơ nhân sự</a> · <a href="samples/holdout_phieu_kham.pdf" download>phiếu khám</a></span></li>
+        <li><img src="assets/step-2.webp" alt="" width="160" height="160"><span>Bật/tắt lớp 🧠 trong cửa sổ kiểm tra để thấy AI bắt thêm được gì</span></li>
+        <li><img src="assets/step-3.webp" alt="" width="160" height="160"><span>Mở 🔍 <em>Payload gửi đi</em> để xem đúng thứ AI nhận được</span></li>
+      </ol></div>`;
     return;
   }
   box.innerHTML = "";
