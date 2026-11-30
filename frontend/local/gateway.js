@@ -132,7 +132,56 @@ function startWorker(onMessage) {
 }
 
 // ------------------------------------------------------------------------------------------------ gateway
-export async function createGateway({ onStatus = () => {}, assistant = "echo" } = {}) {
+const PROXY = new URL("../api/chat", import.meta.url);  // Cloudflare Pages Function on this site (proxy/chat.js)
+const CHAT_IDLE_MS = 60_000;
+
+/** Send the masked payload to the chat proxy and stream the answer. Nothing but masked text goes in here. */
+async function askProxy(payload, scan, askCode, onEvent) {
+  const body = JSON.stringify({ messages: payload.messages, scan });
+  let res, err = null;
+  for (let wrong = false; ; wrong = true) {
+    const code = await askCode(wrong);  // null = the user closed the dialog
+    if (!code) throw new ChatError("Cần mã truy cập demo để chat");
+    try { res = await fetch(PROXY, { method: "POST", headers: { "Content-Type": "application/json", "X-Access-Code": code }, body }); }
+    catch { throw new ChatError("Không kết nối được máy chủ chat, hãy kiểm tra mạng rồi thử lại"); }
+    err = res.ok ? null : await res.json().catch(() => ({}));
+    if (err?.error === "bad_code") continue;
+    if (res.ok) askCode.accepted(code);
+    break;
+  }
+  if (err) {
+    const wait = Math.ceil(Number(res.headers.get("retry-after")) / 60);
+    throw new ChatError((err.message || `Máy chủ chat lỗi (${res.status})`) + (wait ? ` (khoảng ${wait} phút nữa)` : ""));
+  }
+  if (!(res.headers.get("content-type") || "").includes("ndjson")) throw new ChatError("Trang này chưa có máy chủ chat");
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "", masked = "";
+  for (;;) {
+    let timer;
+    const idle = new Promise((_, no) => { timer = setTimeout(() => no(new ChatError("AI trả lời quá lâu, hãy thử lại")), CHAT_IDLE_MS); });
+    const { value, done } = await Promise.race([reader.read(), idle]).catch((e) => {
+      reader.cancel().catch(() => {});
+      throw e instanceof ChatError ? e : new ChatError("Câu trả lời bị gián đoạn, hãy thử lại");
+    }).finally(() => clearTimeout(timer));
+    if (done) throw new ChatError("Câu trả lời bị gián đoạn, hãy thử lại");
+    buf += dec.decode(value, { stream: true });
+    const lines = buf.split("\n");
+    buf = lines.pop();
+    for (const ev of lines.filter(Boolean).map((l) => JSON.parse(l))) {
+      if (ev.type === "provider") onEvent({ type: "provider", name: ev.name, model: ev.model });
+      else if (ev.type === "delta") { masked += ev.text; onEvent(ev); }
+      else if (ev.type === "error") throw new ChatError(ev.message);
+      else if (ev.type === "done") {
+        if (ev.truncated) { const t = "\n\n_(câu trả lời bị cắt vì quá dài)_"; masked += t; onEvent({ type: "delta", text: t }); }
+        return masked;
+      }
+    }
+  }
+}
+class ChatError extends Error {}  // message is safe to show
+
+/** assistant: "proxy" (cloud AI through the proxy, masked text only) | "echo" | "local" (simulated, offline) */
+export async function createGateway({ onStatus = () => {}, assistant = "proxy", askCode = null } = {}) {
   const hw = await detectHardware();
   const plan = makePlan(hw);
   const status = { ner: "not_loaded", llm: plan.llm ? "not_loaded" : "unavailable" };
@@ -207,7 +256,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
       storage,
       source: { ...source },          // where each model will load from: "disk" (cached) | "network"
       cache_errors: [...cacheErrors], // failed cache writes: the model works this time but downloads again next time
-      assistant: assistant === "local" && plan.llm ? "local" : "echo",
+      assistant: assistant === "local" && !plan.llm ? "echo" : assistant,
     };
   }
 
@@ -278,7 +327,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
       if (!VAULTS.has(cid)) { cid = uid(); VAULTS.set(cid, new Vault()); }
       const preview = VAULTS.get(cid).clone().mask(text, ents);
       const attachmentId = uid();
-      ATTACHMENTS.set(attachmentId, { conversation_id: cid, text, entities: ents, pages: pages.length });
+      ATTACHMENTS.set(attachmentId, { conversation_id: cid, text, entities: ents, pages: pages.length, mode: info.mode, layers: info.layers });
       const stats = {};
       for (const e of ents) stats[e.label] = (stats[e.label] || 0) + 1;
       return {
@@ -305,12 +354,20 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
       else { cid = uid(); VAULTS.set(cid, new Vault()); }
       if (!message && !att) throw new Error("Tin nhắn trống");
       const vault = VAULTS.get(cid);
+      // a document only leaves for a real AI once the NER has read it: rules alone miss names (leak_test.py)
+      if (assistant === "proxy" && att && !att.layers.includes("ner")) {
+        throw new Error(status.ner === "unavailable" ? "Bộ nhận diện tên (NER) không chạy được trên máy này, VeilGuard không gửi tài liệu để an toàn"
+          : "Tài liệu chưa được NER quét nên có thể còn tên thật. NER đang tải, tài liệu sẽ tự quét lại, hãy gửi lại sau ít giây");
+      }
 
       const maskedDoc = att ? vault.mask(att.text, docEnts) : null;  // document first: its values become "known"
       let msgEnts = [];
+      // what stood between the raw text and the AI for this send: deep (LLM too) | fast (NER + rules) | rules
+      const used = { ner: status.ner === "ready", llm: status.llm === "ready" };
+      const scan = used.llm && used.ner && (!att || att.mode === "deep") ? "deep" : used.ner && (!att || att.layers.includes("ner")) ? "fast" : "rules";
       if (message) {
         try {  // whatever layers are already loaded; a chat message never triggers a model download
-          const { ents } = await call("detect", { text: message, useNer: status.ner === "ready", useLlm: status.llm === "ready", timeoutMs: DEEP_TIMEOUT_MS });
+          const { ents } = await call("detect", { text: message, useNer: used.ner, useLlm: used.llm, timeoutMs: DEEP_TIMEOUT_MS });
           msgEnts = merge(ents.concat(vault.knownEntities(message)));
         } catch (e) {  // fail closed: if we can't check the message, it doesn't go out
           throw new Error("Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn");
@@ -328,7 +385,9 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
       onEvent({ type: "meta", conversation_id: cid, masked_message: maskedQ, masked_count: docEnts.length + msgEnts.length });
       let masked = "";
       try {
-        if (config().assistant === "local") {
+        if (config().assistant === "proxy") {
+          masked = await askProxy(payload, scan, askCode, onEvent);
+        } else if (config().assistant === "local") {
           const msgs = [{ role: "system", content: payload.system }, ...payload.messages];
           masked = await call("chat", { messages: msgs, maxNewTokens: 700 }, (t) => onEvent({ type: "delta", text: t }));
         } else {
@@ -340,7 +399,8 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
         }
       } catch (e) {
         console.error("assistant failed", e.name);
-        onEvent({ type: "error", message: "AI giả lập gặp lỗi" });
+        history.pop();  // unanswered: the next message must not re-send it
+        onEvent({ type: "error", message: e instanceof ChatError ? e.message : "AI gặp lỗi, hãy thử lại", retry: true });
         return;
       }
       history.push({ role: "assistant", content: masked });
@@ -352,6 +412,9 @@ export async function createGateway({ onStatus = () => {}, assistant = "echo" } 
 
     /** Ask again for persistent storage (browsers grant it more readily after the app is installed). */
     async persist() { storage = await storageInfo(true); onStatus(config()); return storage.persisted; },
+
+    /** The name detector alone (254 MB): a typed message should not wait for a first PDF to get it. */
+    loadNer() { if (status.ner === "not_loaded") load("ner").catch(() => {}); },
 
     /** Start downloading the models ahead of the first file (e.g. from a button). */
     preload() { load("ner").catch(() => {}); if (plan.llm) load("llm").catch(() => {}); },

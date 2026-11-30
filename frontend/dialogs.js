@@ -10,6 +10,7 @@ document.body.insertAdjacentHTML("beforeend", `
     </div>
     <div id="deepBar" class="deep-bar" hidden></div>
   </header>
+  <div id="reviewWarn" class="banner warn scan-warn" hidden></div>
   <div id="warnBox" class="banner warn" hidden></div>
   <div class="review-tools">
     <div id="layerFilters" class="filters" role="group" aria-label="Bật/tắt từng lớp phát hiện"></div>
@@ -44,6 +45,17 @@ document.body.insertAdjacentHTML("beforeend", `
   <p id="blockedReason"></p>
   <p class="muted">File không được gửi tới AI.</p>
   <form method="dialog"><button class="primary-btn">Đóng</button></form>
+</dialog>
+
+<dialog id="codeDlg" class="blocked guide" aria-labelledby="codeTitle">
+  <h2 id="codeTitle">Mã truy cập demo</h2>
+  <p>Chat dùng AI thật nên cần mã do người tổ chức cung cấp. Chỉ bản đã ẩn danh được gửi đi.</p>
+  <p id="codeError" class="err" role="alert" hidden>Mã không đúng, hãy nhập lại.</p>
+  <form method="dialog">
+    <input id="codeInput" class="code-input" type="password" autocomplete="off" aria-label="Mã truy cập demo" required autofocus>
+    <button class="primary-btn" value="ok" id="codeOk">Tiếp tục</button>
+    <button class="ghost-btn" value="cancel" formnovalidate>Để sau</button>
+  </form>
 </dialog>
 
 <dialog id="gpuDlg" class="blocked guide" aria-labelledby="gpuTitle">

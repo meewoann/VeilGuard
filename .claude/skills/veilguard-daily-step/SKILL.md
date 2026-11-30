@@ -20,7 +20,7 @@ The project is planned as 4 steps, one per day. The plan lives in `docs/`; this 
 ## Project rules (apply every step)
 
 - **AI is the core of detection.** NER transformer + local LLM find the PII; regex rules are the safety net and validator. Don't "fix" a miss by piling on regex when the AI layer (prompt, merge, propagation) is the right place.
-- **Everything runs locally.** No cloud AI anywhere: not for detection, and not for chat. The "AI assistant" in the demo is simulated (`echo`, or the local Qwen in `local` mode). Run with `HF_HUB_OFFLINE=1` once models are cached.
+- **Everything runs locally.** Detection never calls a cloud AI. Only the web chat may, through the Cloudflare proxy (`proxy/`), with masked text only; the Python backend keeps a simulated assistant (`echo`, or the local Qwen in `local` mode). Run with `HF_HUB_OFFLINE=1` once models are cached.
 - **Fail closed.** If extraction or detection errors, or a PDF has no text layer, block the file. If the LLM is unavailable, say the scan is `fast`, never claim `deep`.
 - **Raw PII never leaves the gateway, and never goes into logs.** Logs hold labels, counts and sources, not values.
 - **The gateway masks; the client is not trusted to.** Every outgoing message (PDF text *and* typed text) passes `mask()` server-side.

@@ -26,7 +26,7 @@ SHOTS = ROOT / "logs" / "ui"
 FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 SERVER, NO_GPU = "--server" in FLAGS, "--no-gpu" in FLAGS
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/chat.html?api=server" if SERVER else "http://127.0.0.1:8080/chat")  # make web-serve
+URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/chat.html?api=server" if SERVER else "http://127.0.0.1:8080/chat?assistant=echo")  # make web-serve
 GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--use-angle=vulkan",
              "--window-position=-3000,0"]
 ALLOWED_HOSTS = ("cdn.jsdelivr.net", "huggingface.co", ".hf.co", ".huggingface.co")
@@ -184,7 +184,7 @@ def main():
 
         # 6. anonymize page, reached from the landing page: sample -> review -> masked text, nothing is sent
         if not SERVER:
-            site = URL.rsplit("/", 1)[0] + "/"
+            site = URL.split("?")[0].rsplit("/", 1)[0] + "/"
             anon = ctx.new_page()
             anon.on("pageerror", lambda e: errors.append(f"anonymize pageerror: {e}"))
             anon.on("console", lambda m: m.type == "error" and errors.append(f"anonymize console: {m.text}"))

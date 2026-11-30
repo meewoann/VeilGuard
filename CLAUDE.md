@@ -29,8 +29,10 @@ Makefile    setup · models · dev · serve · test · test-fast · fixtures
 - Model (cache ở `~/.cache/huggingface`): `NlpHUST/ner-vietnamese-electra-base`, `Qwen/Qwen3-4B-Instruct-2507` (fp16 + GGUF Q8 của bartowski). Makefile đặt sẵn `HF_HUB_OFFLINE=1`.
 - UI: `.venv/bin/pip install -r backend/requirements-dev.txt` một lần, rồi `.venv/bin/python backend/scripts/ui_smoke.py` khi `make dev` đang chạy (Chrome headless chạy hết kịch bản demo). Tắt dev server trước `make test`: 2 bản model không vừa 12 GB VRAM.
 - Bản trình duyệt: `make setup-web` (Node 22 vào `.tools/`, máy chỉ có node 12) · `make test-web` · `make web-serve` (8080, `wrangler pages dev` trên dist/, áp `_headers` như Pages: test CSP phải qua đây, server tĩnh thường không gửi header) · `make web` (dist/) · `make deploy` → https://veilguard.pages.dev. Cache/PWA: `cache_check.py` (đo mở lại ≤ 15 s). E2E: `ui_smoke.py` (GPU, cần DISPLAY=:1: Chrome headless trên Linux chỉ có GPU phần mềm) · `--no-gpu` · `--server`. Model NER ONNX: `backend/scripts/export_ner_onnx.py`. Chrome Linux/NVIDIA không có `shader-f16` → LLM chạy q4.
+- Chat proxy (`proxy/`, `functions/api/`, `wrangler.toml`): `make test-proxy` · `make test-leak`, không cần key thật; cài đặt và giới hạn ở README mục Chat proxy. `?assistant=echo` = AI giả lập (ui_smoke dùng).
 - Server 8000 và Qwen trong Chrome không cùng vừa 12 GB VRAM: tắt một bên trước khi chạy bên kia.
 - Tắt server: `make stop` (đừng `pkill -f` khi pattern nằm trong cùng lệnh shell). `make dev`/`serve` từ chối chạy khi cổng đã có server (uvicorn load model trước khi bind cổng → tranh VRAM rồi treo, Ctrl+C không thoát).
 
 ## Luật cứng
-Không gọi AI đám mây ở đâu cả; fail closed; giá trị thật không rời gateway, không vào log; server tự mask mọi tin nhắn đi ra.
+Chỉ phần chat được gọi AI đám mây, qua proxy Cloudflare, và chỉ gửi bản đã ẩn danh. Mọi bước nhận diện dữ liệu nhạy cảm vẫn chạy trên máy người dùng. Proxy không bao giờ nhận dữ liệu thô.
+Fail closed; giá trị thật không rời gateway, không vào log; server tự mask mọi tin nhắn đi ra.

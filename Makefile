@@ -8,11 +8,11 @@ export HF_HUB_OFFLINE ?= 1
 PROFILE ?= fast
 PAGES_PROJECT ?= veilguard
 SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_gia_lap.pdf
-WEBFILES := index.html chat.html anonymize.html app.js dialogs.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models samples
+WEBFILES := index.html chat.html anonymize.html dpo.html dpo.js app.js dialogs.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models samples
 NODEV   := 22.12.0
 NODE    := PATH=$(CURDIR)/.tools/node/bin:$$PATH
 
-.PHONY: setup setup-gguf setup-web models dev serve test test-fast test-web web web-serve deploy fixtures bench port-free stop
+.PHONY: setup setup-gguf setup-web models dev serve test test-fast test-web test-proxy test-leak web web-serve deploy fixtures bench port-free stop
 
 setup:      ## create .venv + install backend deps (no ensurepip/sudo here, so pip is bootstrapped from its wheel)
 	test -x $(PY) || python3 -m venv --without-pip .venv
@@ -48,6 +48,12 @@ bench:      ## deep-scan speed + recall, stop `make dev` first. PROFILE=fast|hf-
 test-web:   ## browser pipeline gives exactly the Python output (CPU only)
 	CUDA_VISIBLE_DEVICES= $(PY) backend/scripts/parity_dump.py
 	$(NODE) node --test frontend/tests/*.test.mjs
+
+test-proxy: web ## chat proxy under wrangler pages dev, fake providers and keys (no network, no real key)
+	$(NODE) node --test proxy/tests/*.test.mjs
+
+test-leak: web ## Playwright: no canary value from a document or a typed message ever reaches /api/chat
+	$(PY) backend/scripts/leak_test.py
 
 web:        ## static site in dist/ for Cloudflare Pages: frontend + NER model parts + sample PDFs (fake data)
 	test -f frontend/models/parts.json || $(PY) backend/scripts/export_ner_onnx.py

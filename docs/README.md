@@ -9,7 +9,7 @@ Nhân viên hay upload PDF (hợp đồng, hồ sơ khách hàng, hồ sơ nhân
 1. **Chặn** file PDF trước khi nó tới AI.
 2. **AI chạy ngay trên máy tự nhận diện** thông tin nhạy cảm, kể cả loại cần hiểu ngữ cảnh ("anh Anh" chính là bên vay, "viêm gan B" là bệnh án).
 3. **Ẩn danh hóa**: `Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`.
-4. Chỉ gửi **bản đã ẩn danh** cho AI bên ngoài (trong demo là AI giả lập, không có chat thật).
+4. Chỉ gửi **bản đã ẩn danh** cho AI bên ngoài (bản web: AI thật qua proxy; bản server Python: AI giả lập).
 5. **Khôi phục** giá trị thật trong câu trả lời, chỉ hiển thị cho người dùng.
 
 ## Hai cách chạy (step 5)
@@ -56,7 +56,7 @@ deep: all + prop         1.00  0.97   22.5      1.00    1.00    1.00
 Deep scan: hợp đồng 2 trang (3.700 ký tự) 16,9s, hồ sơ 1 trang 5,3s. False positive duy nhất ("số 1 Lê Lợi, TP Huế", địa chỉ cửa hàng) được gắn cờ `uncertain` vì LLM không xác nhận. Bộ fixture nhỏ (3 tài liệu) nên đây là kiểm chứng, chưa phải số liệu thống kê.
 
 **Nguyên tắc bất biến**
-- Không gọi AI đám mây ở bất kỳ đâu. AI nhận diện chạy trên máy, AI chat chỉ là giả lập.
+- Chỉ phần chat được gọi AI đám mây, qua proxy Cloudflare, và chỉ gửi bản đã ẩn danh. Mọi bước nhận diện chạy trên máy người dùng. Proxy không bao giờ nhận dữ liệu thô (xem README, mục Chat proxy).
 - Fail closed: lỗi đọc file / PDF scan / có mật khẩu → chặn. LLM không chạy được → báo rõ là scan `fast`.
 - Giá trị thật không rời gateway, không vào log.
 - Server luôn tự mask mọi tin nhắn đi ra, không tin client.
