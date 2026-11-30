@@ -47,9 +47,9 @@ The familiar AI-chat layout, with **our own branding** ("VeilGuard Chat", shield
 6. `POST /api/chat` with `{conversation_id, message, attachment_id?, overrides}`. The server masks everything (typed text too) and passes it to the **simulated cloud AI** (below).
 7. AI reply renders **masked by default** with placeholder pills. A per-message toggle "👁 Hiện dữ liệu thật" swaps to the unmasked text the server returned. Unmasking happens server-side; the client gets both versions.
 
-## Simulated cloud AI (no real external chat)
+## Chat AI
 
-The "AI provider" is a stand-in. Nothing is sent to any real service. Modes via `VEILGUARD_ASSISTANT`:
+The web build (`frontend/local/gateway.js`) sends masked messages to the chat proxy (`proxy/`, Cloudflare Pages Function, see README). The Python backend and `?assistant=echo|local` use a simulated provider: nothing is sent to any real service. Modes via `VEILGUARD_ASSISTANT`:
 - `echo` (default): a canned reply that **quotes back what it received**, e.g. "Tôi đã nhận tài liệu 2 trang. Các bên: [Customer_1] (CCCD [IdentityNumber_1]), [Customer_2]…" followed by the received payload summary. Deterministic, good for tests.
 - `local` (optional, nice for demos): reuse the already-loaded local Qwen model to actually answer the masked question. This proves the AI can still do useful work on anonymized text. System prompt: bracketed `[Label_N]` tokens are placeholders, keep them verbatim, never guess real values.
 
