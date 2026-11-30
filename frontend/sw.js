@@ -2,10 +2,14 @@
 // It never caches user data: requests with a body, blob:/data: URLs and anything not listed are left alone.
 // Model files are not cached here either: Transformers.js already keeps them in Cache Storage (veilguard-models-v1);
 // a second copy would double ~4 GB.
-const SHELL = "veilguard-shell-v1";
+// "make web" replaces BUILD with a hash of the files: the whole build is then cached at once and served from disk (pages open at
+// once, files of two builds are never mixed), and a new deploy takes over at the next visit. "dev" always asks the network first.
+const BUILD = "dev";
+const SHELL = `veilguard-shell-${BUILD}`;
+const RUNTIME_CACHE = "veilguard-runtime";  // survives a new build: the big runtime files are not downloaded again
 const SHELL_FILES = ["./", "landing.css", "landing.js", "chat.html", "anonymize.html", "app.js", "dialogs.js", "style.css", "manifest.webmanifest",
   "icons/lucide.svg", "assets/favicon.ico", "assets/logo.webp", "assets/fonts/be-vietnam-pro.css", "assets/fonts/jetbrains-mono.css",
-  "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js"];
+  "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js", "local/docs.js", "local/export.js"];
 const SCOPE = new URL(self.registration.scope);
 const STATIC = new URL("assets/", SCOPE).href;  // fonts and images: cached as they are used
 const SHELL_URLS = new Set(SHELL_FILES.map((f) => new URL(f, SCOPE).href));
@@ -27,8 +31,8 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;  // uploads/chat (server mode) and anything with a body: never touched
   const url = new URL(req.url);
   const key = req.mode === "navigate" ? pageKey(url) : url.search === "" ? url.href : null;
-  if (key && (SHELL_URLS.has(key) || key.startsWith(STATIC))) e.respondWith(networkFirst(req, key));
-  else if (RUNTIME.some((rx) => rx.test(req.url))) e.respondWith(cacheFirst(req));
+  if (key && (SHELL_URLS.has(key) || key.startsWith(STATIC))) e.respondWith(BUILD === "dev" ? networkFirst(req, key) : cacheFirst(req, key));
+  else if (RUNTIME.some((rx) => rx.test(req.url))) e.respondWith(cacheFirst(req, req, RUNTIME_CACHE));
 });
 
 /** Pages are cached by file name; Cloudflare Pages serves chat.html as /chat (it redirects the .html form). */
@@ -47,16 +51,18 @@ async function networkFirst(req, key) {
     return res;
   } catch {
     const hit = await cache.match(key);
-    // rebuilt without its "redirected" flag: browsers refuse a redirected response for a page load
-    return hit ? new Response(hit.body, { headers: hit.headers }) : Response.error();
+    return hit ? plain(hit) : Response.error();
   }
 }
 
-async function cacheFirst(req) {
-  const cache = await caches.open(SHELL);
-  const hit = await cache.match(req);
-  if (hit) return hit;
+/** Without its "redirected" flag: browsers refuse a redirected response for a page load. */
+const plain = (res) => new Response(res.body, { headers: res.headers });
+
+async function cacheFirst(req, key = req, name = SHELL) {
+  const cache = await caches.open(name);
+  const hit = await cache.match(key);
+  if (hit) return hit.redirected ? plain(hit) : hit;
   const res = await fetch(req);
-  if (res.ok) await cache.put(req, res.clone());
+  if (res.ok) await cache.put(key, res.clone());
   return res;
 }

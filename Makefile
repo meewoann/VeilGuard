@@ -7,7 +7,7 @@ export HF_HUB_OFFLINE ?= 1
 
 PROFILE ?= fast
 PAGES_PROJECT ?= veilguard
-SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_gia_lap.pdf
+SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_gia_lap.pdf don_tro_cap.docx bang_nhan_su.xlsx
 WEBFILES := index.html landing.css landing.js chat.html anonymize.html dpo.html dpo.js app.js dialogs.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models samples
 NODEV   := 22.12.0
 NODE    := PATH=$(CURDIR)/.tools/node/bin:$$PATH
@@ -60,6 +60,8 @@ web:        ## static site in dist/ for Cloudflare Pages: frontend + NER model p
 	$(PY) backend/fixtures/make_fixtures.py
 	mkdir -p frontend/samples && cp $(addprefix backend/fixtures/,$(SAMPLES)) frontend/samples/
 	rm -rf dist && mkdir dist && cp -r $(addprefix frontend/,$(WEBFILES)) dist/
+	@# the service worker keeps one build at a time: its name changes whenever a file it serves changes
+	sed -i "s/^const BUILD = .*/const BUILD = \"$$(cd dist && find . -type f ! -path './models/*' | sort | xargs sha256sum | sha256sum | cut -c1-12)\";/" dist/sw.js
 
 web-serve: web ## serve dist/ like Pages does, _headers (CSP) included: http://127.0.0.1:8080 (no Python backend)
 	$(NODE) npx wrangler pages dev dist --ip 127.0.0.1 --port 8080
