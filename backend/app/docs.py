@@ -102,7 +102,7 @@ def _office(data: bytes) -> list[str]:
 
 
 # text that is not part of what the reader sees, or appears twice
-SKIP = {"delText", "instrText", "delInstrText", "Fallback", "rPh", "pPr", "rPr", "tblPr", "sdtPr"}
+SKIP = {"moveFrom", "delText", "instrText", "delInstrText", "Fallback", "rPh", "pPr", "rPr", "tblPr", "sdtPr"}
 
 
 def _flow(root: ET.Element) -> list[str]:

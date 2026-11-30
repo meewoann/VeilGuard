@@ -153,7 +153,7 @@ async function office(data) {
 }
 
 // text that is not part of what the reader sees, or appears twice
-const SKIP = new Set(["delText", "instrText", "delInstrText", "Fallback", "rPh", "pPr", "rPr", "tblPr", "sdtPr"]);
+const SKIP = new Set(["moveFrom", "delText", "instrText", "delInstrText", "Fallback", "rPh", "pPr", "rPr", "tblPr", "sdtPr"]);
 
 /** Text of a Word/PowerPoint part, split at page breaks: one line per paragraph, table rows as tab-separated cells.
  * Pages are arrays of [string, t-element or null], so the export can put masked text back where it came from. */
