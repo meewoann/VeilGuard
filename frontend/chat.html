@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <!-- Same policy as _headers (Pages also applies it to the workers): fetches only to this site, the runtime CDN
+       and the model hub. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- ?api=server only: Python backend base URL. Empty = same origin (backend serves this page). -->
+  <meta name="veilguard-api" content="">
+  <title>VeilGuard Chat</title>
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:title" content="VeilGuard">
+  <meta property="og:description" content="Ẩn thông tin nhạy cảm trước khi gửi cho AI — xử lý ngay trên máy bạn">
+  <meta property="og:image" content="https://veilguard.pages.dev/assets/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#3b5bdb">
+  <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28"><span>VeilGuard</span></a>
+    <button id="newChat" class="btn-new" type="button"><svg class="ic" aria-hidden="true"><use href="#plus"/></svg> Cuộc trò chuyện mới</button>
+    <nav id="convList" class="conv-list" aria-label="Các cuộc trò chuyện"></nav>
+    <button id="installBtn" class="ghost-btn" type="button" hidden title="Cài như một ứng dụng: mở nhanh, chạy offline, trình duyệt giữ model lâu dài"><svg class="ic" aria-hidden="true"><use href="#download"/></svg> Cài ứng dụng</button>
+    <div id="status" class="status">
+      <button type="button" id="statusPill" class="status-pill" popovertarget="statusPop" title="Xem chi tiết trạng thái"><span class="dot"></span><span class="label" aria-live="polite">Đang kết nối…</span><svg class="ic" aria-hidden="true"><use href="#chevron-up"/></svg></button>
+      <div id="statusPop" class="status-pop" popover></div>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <header class="topbar">
+      <button id="menuBtn" class="icon-btn only-mobile" type="button" aria-label="Danh sách trò chuyện"><svg class="ic" aria-hidden="true"><use href="#menu"/></svg></button>
+      <h1 id="convTitle">Cuộc trò chuyện mới</h1>
+      <button id="inspectorBtn" class="ghost-btn" type="button" aria-expanded="false" aria-controls="inspector">
+        <svg class="ic" aria-hidden="true"><use href="#search"/></svg> Xem dữ liệu gửi đi
+      </button>
+    </header>
+
+    <section id="messages" class="messages" aria-live="polite"></section>
+
+    <div id="dropHint" class="drop-hint" hidden>Thả file PDF vào đây để VeilGuard kiểm tra</div>
+
+    <form id="composer" class="composer">
+      <div id="attachChip" class="attach-chip" hidden></div>
+      <div class="composer-row">
+        <button type="button" id="attachBtn" class="icon-btn" title="Đính kèm PDF" aria-label="Đính kèm PDF"><svg class="ic" aria-hidden="true"><use href="#paperclip"/></svg></button>
+        <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+        <textarea id="input" rows="1" placeholder="Nhắn cho AI…" title="Enter để gửi, Shift+Enter xuống dòng"
+                  aria-label="Tin nhắn"></textarea>
+        <button type="submit" id="sendBtn" class="send-btn" aria-label="Gửi"><svg class="ic" aria-hidden="true"><use href="#send-horizontal"/></svg></button>
+      </div>
+      <p class="composer-note">Mọi tin nhắn và file đều đi qua VeilGuard: dữ liệu nhạy cảm được thay bằng mã trước khi tới AI.</p>
+    </form>
+  </main>
+
+  <aside id="inspector" class="inspector" hidden aria-label="Dữ liệu gửi cho AI">
+    <header>
+      <h2>Dữ liệu gửi cho AI</h2>
+      <button id="closeInspector" class="icon-btn" type="button" aria-label="Đóng"><svg class="ic" aria-hidden="true"><use href="#x"/></svg></button>
+    </header>
+    <p class="muted">Đúng nội dung gateway đã gửi ra ngoài ở lượt gần nhất.</p>
+    <div id="leakBanner" class="banner" hidden></div>
+    <pre id="payloadView" class="payload">Chưa gửi tin nhắn nào.</pre>
+  </aside>
+</div>
+
+<script src="dialogs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

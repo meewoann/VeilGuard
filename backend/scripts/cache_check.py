@@ -14,7 +14,7 @@ import shutil
 import sys
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -23,7 +23,7 @@ FX = ROOT / "backend" / "fixtures"
 PROFILE = ROOT / ".tools" / "cache-check-profile"
 OUT = ROOT / "logs" / "perf" / "cache_check.json"
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-URL = ARGS[0] if ARGS else "http://127.0.0.1:8080/"
+URL = ARGS[0] if ARGS else "http://127.0.0.1:8080/chat"
 GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--window-position=-3000,0"]
 READY = "deep: NER + Qwen3-4B + rules"
 LIMIT_S = 15
@@ -56,7 +56,7 @@ def first_visit(p) -> dict:
     expect(page.locator("#reviewDlg")).to_be_visible(timeout=15_000)
     out["fast_scan_s"] = round(time.time() - t0, 1)
     expect(page.locator("#scanMode")).to_contain_text("Quét nhanh")
-    expect(page.locator('mark.ent[data-badge*="🤖"]').first).to_be_visible(timeout=120_000)
+    expect(page.locator('mark.ent[data-src~="ner"]').first).to_be_visible(timeout=120_000)
     out["ner_rescan_s"] = round(time.time() - t0, 1)
     expect(page.locator("#scanMode")).to_contain_text("Quét nhanh")  # still fast: the LLM is downloading
     page.screenshot(path=ROOT / "logs" / "ui" / "cache-1-fast-while-loading.png")
@@ -99,7 +99,7 @@ def pwa(p) -> dict:
     expect(page.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
     page.evaluate("() => navigator.serviceWorker.ready.then(() => true)")  # installable needs an active service worker
     cdp = ctx.new_cdp_session(page)
-    manifest_id = URL  # manifest "id": "./"
+    manifest_id = urljoin(URL, "./")  # manifest "id": "./"
     out = {"persisted_before_install": page.evaluate("() => navigator.storage.persisted()")}
     cdp.send("PWA.install", {"manifestId": manifest_id})
     # CDP installs open-in-tab by default; the install button gives a window, so ask for that

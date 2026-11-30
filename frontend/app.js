@@ -6,6 +6,11 @@
 const API = document.querySelector('meta[name="veilguard-api"]').content.replace(/\/$/, "");
 const MODE = new URLSearchParams(location.search).get("api") === "server" ? "server" : "local";
 const $ = (sel) => document.querySelector(sel);
+const CHAT = !!$("#composer");  // chat.html; false on anonymize.html (upload -> review -> masked text, nothing is sent)
+const DEBUG = new URLSearchParams(location.search).has("debug");
+const on = (sel, event, fn, opts) => $(sel)?.addEventListener(event, fn, opts);  // some elements exist on one page only
+/** Lucide icon; dialogs.js puts the sprite (icons/lucide.svg) in the page */
+const icon = (name) => `<svg class="ic" aria-hidden="true"><use href="#${name}"/></svg>`;
 
 const serverApi = {
   async config() { return (await fetch(`${API}/api/config`)).json(); },
@@ -38,8 +43,8 @@ const apiReady = (MODE === "server" ? Promise.resolve(serverApi)
 const LABELS = ["Customer", "IdentityNumber", "Phone", "Email", "BankAccount", "TaxCode", "Address",
   "DateOfBirth", "Health", "Income", "Sensitive"];
 const SOURCES = {
-  ner: { icon: "🤖", name: "NER" }, llm: { icon: "🧠", name: "LLM" }, rule: { icon: "📏", name: "Rule" },
-  propagated: { icon: "🔁", name: "Lan truyền" }, vault: { icon: "🗂", name: "Đã biết" }, user: { icon: "✋", name: "Bạn" },
+  ner: { icon: "bot", name: "NER" }, llm: { icon: "brain", name: "LLM" }, rule: { icon: "ruler", name: "Rule" },
+  propagated: { icon: "repeat", name: "Lan truyền" }, vault: { icon: "folder", name: "Đã biết" }, user: { icon: "hand", name: "Bạn" },
 };
 const PLACEHOLDER = /\[([A-Za-z]+)_(\d+)\]/g;
 
@@ -81,27 +86,28 @@ function newConv() {
   convs.unshift(c);
   return c;
 }
-function save() { store.save(convs); renderConvList(); }
+function save() { if (CHAT) { store.save(convs); renderConvList(); } }
 
 // ---------------------------------------------------------------- sidebar + status
 function renderConvList() {
   $("#convList").innerHTML = convs.map((c) =>
     `<button type="button" data-key="${esc(c.key)}" aria-current="${c === current}">${esc(c.title)}</button>`).join("");
 }
-$("#convList").addEventListener("click", (e) => {
+on("#convList", "click", (e) => {
   const b = e.target.closest("button[data-key]");
   if (!b) return;
   switchTo(convs.find((c) => c.key === b.dataset.key));
   $("#sidebar").classList.remove("open");
 });
-$("#newChat").addEventListener("click", () => { switchTo(newConv()); save(); });
-$("#menuBtn").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+on("#newChat", "click", () => { switchTo(newConv()); save(); });
+on("#menuBtn", "click", () => $("#sidebar").classList.toggle("open"));
 
 function switchTo(c) {
   current = c;
   pending = null;
   lastPayload = null;
   renderChip();
+  if (!CHAT) return;
   renderMessages();
   renderInspector();
   renderConvList();
@@ -112,7 +118,9 @@ async function loadConfig() {
     await apiReady;
     cfg = await api.config();
   } catch (err) {
-    $("#status").innerHTML = `<span class="badge bad">${MODE === "server" ? "Không kết nối được backend" : `Không khởi động được AI trên trình duyệt (${esc(err.message)})`}</span>`;
+    const why = MODE === "server" ? "Không kết nối được backend" : `Không khởi động được AI trên trình duyệt (${err.message})`;
+    setPill("bad", "Lỗi khởi động");
+    $("#statusPop").innerHTML = `<span class="badge bad">${esc(why)}</span>`;
     return;
   }
   renderStatus();
@@ -145,7 +153,7 @@ function loadText(m) {
 
 /** One line per model: state in words + a progress bar while it loads, so it's always clear what is happening. */
 function modelRow(m) {
-  const name = m === "ner" ? "🤖 NER" : "🧠 Qwen3-4B";
+  const name = m === "ner" ? "NER" : "Qwen3-4B";
   const st = cfg[m], p = cfg.progress?.[m], where = cfg.plan?.[m]?.device === "webgpu" ? "GPU" : "CPU";
   const total = p?.total || (cfg.sizes_mb?.[m] || 0) * 2 ** 20;
   let cls = "mid", text, bar = "";
@@ -165,12 +173,12 @@ function modelRow(m) {
     text = `không chạy được: ${cfg.errors?.[m] || "không rõ lý do"}`;
     if (m === "llm" && cfg.plan?.llm_fix) {
       text = `chưa tải (${size(total)}): ${cfg.errors?.llm}`;
-      bar = `<button type="button" id="gpuGuideBtn" class="ghost-btn">⚡ Bật AI quét sâu</button>`;
+      bar = `<button type="button" id="gpuGuideBtn" class="ghost-btn">${icon("zap")} Bật AI quét sâu</button>`;
     }
   } else {
     text = fromDisk ? `có sẵn trên máy (${size(total)}), sẽ đọc từ máy` : `chưa tải (${size(total)} từ mạng, tự tải khi mở PDF đầu tiên, chỉ tải một lần)`;
   }
-  return `<div class="badge model ${cls}"><span><b>${name}</b> ${esc(text)}</span>${bar}</div>`;
+  return `<div class="badge model ${cls}"><span>${icon(m === "ner" ? "bot" : "brain")} <b>${name}</b> ${esc(text)}</span>${bar}</div>`;
 }
 
 /** Where the models live: quota left, persisted or not, failed cache writes. Warnings stand out. */
@@ -178,10 +186,31 @@ function storageRow() {
   const st = cfg.storage;
   if (!st) return "";
   const bad = st.warnings.length || cfg.cache_errors?.length;
-  const head = st.quota_gb == null ? "💾 Lưu trữ: không rõ"
-    : `💾 Lưu trữ: còn được phép ${st.free_gb} GB (hạn mức ${st.quota_gb} GB, đã dùng ${st.usage_gb} GB) · ${st.persisted ? "đã giữ cố định" : "chưa giữ cố định"}`;
+  const head = st.quota_gb == null ? "Lưu trữ: không rõ"
+    : `Lưu trữ: còn được phép ${st.free_gb} GB (hạn mức ${st.quota_gb} GB, đã dùng ${st.usage_gb} GB) · ${st.persisted ? "đã giữ cố định" : "chưa giữ cố định"}`;
   const warn = [...st.warnings, ...(cfg.cache_errors || []).map((e) => `Ghi cache lỗi: ${e}`)];
-  return `<div class="badge model ${bad ? "bad" : "ok"}" id="storageRow"><span>${esc(head)}${warn.map((w) => `<br><span class="warn-line">⚠ ${esc(w)}</span>`).join("")}</span></div>`;
+  return `<div class="badge model ${bad ? "bad" : "ok"}" id="storageRow"><span>${icon("hard-drive")} ${esc(head)}${warn.map((w) => `<br><span class="warn-line">${icon("triangle-alert")} ${esc(w)}</span>`).join("")}</span></div>`;
+}
+
+/** The one pill in the sidebar: [color, text, download percent]. Details are in its popover. */
+function pillState(deep) {
+  const loading = ["ner", "llm"].filter((m) => cfg[m] === "loading");
+  if (deep) return ["ok", "Sẵn sàng"];
+  if (loading.length) {
+    const sum = (f) => loading.reduce((a, m) => a + f(m), 0);
+    const total = sum((m) => cfg.progress?.[m]?.total || (cfg.sizes_mb?.[m] || 0) * 2 ** 20);
+    const pct = total ? Math.min(100, Math.floor((100 * sum((m) => cfg.progress?.[m]?.loaded || 0)) / total)) : 0;
+    return ["mid", pct >= 100 ? "Đang khởi tạo AI…" : `Đang tải AI ${pct}%`, pct];
+  }
+  if (cfg.ner === "unavailable") return ["bad", "Chỉ quét bằng rules"];
+  if (cfg.ner === "ready" && !canDeep()) return ["mid", "Sẵn sàng (quét nhanh)"];
+  return ["mid", "Chưa tải AI"];
+}
+function setPill(cls, text, pct = null) {
+  const pill = $("#statusPill");
+  pill.className = `status-pill ${cls}`;
+  pill.querySelector(".label").textContent = text;
+  pill.style.setProperty("--pct", `${pct ?? 0}%`);
 }
 
 function renderStatus() {
@@ -195,19 +224,20 @@ function renderStatus() {
   const gpu = local ? (cfg.plan?.llm ? ["ok", `WebGPU: ${cfg.gpu_name}`] : ["mid", "Không có WebGPU: NER chạy CPU (WASM)"])
     : (cfg.gpu ? ["ok", "GPU: " + cfg.gpu_name] : ["bad", "Không có GPU"]);
   const idle = local && ["ner", "llm"].filter((m) => cfg[m] === "not_loaded");
-  const preload = idle?.length ? `<button type="button" id="preloadBtn" class="ghost-btn">⬇ Tải AI ngay (${idle.map((m) => mb((cfg.sizes_mb?.[m] || 0) * 2 ** 20)).reduce((a, b) => a + b, 0)} MB)</button>` : "";
-  $("#status").innerHTML = [
+  const preload = idle?.length ? `<button type="button" id="preloadBtn" class="ghost-btn">${icon("download")} Tải AI ngay (${idle.map((m) => mb((cfg.sizes_mb?.[m] || 0) * 2 ** 20)).reduce((a, b) => a + b, 0)} MB)</button>` : "";
+  setPill(...pillState(deep));
+  $("#statusPop").innerHTML = [
     `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
     ...(local ? [modelRow("ner"), modelRow("llm"), preload, storageRow()] : []),
     `<span class="badge ${gpu[0]}">${esc(gpu[1])}</span>`,
-    `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>`,
+    DEBUG ? `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>` : "",
     local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt">Chạy trên máy bạn: tài liệu không rời trình duyệt</span>`
       : `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
   ].join("");
 }
-$("#status").addEventListener("click", (e) => {
+on("#status", "click", (e) => {
   if (e.target.closest("#preloadBtn")) api?.preload?.();
-  if (e.target.closest("#gpuGuideBtn")) openGpuGuide();
+  if (e.target.closest("#gpuGuideBtn")) { $("#statusPop").hidePopover(); openGpuGuide(); }
 });
 
 // ---------------------------------------------------------------- WebGPU guide
@@ -262,21 +292,36 @@ $("#gpuDlg").addEventListener("click", async (e) => {
   prefs.set(GUIDE_PENDING, "1");
   try {
     await navigator.clipboard.writeText(btn.dataset.copy);
-    btn.textContent = "✓ Đã copy";
+    btn.textContent = "Đã copy";
   } catch {  // clipboard blocked: select the text so Ctrl+C works
     getSelection().selectAllChildren(btn.previousElementSibling);
     btn.textContent = "Nhấn Ctrl+C";
   }
 });
-$("#gpuDlg").addEventListener("close", () => prefs.set(GUIDE_HIDE, $("#gpuHide").checked ? "1" : null));
+$("#gpuHide").addEventListener("change", () => prefs.set(GUIDE_HIDE, $("#gpuHide").checked ? "1" : null));
 
 /** While a deep scan waits for the models to download, say so in the review dialog. */
 function renderModelWait() {
   if (!review?.controller) return;
   const m = ["ner", "llm"].find((k) => cfg[k] === "loading");
-  if (!m) return setDeepBar("running", "🧠 AI đang phân tích ngữ cảnh…");
-  setDeepBar("running", `🧠 Quét sâu chờ ${m === "ner" ? "NER" : "Qwen3-4B"}: ${loadText(m).text}. Kết quả quét nhanh đã dùng được.`);
+  if (!m) return setDeepBar("running", "AI đang phân tích ngữ cảnh…");
+  setDeepBar("running", `Quét sâu chờ ${m === "ner" ? "NER" : "Qwen3-4B"}: ${loadText(m).text}. Kết quả quét nhanh đã dùng được.`);
 }
+
+// ---------------------------------------------------------------- sample files (fake data)
+const SAMPLES = { "hop_dong_tin_dung.pdf": "Hợp đồng tín dụng", "ho_so_nhan_su.pdf": "Hồ sơ nhân sự", "holdout_phieu_kham.pdf": "Phiếu khám" };
+const SAMPLE_CHIPS = Object.entries(SAMPLES).map(([f, name]) =>
+  `<button type="button" class="sample" data-sample="${f}">${icon("file-text")} ${name}</button>`).join("");
+if ($("#samples")) $("#samples").innerHTML = SAMPLE_CHIPS;
+document.addEventListener("click", async (e) => {
+  const f = e.target.closest("[data-sample]")?.dataset.sample;
+  if (!f) return;
+  try {
+    const r = await fetch(`samples/${f}`);
+    if (!r.ok) throw new Error(r.status);
+    handleFile(new File([await r.blob()], f, { type: "application/pdf" }));
+  } catch (err) { showBlocked(`Không tải được file mẫu (${err.message}).`); }
+});
 
 // ---------------------------------------------------------------- messages
 function renderMessages() {
@@ -284,13 +329,10 @@ function renderMessages() {
   const box = $("#messages");
   if (!current.messages.length) {
     box.innerHTML = `<div class="welcome">
+      <img src="assets/logo.webp" alt="" width="48" height="48">
       <h2>Thử VeilGuard</h2>
-      <p>Đính kèm một PDF (📎 hoặc kéo thả). File sẽ <strong>bị chặn lại</strong> để AI chạy ngay trên máy tìm dữ liệu nhạy cảm;
-      bạn xem lại, rồi chỉ <strong>bản đã ẩn danh</strong> mới được gửi cho AI.</p>
-      <ol><li>File mẫu (dữ liệu giả): <a href="samples/hop_dong_tin_dung.pdf" download>hợp đồng tín dụng</a> ·
-        <a href="samples/ho_so_nhan_su.pdf" download>hồ sơ nhân sự</a> · <a href="samples/holdout_phieu_kham.pdf" download>phiếu khám</a></li>
-      <li>Bật/tắt lớp 🧠 trong cửa sổ kiểm tra để thấy AI bắt thêm được gì</li>
-      <li>Mở 🔍 <em>Payload gửi đi</em> để xem đúng thứ AI nhận được</li></ol></div>`;
+      <p>Đính kèm một PDF: file bị chặn lại để AI trên máy bạn tìm dữ liệu nhạy cảm, chỉ bản đã ẩn danh mới được gửi.</p>
+      <div class="samples">${SAMPLE_CHIPS}</div></div>`;
     return;
   }
   box.innerHTML = "";
@@ -307,47 +349,81 @@ function messageEl(m) {
 
 function updateMessageEl(el, m) {
   if (m.role === "user") {
-    const chip = m.chip ? `<div class="file-chip">📄 ${esc(m.chip.filename)} · 🛡 ${m.chip.count} đã ẩn${m.chip.mode ? ` · ${modeText(m.chip.mode)}` : ""}</div>` : "";
+    const chip = m.chip ? `<div class="file-chip">${icon("file-text")} ${esc(m.chip.filename)} · ${icon("shield-check")} ${m.chip.count} đã ẩn${m.chip.mode ? ` · ${modeText(m.chip.mode)}` : ""}</div>` : "";
     const text = m.text ? `<div class="bubble">${esc(m.text)}</div>` : "";
     const sent = m.masked ? `<details class="sent-as"><summary>AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked))}</details>` : "";
     el.innerHTML = chip + text + sent;
     return;
   }
   const real = m.showReal && m.display != null;
-  const body = m.error ? `<p class="err">⚠ ${esc(m.error)}</p>`
+  const body = m.error ? `<p class="err">${icon("triangle-alert")} ${esc(m.error)}</p>`
     : real ? `<div class="real-note">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
     : md(m.masked || "");
-  el.innerHTML = `<div class="who">🤖 AI giả lập</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
-    (m.display != null ? `<div class="actions"><button type="button" class="reveal" aria-pressed="${!!m.showReal}">👁 ${real ? "Ẩn dữ liệu thật" : "Hiện dữ liệu thật"}</button></div>` : "");
+  el.innerHTML = `<div class="who">${icon("bot")} AI giả lập</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
+    (m.display != null ? `<div class="actions"><button type="button" class="reveal" aria-pressed="${!!m.showReal}">${icon(real ? "eye-off" : "eye")} ${real ? "Ẩn dữ liệu thật" : "Hiện dữ liệu thật"}</button></div>` : "");
   const btn = el.querySelector(".reveal");
   if (btn) btn.onclick = () => { m.showReal = !m.showReal; updateMessageEl(el, m); };
 }
 
 // ---------------------------------------------------------------- composer
 const input = $("#input");
-input.addEventListener("input", autoGrow);
-input.addEventListener("keydown", (e) => {
+on("#input", "input", autoGrow);
+on("#input", "keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); }
 });
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; }
 
-$("#attachBtn").addEventListener("click", () => $("#fileInput").click());
-$("#fileInput").addEventListener("change", (e) => { handleFile(e.target.files[0]); e.target.value = ""; });
+on("#attachBtn", "click", () => $("#fileInput").click());
+on("#fileInput", "change", (e) => { handleFile(e.target.files[0]); e.target.value = ""; });
 const main = $("#main");
 main.addEventListener("dragover", (e) => { e.preventDefault(); $("#dropHint").hidden = false; });
 main.addEventListener("dragleave", (e) => { if (!main.contains(e.relatedTarget)) $("#dropHint").hidden = true; });
 main.addEventListener("drop", (e) => { e.preventDefault(); $("#dropHint").hidden = true; handleFile(e.dataTransfer.files[0]); });
 
+const pendingInfo = () => `${icon("file-text")} ${esc(pending.filename)} · ${icon("shield-check")} ${pending.count} đã ẩn · ${modeText(pending.mode)}${pending.rescanned ? " (đã quét lại)" : ""}${pending.rescanning ? ` · ${icon("refresh-cw")} đang quét sâu lại…` : ""}`;
+
+/** anonymize.html: the masked text of the reviewed document. Refreshed when a re-scan finds more. */
+async function renderResult() {
+  const att = pending;
+  $("#result").hidden = !att;
+  if (!att) return;
+  $("#resultInfo").innerHTML = pendingInfo();
+  const id = att.attachment_id;
+  for (const b of ["#copyResult", "#saveResult"]) $(b).disabled = true;  // never hand out the text of an older scan
+  try {
+    const p = await api.preview({ attachment_id: id, overrides: att.overrides });
+    if (pending !== att || att.attachment_id !== id) return;
+    att.masked = p.masked_preview;
+    $("#resultView").innerHTML = pills(esc(att.masked));
+    for (const b of ["#copyResult", "#saveResult"]) $(b).disabled = !!att.rescanning;
+  } catch (err) {
+    $("#resultView").innerHTML = `<p class="err">${esc(err.message)}</p>`;
+  }
+}
+on("#copyResult", "click", async () => {
+  try { await navigator.clipboard.writeText(pending.masked); $("#copyResult").lastChild.data = " Đã copy"; }
+  catch { getSelection().selectAllChildren($("#resultView")); $("#copyResult").lastChild.data = " Nhấn Ctrl+C"; }
+  setTimeout(() => { $("#copyResult").lastChild.data = " Copy"; }, 2000);
+});
+on("#saveResult", "click", () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([pending.masked], { type: "text/plain;charset=utf-8" }));
+  a.download = pending.filename.replace(/\.pdf$/i, "") + ".an-danh.txt";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
 function renderChip() {
+  if (!CHAT) return renderResult();
   const box = $("#attachChip");
   box.hidden = !pending;
   if (!pending) return;
-  box.innerHTML = `<span class="file-chip">📄 ${esc(pending.filename)} · 🛡 ${pending.count} đã ẩn · ${modeText(pending.mode)}${pending.rescanned ? " (đã quét lại)" : ""}${pending.rescanning ? " · 🔄 đang quét sâu lại…" : ""}
-    <button type="button" aria-label="Bỏ file">✕</button></span>`;
+  box.innerHTML = `<span class="file-chip">${pendingInfo()}
+    <button type="button" aria-label="Bỏ file">${icon("x")}</button></span>`;
   box.querySelector("button").onclick = () => { pending = null; renderChip(); };
 }
 
-$("#composer").addEventListener("submit", async (e) => {
+on("#composer", "submit", async (e) => {
   e.preventDefault();
   const text = input.value.trim();
   if ((!text && !pending) || $("#sendBtn").disabled) return;
@@ -400,8 +476,8 @@ async function readNdjson(response, onEvent) {
 }
 
 // ---------------------------------------------------------------- payload inspector
-$("#inspectorBtn").addEventListener("click", () => toggleInspector());
-$("#closeInspector").addEventListener("click", () => toggleInspector(false));
+on("#inspectorBtn", "click", () => toggleInspector());
+on("#closeInspector", "click", () => toggleInspector(false));
 function toggleInspector(show = $("#inspector").hidden) {
   $("#inspector").hidden = !show;
   $("#inspectorBtn").setAttribute("aria-expanded", String(show));
@@ -417,9 +493,9 @@ function renderInspector() {
   const leaked = raw.filter((v) => json.toLowerCase().includes(v.toLowerCase()));
   banner.hidden = false;
   banner.className = `banner ${leaked.length ? "danger" : "ok"}`;
-  banner.textContent = leaked.length
-    ? `⚠ Phát hiện ${leaked.length} giá trị thật trong payload!`
-    : `✔ Không có giá trị thật nào trong payload (đã đối chiếu ${raw.length} giá trị nhạy cảm của cuộc trò chuyện này).`;
+  banner.innerHTML = leaked.length
+    ? `${icon("triangle-alert")} Phát hiện ${leaked.length} giá trị thật trong dữ liệu gửi đi!`
+    : `${icon("check")} Không có giá trị thật nào trong dữ liệu gửi đi (đã đối chiếu ${raw.length} giá trị nhạy cảm của cuộc trò chuyện này).`;
 }
 
 // ---------------------------------------------------------------- scan + review
@@ -450,13 +526,13 @@ async function handleFile(file) {
   if (canDeep()) {
     review.controller = new AbortController();
     review.deepStarted = performance.now();
-    setDeepBar("running", "🧠 AI đang phân tích ngữ cảnh…");
+    setDeepBar("running", "AI đang phân tích ngữ cảnh…");
     renderModelWait();
     scanFile(file, "deep", review.controller.signal)
       .then((deep) => mergeDeep(deep))
-      .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `🧠 Lỗi phân tích sâu: ${err.message}`); });
+      .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `Lỗi phân tích sâu: ${err.message}`); });
   } else {
-    setDeepBar("", `🧠 Lớp LLM không khả dụng: chỉ quét nhanh${cfg.errors?.llm ? ` (${cfg.errors.llm})` : ""}`);
+    setDeepBar("", `Lớp LLM không khả dụng: chỉ quét nhanh${cfg.errors?.llm ? ` (${cfg.errors.llm})` : ""}`);
   }
 }
 
@@ -475,11 +551,11 @@ function rememberRaw(data) {
   knownRaw.set(current.key, set);
 }
 
-function setDeepBar(cls, text) {
+function setDeepBar(cls, text, ic = "brain") {
   const bar = $("#deepBar");
   bar.hidden = false;
   bar.className = `deep-bar ${cls}`;
-  bar.textContent = text;
+  bar.innerHTML = icon(ic) + " " + esc(text);
 }
 
 /** Swap in a newer scan of the same file, keeping the user's review decisions that still apply. */
@@ -493,13 +569,13 @@ function applyScan(d) {
 
 function mergeDeep(deep, rescan = false) {
   if (!review || !$("#reviewDlg").open) return;
-  if (deep.blocked) return setDeepBar("", `🧠 ${deep.reason}`);
+  if (deep.blocked) return setDeepBar("", `${deep.reason}`);
   applyScan(deep);
   review.controller = null;
   const secs = ((performance.now() - review.deepStarted) / 1000).toFixed(1);
-  if (deep.mode === "deep") setDeepBar("", `🧠 Đã phân tích ngữ cảnh${rescan ? " (tự quét lại khi LLM sẵn sàng)" : ""}: +${review.newIds.size} mục mới (${secs}s)`);
-  else if (rescan) setDeepBar("", `🤖 NER vừa sẵn sàng: đã quét lại, +${review.newIds.size} mục mới`);
-  else setDeepBar("", "🧠 Phân tích sâu không hoàn tất, đang dùng kết quả quét nhanh");
+  if (deep.mode === "deep") setDeepBar("", `Đã phân tích ngữ cảnh${rescan ? " (tự quét lại khi LLM sẵn sàng)" : ""}: +${review.newIds.size} mục mới (${secs}s)`);
+  else if (rescan) setDeepBar("", `NER vừa sẵn sàng: đã quét lại, +${review.newIds.size} mục mới`, "bot");
+  else setDeepBar("", "Phân tích sâu không hoàn tất, đang dùng kết quả quét nhanh");
   if (deep.warnings?.length) { $("#warnBox").hidden = false; $("#warnBox").textContent = deep.warnings.join(" · "); }
   renderReview();
 }
@@ -528,7 +604,7 @@ function renderReview() {
   const masked = ents.filter(isMasked);
   $("#reviewSub").textContent = `${d.pages.length} trang · ${masked.length} thông tin nhạy cảm sẽ được che · ${d.mode === "deep" ? "quét sâu" : "quét nhanh"} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
   $("#scanMode").className = `mode-pill ${d.mode === "deep" ? "deep" : "fast"}`;
-  $("#scanMode").textContent = modeText(d.mode) + (d.mode !== "deep" && review.controller ? " · quét sâu đang chạy" : "");
+  $("#scanMode").innerHTML = modeText(d.mode) + (d.mode !== "deep" && review.controller ? " · quét sâu đang chạy" : "");
   $("#scanMode").title = d.mode === "deep" ? "Đã có lớp LLM đọc ngữ cảnh (bệnh án, thu nhập, tên gọi tắt…)"
     : "Chỉ rules + NER: chưa có LLM đọc ngữ cảnh, hãy tự rà bệnh án, thu nhập, tên gọi tắt";
 
@@ -536,7 +612,7 @@ function renderReview() {
   const layers = ["ner", "llm", "rule", "propagated"].filter((l) => d.entities.some((e) => e.sources.includes(l)));
   $("#layerFilters").innerHTML = `<span class="muted">Lớp phát hiện:</span>` + layers.map((l) =>
     `<button type="button" data-layer="${l}" aria-pressed="${!review.hidden.has(l)}" title="Tắt để xem nếu không có lớp này thì cái gì bị lọt">
-      ${SOURCES[l].icon} ${SOURCES[l].name} (${d.entities.filter((e) => e.sources.includes(l)).length})</button>`).join("");
+      ${icon(SOURCES[l].icon)} ${SOURCES[l].name} (${d.entities.filter((e) => e.sources.includes(l)).length})</button>`).join("");
 
   const counts = {};
   masked.forEach((e) => { counts[e.label] = (counts[e.label] || 0) + 1; });
@@ -557,12 +633,12 @@ function renderReview() {
   for (const e of ents) {
     plain(pos, e.start);
     const on = isMasked(e), leak = !on && layerHidden(e) && !review.disabled.has(e.id);
-    const badge = e.sources.map((s) => SOURCES[s]?.icon || "").join("") + (e.uncertain ? "❓" : "");
+    const badge = e.sources.map((s) => SOURCES[s] ? icon(SOURCES[s].icon) : "").join("") + (e.uncertain ? icon("circle-question-mark") : "");
     const tip = `${e.label} · phát hiện bởi: ${e.sources.map((s) => SOURCES[s]?.name || s).join(", ")}` +
       (e.score != null ? ` · độ tin cậy ${e.score}` : "") + (e.uncertain ? " · AI không đồng thuận, có thể là địa điểm công cộng" : "") +
       (on ? " · bấm để bỏ che" : " · bấm để che lại");
     html += `<mark class="ent lb-${e.label}${on ? "" : " off"}${leak ? " leak" : ""}${e.uncertain ? " uncertain" : ""}${review.newIds.has(e.id) ? " flash" : ""}"
-      data-s="${e.start}" data-id="${esc(e.id)}" data-badge="${badge}" title="${esc(tip)}" tabindex="0" role="button" aria-pressed="${on}">${esc(review.text.slice(e.start, e.end))}</mark>`;
+      data-s="${e.start}" data-id="${esc(e.id)}" data-src="${esc(e.sources.join(" "))}" title="${esc(tip)}" tabindex="0" role="button" aria-pressed="${on}">${esc(review.text.slice(e.start, e.end))}<span class="src" aria-hidden="true">${badge}</span></mark>`;
     pos = e.end;
   }
   plain(pos, review.text.length);
@@ -570,9 +646,9 @@ function renderReview() {
 
   const simulating = review.hidden.size > 0;
   $("#simBanner").hidden = !simulating;
-  $("#simBanner").textContent = simulating ? `Chế độ mô phỏng: đang tắt lớp ${[...review.hidden].map((l) => SOURCES[l].icon + " " + SOURCES[l].name).join(", ")}. Phần tô đỏ "LỌT" sẽ bị gửi nguyên văn nếu thiếu lớp này.` : "";
+  $("#simBanner").textContent = simulating ? `Chế độ mô phỏng: đang tắt lớp ${[...review.hidden].map((l) => SOURCES[l].name).join(", ")}. Phần tô đỏ "LỌT" sẽ bị gửi nguyên văn nếu thiếu lớp này.` : "";
   $("#confirmReview").disabled = simulating;
-  $("#reviewHint").textContent = simulating ? "Bật lại mọi lớp phát hiện để gửi." : review.controller ? "🧠 chưa xong: gửi bây giờ chỉ dùng kết quả quét nhanh." : "";
+  $("#reviewHint").textContent = simulating ? "Bật lại mọi lớp phát hiện để gửi." : review.controller ? "Quét sâu chưa xong: tiếp tục bây giờ chỉ dùng kết quả quét nhanh." : "";
   refreshPreview();
 }
 
@@ -652,7 +728,7 @@ for (const [from, to] of [["#origView", "#previewView"], ["#previewView", "#orig
 // ---------------------------------------------------------------- re-scan when a model finishes loading
 // The page is usable before the models are: rules (+ NER) answer at once, the LLM downloads in the background. When a
 // layer becomes ready, documents still open are scanned again so they get it too.
-const modeText = (mode) => mode === "deep" ? "🧠 Quét sâu" : "⚡ Quét nhanh";
+const modeText = (mode) => mode === "deep" ? `${icon("brain")} Quét sâu` : `${icon("zap")} Quét nhanh`;
 let wasReady = { ner: false, llm: false };
 const needsRescan = (d) => (cfg.llm === "ready" && d.mode !== "deep") || (cfg.ner === "ready" && !d.layers.includes("ner"));
 
@@ -678,7 +754,7 @@ function rescanOpen() {
   if (r && $("#reviewDlg").open && !r.controller && needsRescan(r.data)) {
     r.controller = new AbortController();
     r.deepStarted = performance.now();
-    setDeepBar("running", `🔄 ${mode === "deep" ? "LLM" : "NER"} vừa sẵn sàng: đang quét lại…`);
+    setDeepBar("running", `${mode === "deep" ? "LLM" : "NER"} vừa sẵn sàng: đang quét lại…`, "refresh-cw");
     renderReview();
     scanFile(r.file, mode, r.controller.signal)
       .then((d) => { if (review === r) mergeDeep(d, true); })
@@ -776,7 +852,7 @@ $("#confirmReview").addEventListener("click", () => {
   };
   $("#reviewDlg").close();
   renderChip();
-  input.focus();
+  CHAT ? input.focus() : $("#result").scrollIntoView({ behavior: "smooth" });
 });
 
 // ---------------------------------------------------------------- PWA: offline app shell + install
@@ -785,8 +861,8 @@ if (MODE === "local" && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker not registered", e.name));
 }
 let installPrompt = null;
-addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; $("#installBtn").hidden = false; });
-$("#installBtn").addEventListener("click", async () => {
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if ($("#installBtn")) $("#installBtn").hidden = false; });
+on("#installBtn", "click", async () => {
   if (!installPrompt) return;
   installPrompt.prompt();
   await installPrompt.userChoice;
@@ -794,9 +870,10 @@ $("#installBtn").addEventListener("click", async () => {
   $("#installBtn").hidden = true;
 });
 // installed apps get persistent storage far more readily: ask again so the models are not evicted
-addEventListener("appinstalled", () => { $("#installBtn").hidden = true; apiReady.then((a) => a.persist?.()); });
+addEventListener("appinstalled", () => { if ($("#installBtn")) $("#installBtn").hidden = true; apiReady.then((a) => a.persist?.()); });
 
 // ---------------------------------------------------------------- boot
-current = convs[0] || newConv();
+if (!CHAT) { $("#confirmReview").textContent = "Tạo bản ẩn danh"; $("#previewTitle").textContent = "Bản đã ẩn danh"; }
+current = (CHAT && convs[0]) || newConv();
 switchTo(current);
 loadConfig();

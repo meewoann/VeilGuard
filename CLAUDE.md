@@ -2,7 +2,7 @@
 
 Gateway dùng AI chạy trên máy để chặn PDF chứa dữ liệu nhạy cảm trước khi gửi lên AI: NER + LLM local (lõi) + rules (lưới an toàn) → thay bằng `[Label_N]` → gửi bản ẩn danh cho AI giả lập → khôi phục trong câu trả lời. Kèm UI chat mô phỏng để demo.
 
-Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Transformers.js WebGPU/WASM, Cloudflare Pages); backend Python là baseline (`?api=server`). Logic trong `frontend/local/pipeline.js` là port 1:1 của `backend/app`: sửa một bên thì sửa cả bên kia, `make test-web` phải xanh.
+Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Transformers.js WebGPU/WASM, Cloudflare Pages); backend Python là baseline (`chat.html?api=server`). Logic trong `frontend/local/pipeline.js` là port 1:1 của `backend/app`: sửa một bên thì sửa cả bên kia, `make test-web` phải xanh.
 
 - Kế hoạch + tiến độ: `docs/README.md`. Mỗi ngày làm 1 step (`docs/step-N-*.md`) qua skill `veilguard-daily-step`.
 - Trả lời người dùng bằng tiếng Việt.
@@ -16,7 +16,7 @@ Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Tra
 ## Cấu trúc
 ```
 backend/    app/ (FastAPI: main, config, pdf, ai_ner, ai_llm, …) · tests/ · fixtures/ · scripts/ · requirements.txt
-frontend/   index.html (+ app.js, style.css): HTML/JS thuần, backend serve hoặc host riêng
+frontend/   index.html (landing) · anonymize.html · chat.html (+ app.js, dialogs.js, style.css): HTML/JS thuần, backend serve hoặc host riêng
 docs/       kế hoạch + tiến độ          .claude/skills/   skill của dự án
 Makefile    setup · models · dev · serve · test · test-fast · fixtures
 .env.example  mọi cấu hình qua biến môi trường (backend/app/config.py)

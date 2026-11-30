@@ -27,7 +27,7 @@ from eval_layers import CONTEXT_LABELS, gold_spans  # noqa: E402
 from ui_smoke import GPU_FLAGS  # noqa: E402
 
 FX = ROOT / "backend" / "fixtures"
-WEB, SERVER = "http://127.0.0.1:8080/", "http://127.0.0.1:8000"
+WEB, SERVER = "http://127.0.0.1:8080/chat", "http://127.0.0.1:8000"
 NO_GPU = "--no-gpu" in sys.argv
 SIDE = sys.argv[sys.argv.index("--side") + 1] if "--side" in sys.argv else "browser"
 OUT = ROOT / "logs" / "perf" / "web_vs_server.json"
