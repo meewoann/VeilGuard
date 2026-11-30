@@ -1,18 +1,25 @@
 // The VeilGuard gateway running in the browser: a port of backend/app/main.py with the same request/response
 // shapes, so app.js works against either. PDF parsing, detection, masking and the simulated AI all happen on this
 // device; nothing about the document is sent anywhere (the only requests are for the runtime and model files).
-import * as pdfjs from "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.min.mjs";
-
-import { extractText, PdfError } from "./pdf.js";
+import { extract } from "./docs.js";
+import { clean, PdfError } from "./pdf.js";
 import {
   ASSISTANT_PROMPT, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
 } from "./pipeline.js";
 import { NER_MODEL } from "./ner.js";
 
-const PDFJS_WORKER = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/pdf.worker.min.mjs";
-// pdf.js parses in its own worker; a cross-origin worker script needs a same-origin (blob) module shim.
-pdfjs.GlobalWorkerOptions.workerPort = new Worker(
-  URL.createObjectURL(new Blob([`import "${PDFJS_WORKER}";`], { type: "text/javascript" })), { type: "module" });
+const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/";
+let pdfjsLoading = null;
+/** pdf.js, loaded when first needed (or when the page is idle): it must not hold up the rest of the page. */
+function loadPdfjs() {
+  pdfjsLoading ??= import(`${PDFJS}pdf.min.mjs`).then((pdfjs) => {
+    // pdf.js parses in its own worker; a cross-origin worker script needs a same-origin (blob) module shim.
+    pdfjs.GlobalWorkerOptions.workerPort = new Worker(
+      URL.createObjectURL(new Blob([`import "${PDFJS}pdf.worker.min.mjs";`], { type: "text/javascript" })), { type: "module" });
+    return pdfjs;
+  }).catch((e) => { pdfjsLoading = null; throw e; });  // retry on the next file
+  return pdfjsLoading;
+}
 
 const MAX_UPLOAD_BYTES = 20 * 2 ** 20;
 const DEEP_TIMEOUT_MS = 300_000;  // longer than the server's 120 s: user hardware varies a lot
@@ -22,6 +29,7 @@ const CACHE = "veilguard-models-v1";
 const SIZES = { ner: 254, llm: { q4f16: 2756, q4: 3779 } };  // MiB (what the progress shows), before the download starts
 
 const uid = () => crypto.randomUUID().replaceAll("-", "");
+const idle = (fn) => globalThis.requestIdleCallback ? requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 300);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------------------------------------------ hardware
@@ -105,7 +113,7 @@ async function cacheSource(plan) {
 }
 
 // ------------------------------------------------------------------------------------------------ worker
-function startWorker(onMessage) {
+function startWorker(plan, onMessage) {
   const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
   const calls = new Map();
   let seq = 0;
@@ -113,16 +121,19 @@ function startWorker(onMessage) {
     const call = calls.get(data.id);
     if (data.type === "result") { calls.delete(data.id); call.resolve(data.value); }
     else if (data.type === "error") { calls.delete(data.id); call.reject(Object.assign(new Error(data.message), { name: data.name })); }
-    else if (data.type === "delta") call?.onDelta?.(data.text);
+    else if (data.type === "delta") call?.onEvent?.(data.text);
+    else if (data.type === "step") call?.onEvent?.(data);
     else onMessage(data);
   };
   worker.onerror = (e) => { for (const c of calls.values()) c.reject(new Error(e.message || "worker crashed")); calls.clear(); };
+  const call = (type, args = {}, onEvent = null) => new Promise((resolve, reject) => {
+    const id = ++seq;
+    calls.set(id, { resolve, reject, onEvent });
+    worker.postMessage({ id, type, ...args });
+  });
+  call("init", { plan }).catch(() => {});
   return {
-    call: (type, args = {}, onDelta = null) => new Promise((resolve, reject) => {
-      const id = ++seq;
-      calls.set(id, { resolve, reject, onDelta });
-      worker.postMessage({ id, type, ...args });
-    }),
+    call,
     terminate() {
       worker.terminate();
       for (const c of calls.values()) c.reject(new Error("worker restarted"));
@@ -183,10 +194,9 @@ class ChatError extends Error {}  // message is safe to show
 export async function createGateway({ onStatus = () => {}, assistant = "proxy", askCode = null } = {}) {
   const hw = await detectHardware();
   const plan = makePlan(hw);
+  let [storage, source] = await Promise.all([storageInfo(true), cacheSource(plan)]);
   const status = { ner: "not_loaded", llm: plan.llm ? "not_loaded" : "unavailable" };
   const progress = {}, warmup = {}, errors = {}, cacheErrors = [];
-  let storage = await storageInfo(true);
-  let source = await cacheSource(plan);
   if (!plan.llm) errors.llm = plan.llm_reason;
   const VAULTS = new Map(), ATTACHMENTS = new Map(), HISTORY = new Map(), PAGES = new WeakMap();
 
@@ -199,34 +209,30 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     }
     onStatus(config());
   };
-  let worker = startWorker(onWorker);
-  const call = (...a) => worker.call(...a);
-  await call("init", { plan });
+  const nerWorker = startWorker(plan, onWorker);
+  let llmWorker = null;  // started with the first load of the LLM
+  const workerOf = (model) => model === "ner" ? nerWorker : (llmWorker ??= startWorker(plan, onWorker));
+  const call = (...a) => nerWorker.call(...a);
 
-  /** A failed GPU load (usually out of VRAM) can leave the worker's WebGPU device broken for every model:
-   * start a clean worker without the LLM and bring the NER back (from cache, on its own device). */
-  async function resetWithoutLlm(reason) {
-    worker.terminate();
+  /** A failed GPU load (usually out of VRAM) leaves that worker's WebGPU device broken: end it, the NER worker is untouched. */
+  function resetWithoutLlm(reason) {
+    llmWorker?.terminate();
+    llmWorker = null;
     plan.llm = null;
     plan.llm_reason = reason;
     errors.llm = reason;
     status.llm = "unavailable";
-    const nerWasReady = status.ner === "ready";
-    status.ner = "not_loaded";
-    worker = startWorker(onWorker);
-    await call("init", { plan });
     onStatus(config());
-    if (nerWasReady) await load("ner").catch(() => {});
   }
 
   const load = (model) => {
     if (status[model] === "unavailable") return Promise.reject(new Error(errors[model]));
-    return call("load", { model }).catch(async (e) => {
+    return workerOf(model).call("load", { model }).catch((e) => {
       const msg = `${e.name}: ${e.message}`;
       if (msg.includes("worker restarted")) throw e;  // another load already failed and reset the worker
       if (model === "llm") {
         const vram = /memory|Invalid Buffer|device (was )?lost/i.test(msg);
-        await resetWithoutLlm(vram ? "không đủ bộ nhớ GPU cho Qwen3-4B (cần ~4-5 GB VRAM trống)" : `không chạy được trên GPU này (${msg.slice(0, 200)})`);
+        resetWithoutLlm(vram ? "không đủ bộ nhớ GPU cho Qwen3-4B (cần ~4-5 GB VRAM trống)" : `không chạy được trên GPU này (${msg.slice(0, 200)})`);
       } else {
         status[model] = "unavailable";
         errors[model] = msg.slice(0, 300);
@@ -259,38 +265,41 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     };
   }
 
-  // Returning visitors: the models are already on disk, warm them up right away (NER first, it's small).
-  (async () => {
+  // Returning visitors: the models are already on disk, warm them up once the page has settled (NER first, it's small).
+  idle(async () => {
+    loadPdfjs().catch(() => {});
     if (source.ner === "disk") await load("ner").catch(() => {});
     if (source.llm === "disk") await load("llm").catch(() => {});
-  })();
+  });
 
   /** pii.detect in the worker. Deep = NER + LLM; if the LLM can't run, the NER result comes back with a warning. */
-  async function detect(text, deep) {
-    const timeoutMs = DEEP_TIMEOUT_MS;
+  async function detect(text, deep, onStep = null) {
     if (!deep) {
       const useNer = status.ner === "ready";
       if (status.ner === "not_loaded") load("ner").catch(() => {});  // download in the background, deep waits for it
-      return call("detect", { text, useNer, useLlm: false, timeoutMs });
+      return call("detect", { text, useNer }, onStep);
     }
     const pre = [];
     let useNer = true, useLlm = !!plan.llm;
     await load("ner").catch(() => { useNer = false; pre.push(`Lớp NER không khả dụng (${errors.ner})`); });
     if (useLlm) await load("llm").catch(() => { useLlm = false; });
     if (!useLlm) pre.push(`Lớp LLM không khả dụng (${errors.llm}), chỉ có kết quả fast`);
-    let r;
-    try { r = await call("detect", { text, useNer, useLlm, timeoutMs }); }
-    catch (e) {  // the deep pass failed as a whole: fall back to the fast layers (still fail closed if that fails too)
-      if (useLlm) await resetWithoutLlm(`lỗi khi chạy (${e.name})`);
-      r = await call("detect", { text, useNer: status.ner === "ready", useLlm: false, timeoutMs });
+    let llm = null;
+    try { if (useLlm) llm = await llmWorker.call("llm", { text, timeoutMs: DEEP_TIMEOUT_MS }, onStep); }
+    catch (e) {  // the LLM worker died: the other layers still answer
+      resetWithoutLlm(`lỗi khi chạy (${e.name})`);
       pre.push(`Lớp LLM lỗi (${e.name}), chỉ có kết quả fast`);
     }
+    const r = await call("detect", { text, useNer, llm });
     r.info.warnings = pre.concat(r.info.warnings);
     return r;
   }
 
-  async function extract(file) {
-    if (!PAGES.has(file)) PAGES.set(file, file.arrayBuffer().then((b) => extractText(pdfjs, new Uint8Array(b))));
+  function pagesOf(file, onStep) {
+    if (!PAGES.has(file)) {
+      PAGES.set(file, file.arrayBuffer().then((b) => extract(file.name, new Uint8Array(b), loadPdfjs, (done, total) => onStep({ layer: "text", done, total }))));
+      PAGES.get(file).catch(() => PAGES.delete(file));  // e.g. pdf.js could not be downloaded: try again next time
+    }
     return PAGES.get(file);
   }
 
@@ -303,18 +312,20 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
   return {
     config,
 
-    async scan(file, mode, conversationId, signal) {
+    /** onStep({layer: "text" | "ner" | "llm", done, total}) while it works */
+    async scan(file, mode, conversationId, signal, onStep = () => {}) {
       if (file.size > MAX_UPLOAD_BYTES) return { blocked: true, reason: `File quá lớn (> ${MAX_UPLOAD_BYTES / 2 ** 20} MB)` };
       let pages;
-      try { pages = await extract(file); }
+      try { pages = await pagesOf(file, onStep); }
       catch (e) {
         if (e instanceof PdfError) return { blocked: true, reason: e.message };
         throw e;
       }
+      signal?.throwIfAborted();
       const [text, starts] = joinPages(pages);
       const t0 = performance.now();
       let ents, info;
-      try { ({ ents, info } = await detect(text, mode === "deep")); }
+      try { ({ ents, info } = await detect(text, mode === "deep", onStep)); }
       catch (e) {  // fail closed: a detection error must never let the file through
         console.error("detection failed", e.name);
         return { blocked: true, reason: "Lỗi khi nhận diện dữ liệu nhạy cảm, file bị chặn để an toàn" };
@@ -341,12 +352,15 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
 
     async preview({ attachment_id, overrides }) {
       const [att, ents] = attachmentEntities(attachment_id, overrides);
-      return { masked_preview: VAULTS.get(att.conversation_id).clone().mask(att.text, ents), count: ents.length };
+      const vault = VAULTS.get(att.conversation_id).clone();
+      // spans: where each placeholder goes in the original text, so the page can export the masked document in any format
+      return { masked_preview: vault.mask(att.text, ents), count: ents.length,
+        spans: [...ents].sort((a, b) => a.start - b.start).map((e) => [e.start, e.end, vault.placeholder(e.label, e.text, e.ref)]) };
     },
 
     /** Same flow as POST /api/chat; events: meta -> delta* -> done (or error). */
     async chat({ conversation_id, message = "", attachment_id = null, overrides = null }, onEvent) {
-      message = message.normalize("NFC").trim();
+      message = clean(message).trim();
       let att = null, docEnts = [], cid;
       if (attachment_id) { [att, docEnts] = attachmentEntities(attachment_id, overrides, conversation_id); cid = att.conversation_id; }
       else if (VAULTS.has(conversation_id)) cid = conversation_id;
@@ -366,7 +380,8 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       const scan = used.llm && used.ner && (!att || att.mode === "deep") ? "deep" : used.ner && (!att || att.layers.includes("ner")) ? "fast" : "rules";
       if (message) {
         try {  // whatever layers are already loaded; a chat message never triggers a model download
-          const { ents } = await call("detect", { text: message, useNer: used.ner, useLlm: used.llm, timeoutMs: DEEP_TIMEOUT_MS });
+          const llm = used.llm ? await llmWorker.call("llm", { text: message, timeoutMs: DEEP_TIMEOUT_MS }) : null;
+          const { ents } = await call("detect", { text: message, useNer: used.ner, llm });
           msgEnts = merge(ents.concat(vault.knownEntities(message)));
         } catch (e) {  // fail closed: if we can't check the message, it doesn't go out
           throw new Error("Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn");
@@ -388,7 +403,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
           masked = await askProxy(payload, scan, askCode, onEvent);
         } else if (config().assistant === "local") {
           const msgs = [{ role: "system", content: payload.system }, ...payload.messages];
-          masked = await call("chat", { messages: msgs, maxNewTokens: 700 }, (t) => onEvent({ type: "delta", text: t }));
+          masked = await workerOf("llm").call("chat", { messages: msgs, maxNewTokens: 700 }, (t) => onEvent({ type: "delta", text: t }));
         } else {
           for (const piece of echoPieces(echoReply(payload))) {
             masked += piece;
@@ -407,7 +422,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     },
 
     /** Dev/bench: raw LLM output for one chunk of text. */
-    debugGenerate: (chunk, system = null) => call("generate", { chunk, system }),
+    debugGenerate: (chunk, system = null) => workerOf("llm").call("generate", { chunk, system }),
 
     /** Ask again for persistent storage (browsers grant it more readily after the app is installed). */
     async persist() { storage = await storageInfo(true); onStatus(config()); return storage.persisted; },

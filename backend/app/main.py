@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import time
-import unicodedata
 import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -22,7 +21,7 @@ from pydantic import BaseModel
 from app import ai_llm, ai_ner, assistant, config, docs, pii
 from app.entity import Entity
 from app.mask import VAULTS, Vault, apply_overrides
-from app.pdf import PdfError
+from app.pdf import PdfError, clean
 
 log = logging.getLogger("veilguard")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -215,7 +214,7 @@ class ChatIn(BaseModel):
 async def chat(req: ChatIn):
     """Mask everything server-side (document + typed text), verify nothing known leaks, then stream the simulated
     AI's reply as NDJSON: meta -> delta* -> done{masked, display, payload} (or error)."""
-    message = unicodedata.normalize("NFC", req.message).strip()
+    message = clean(req.message).strip()
     att, doc_ents = (None, [])
     if req.attachment_id:
         att, doc_ents = _attachment_entities(req.attachment_id, req.overrides, req.conversation_id)

@@ -366,15 +366,16 @@ export function llmChunks(text, size = LLM_CHUNK_CHARS) {
 }
 
 /** _Detector.detect: every chunk is read by the model; generate(chunk) -> raw model output (async). */
-export async function llmDetect(text, generate, deadline = null, size = LLM_CHUNK_CHARS) {
+export async function llmDetect(text, generate, deadline = null, size = LLM_CHUNK_CHARS, onChunk = () => {}) {
   const pieces = llmChunks(text, size);
   let ents = [], parseFail = 0;
   for (let i = 0; i < pieces.length; i++) {
     if (deadline !== null && performance.now() > deadline) throw new DeadlineExceeded(`deep scan quá thời gian (${i}/${pieces.length} đoạn)`);
     const [off, chunk] = pieces[i];
     const items = parse(await generate(chunk));
-    if (items === null) { parseFail++; continue; }
-    ents = ents.concat(validate(chunk, off, items));
+    if (items === null) parseFail++;
+    else ents = ents.concat(validate(chunk, off, items));
+    onChunk(i + 1, pieces.length);
   }
   if (parseFail) console.warn(`llm_parse_fail chunks=${parseFail}/${pieces.length}`);  // count only, never content
   return ents;

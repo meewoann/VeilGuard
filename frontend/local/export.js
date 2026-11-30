@@ -34,17 +34,20 @@ function maskRange(text, at, spans) {
   return out + text.slice(i);
 }
 
-/** -> Blob. doc: {file, pages, spans}; loadFont() -> bytes of the TTF used for PDF. */
+/** -> {blob, kept}: kept = false when a Word file could not keep its formatting. doc: {file, pages, spans}; loadFont() -> bytes of the TTF used for PDF. */
 export async function exportAs(format, doc, loadFont) {
   const pages = maskPages(doc.pages, [...doc.spans].sort((a, b) => a[0] - b[0]));
   const text = pages.join("\n\n");
   const name = doc.file.name.toLowerCase();
   switch (format) {
-    case "txt": case "md": return new Blob([text], { type: "text/plain;charset=utf-8" });
-    case "csv": return new Blob(["﻿", /\.csv$/.test(name) ? text : pages.map((p) => csv(rowsOf(p))).join("\r\n")], { type: "text/csv;charset=utf-8" });
-    case "xlsx": return makeXlsx(pages.map((p) => /\.csv$/.test(name) ? parseCsv(p) : rowsOf(p)));
-    case "docx": return (/\.docx$/.test(name) && await keepDocx(doc, pages).catch(() => null)) || makeDocx(pages);
-    case "pdf": return makePdf(pages, await loadFont());
+    case "txt": case "md": return { blob: new Blob([text], { type: "text/plain;charset=utf-8" }) };
+    case "csv": return { blob: new Blob(["\ufeff", /\.csv$/.test(name) ? text : pages.map((p) => csv(rowsOf(p))).join("\r\n")], { type: "text/csv;charset=utf-8" }) };
+    case "xlsx": return { blob: await makeXlsx(pages.map((p) => /\.csv$/.test(name) ? parseCsv(p) : rowsOf(p))) };
+    case "docx": {
+      const same = /\.docx$/.test(name), blob = same ? await keepDocx(doc, pages).catch(() => null) : null;
+      return blob ? { blob, kept: true } : { blob: await makeDocx(pages), ...(same && { kept: false }) };
+    }
+    case "pdf": return { blob: await makePdf(pages, await loadFont()) };
     default: throw new Error(`định dạng lạ: ${format}`);
   }
 }
@@ -100,7 +103,7 @@ const WNS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", SNS 
 const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", OFF = "application/vnd.openxmlformats-officedocument.";
 const DOCX = `${OFF}wordprocessingml.document`, XLSX = `${OFF}spreadsheetml.sheet`;
 // characters XML 1.0 cannot hold (pdf text has some) are dropped
-const escapeXml = (s) => s.replace(/[\0-\x08\x0b\x0c\x0e-\x1f￾￿]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const escapeXml = (s) => s.replace(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const rels = (items) => `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items.map(([id, type, target]) => `<Relationship Id="${id}" Type="${REL}/${type}" Target="${target}"/>`).join("")}</Relationships>`;
 const types = (items) => `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${items.map(([part, t]) => `<Override PartName="/${part}" ContentType="${OFF}${t}+xml"/>`).join("")}</Types>`;
 
