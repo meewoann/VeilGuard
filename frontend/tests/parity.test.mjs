@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import * as P from "../local/pipeline.js";
 
-const { docs, parse } = JSON.parse(readFileSync(new URL("./parity.json", import.meta.url), "utf8"));
+const { docs, parse, llm_prompt } = JSON.parse(readFileSync(new URL("./parity.json", import.meta.url), "utf8"));
 const clean = (ents) => ents.map((e) => ({ ...e, sources: [...e.sources] }));
 
 for (const d of docs) {
@@ -55,3 +55,5 @@ test("page offsets", () => {
   assert.deepEqual(starts, [0, 4, 9]);
   assert.deepEqual([0, 3, 4, 9].map((o) => P.pageOf(starts, o)), [1, 1, 2, 3]);
 });
+
+test("the LLM runs on the prompt it was trained on", () => assert.equal(P.LLM_SYSTEM_PROMPT, llm_prompt));

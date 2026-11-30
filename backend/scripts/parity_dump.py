@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 from app import ai_llm, ai_ner, assistant, docs as readers, pii, rules  # noqa: E402
+from distill.prompt import SYSTEM as LLM_PROMPT  # noqa: E402
 from app.mask import Vault, apply_overrides  # noqa: E402
 from app.pdf import PdfError, extract_text  # noqa: E402
 from scripts.eval_layers import load_fixtures  # noqa: E402
@@ -98,7 +99,7 @@ def main():
             files.append({"file": f.name, "pages": readers.extract(f.name, f.read_bytes())})
         except PdfError as e:
             files.append({"file": f.name, "error": str(e)})
-    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files}, ensure_ascii=False, indent=1))
+    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT}, ensure_ascii=False, indent=1))
     print(f"wrote {OUT} ({len(docs)} docs)")
 
 
