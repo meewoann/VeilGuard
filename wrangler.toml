@@ -1,0 +1,17 @@
+# Cloudflare Pages: static site (dist/) + chat proxy (functions/). Secrets are NOT here: `wrangler pages secret put`, see README.
+name = "veilguard"
+pages_build_output_dir = "./dist"
+compatibility_date = "2026-06-01"
+
+[vars]
+CHAT_PROVIDERS = "groq,cerebras,gemini"          # order in which providers are tried
+RATE_LIMIT_PER_HOUR = "30"                       # messages per IP per hour (a class behind one NAT shares it)
+MAX_INPUT_CHARS = "24000"
+MAX_OUTPUT_TOKENS = "2048"
+ALLOWED_ORIGINS = "https://veilguard.pages.dev"
+
+# Rate limit + counters. `npx wrangler d1 create veilguard-chat` prints the real id: put it here before deploying.
+[[d1_databases]]
+binding = "DB"
+database_name = "veilguard-chat"
+database_id = "00000000-0000-0000-0000-000000000000"
