@@ -134,7 +134,9 @@ async function loadLlm() {
     return tok.batch_decode(out.slice(null, [n, null]), { skip_special_tokens: true })[0];
   };
   const llm = { generate: (chunk, system = LLM_SYSTEM_PROMPT) => run([{ role: "system", content: system }, { role: "user", content: chunk }], LLM_MAX_NEW_TOKENS) };
-  await llm.generate("Ông Nguyễn Văn A, SĐT 0912345678.");  // warm-up
+  // warm-up (shader compile) and self-test: a GPU/driver that computes wrongly must not pass for a deep scan that found nothing
+  const raw = await llm.generate("Ông Nguyễn Văn Bình, SĐT 0912345678, đang điều trị viêm gan B.");
+  if (!["Nguyễn Văn Bình", "0912345678", "viêm gan B"].every((v) => raw.includes(v))) throw new Error("self-test failed");
   post({ type: "status", model: "llm", status: "ready", warmup_s: +((performance.now() - t) / 1000).toFixed(1) });
   return llm;
 }

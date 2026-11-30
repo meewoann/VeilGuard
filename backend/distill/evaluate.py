@@ -39,7 +39,7 @@ class Student:
 def report(name, llm, ner):
     import eval_layers as ev
     from app import pii
-    sets = {"eval": evalset.load(), "fixtures": ev.load_fixtures() + ev.load_fixtures(holdout=True)}
+    sets = {"eval": evalset.load(), "test": evalset.load(evalset.TEST), "fixtures": ev.load_fixtures() + ev.load_fixtures(holdout=True)}
     out = {}
     for sname, docs in sets.items():
         t = time.time()

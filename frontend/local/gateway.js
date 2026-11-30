@@ -237,6 +237,13 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     return workerOf(model).call("load", { model }).catch((e) => {
       const msg = `${e.name}: ${e.message}`;
       if (msg.includes("worker restarted")) throw e;  // another load already failed and reset the worker
+      if (model === "llm" && plan.llm?.dtype === "q4f16" && !msg.includes("memory")) {
+        // half precision does not work on this device: the float32 variant of the same model does
+        llmWorker?.terminate();
+        llmWorker = null;
+        plan.llm = { device: "webgpu", dtype: "q4" };
+        return load("llm");
+      }
       if (model === "llm") {
         const vram = /memory|Invalid Buffer|device (was )?lost/i.test(msg);
         resetWithoutLlm(vram ? `không đủ bộ nhớ GPU cho ${LLM_NAME} (cần ~1-2 GB VRAM trống)` : `không chạy được trên GPU này (${msg.slice(0, 200)})`);

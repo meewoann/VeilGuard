@@ -19,7 +19,7 @@ SCAN = """async (b64) => { const bytes = Uint8Array.from(atob(b64), (c) => c.cha
 
 
 def main():
-    sets = {"eval": evalset.load(), "fixtures": ev.load_fixtures() + ev.load_fixtures(holdout=True)}
+    sets = {"eval": evalset.load(), "test": evalset.load(evalset.TEST), "fixtures": ev.load_fixtures() + ev.load_fixtures(holdout=True)}
     with sync_playwright() as p:
         ctx = p.chromium.launch_persistent_context(ROOT / ".tools/chrome-profile", channel="chrome", headless=False, args=GPU_FLAGS)
         page = ctx.new_page(); page.goto("http://127.0.0.1:8080/anonymize?api=local"); latest_build(page)
