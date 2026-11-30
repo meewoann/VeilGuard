@@ -1022,6 +1022,11 @@ $("#confirmReview").addEventListener("click", () => {
 // The service worker caches only the app's own files and the pinned runtime (see sw.js), never user data.
 if (MODE === "local" && "serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker not registered", e.name));
+  // a new version of the site just took over: load it now if that interrupts nothing, else at the next visit
+  const updating = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (updating && !job && !review && !pending && !lastPayload && !input?.value && !document.querySelector("dialog[open]")) location.reload();
+  });
 }
 let installPrompt = null;
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; if ($("#installBtn")) $("#installBtn").hidden = false; });

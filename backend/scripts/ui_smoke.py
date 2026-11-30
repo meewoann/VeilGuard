@@ -51,6 +51,13 @@ def audit_network(requests: list, secrets: list[str]) -> list[str]:
     return bad
 
 
+def latest_build(page):
+    """The service worker serves the previous build once after a change: let it update, then start from the new one."""
+    page.evaluate("async () => { const r = await navigator.serviceWorker.ready; await r.update().catch(() => {}); }")
+    page.wait_for_timeout(2500)
+    page.reload()
+
+
 def check_exports(page, secrets: list[str], formats: set[str]):
     """Every offered format downloads, reads back, holds placeholders and none of the values; the file name says nothing."""
     expect(page.locator("#saveResult")).to_be_enabled(timeout=30_000)
@@ -84,6 +91,8 @@ def main():
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
         page.goto(URL)
+        if not SERVER:
+            latest_build(page)
         if SERVER:
             expect(page.locator("#status")).to_contain_text("deep: NER + Qwen3-4B + rules", timeout=10_000)
         else:
