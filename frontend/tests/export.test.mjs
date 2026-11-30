@@ -35,7 +35,7 @@ for (const name of ["hop_dong_tin_dung.pdf", "don_tro_cap.docx", "bang_nhan_su.x
       const { doc, masked, values } = await open(name);
       assert.ok(values.length > 0);
       assert.equal(maskPages(doc.pages, doc.spans).join("\n\n"), masked);
-      const blob = await exportAs(id, doc, font);
+      const { blob } = await exportAs(id, doc, font);
       const back = (await extract(`x.${id}`, await bytes(blob), async () => pdfjs)).join("\n");
       const plain = (s) => squash(s.replace(/[",]/g, ""));  // csv quoting
       if (["csv", "xlsx"].includes(id)) assert.equal(plain(back), plain(masked));
@@ -59,7 +59,8 @@ test("Word keeps its formatting; metadata, deleted text, links, bookmarks and au
   for (const n of z.parts.keys()) parts[n] = n === "word/document.xml" ? src : await z.text(n);
   const data = await bytes(await makeZip(parts, ""));
   const { doc, masked, values } = await open("don.docx", ["Đặng Thùy Linh", "viêm khớp dạng thấp"], data);
-  const blob = await exportAs("docx", doc, font), xml = await allXml(blob);
+  const { blob, kept } = await exportAs("docx", doc, font), xml = await allXml(blob);
+  assert.equal(kept, true);
   for (const keep of ['w:val="Heading1"', "<w:b/>", "<w:tbl>", "[Customer_1]", "headerReference", 'w:br w:type="page"']) assert.ok(xml.includes(keep), keep);
   for (const gone of [...values, "Thùy", "bi-mat", "Bí Mật", "Văn Cũ", "Dang_Thuy", "mailto", "docProps", "w:ins ", "commentReference"]) assert.ok(!xml.includes(gone), gone);
   assert.ok(squash(masked).startsWith(squash((await extract("x.docx", await bytes(blob))).join(""))));
@@ -68,7 +69,7 @@ test("Word keeps its formatting; metadata, deleted text, links, bookmarks and au
 
 test("a Word file with text boxes falls back to a new document with all its text", async () => {
   const { doc } = await open("don_tro_cap.docx", ["Đặng Thành Đô"]);
-  const xml = await allXml(await exportAs("docx", doc, font));
+  const xml = await allXml((await exportAs("docx", doc, font)).blob);
   assert.ok(xml.includes("Hộp chữ: liên hệ ông [Customer_"));
   assert.ok(!xml.includes("Heading1"));
 });
@@ -78,7 +79,7 @@ test("csv cells, values across pages, control characters", async () => {
   assert.deepEqual(parseCsv("a;b\n1;2"), [["a", "b"], ["1", "2"]]);
   assert.deepEqual(maskPages(["abcd", "efgh"], [[2, 8, "[X_1]"]]), ["ab[X_1]", "gh"]);
   const file = new File(["x"], "a.txt");
-  const back = await extract("x.docx", await bytes(await exportAs("docx", { file, pages: ["a\u0001b & <c> 😀 漢"], spans: [] }, font)));
+  const back = await extract("x.docx", await bytes((await exportAs("docx", { file, pages: ["a\u0001b & <c> 😀 漢"], spans: [] }, font)).blob));
   assert.equal(back[0], "ab & <c> 😀 漢\n");
   await exportAs("pdf", { file, pages: ["😀 漢 " + "x".repeat(500), "trang hai"], spans: [] }, font);
 });

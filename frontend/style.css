@@ -97,8 +97,8 @@ a { color: var(--accent); text-decoration: none; }
 .primary-btn:disabled { opacity: .45; cursor: not-allowed; }
 .only-mobile { display: none; }
 
-.messages { flex: 1; overflow-y: auto; padding: 24px 16px 8px; }
-.msg { max-width: 760px; margin: 0 auto 18px; line-height: 1.6; }
+.messages { flex: 1; overflow-y: auto; padding: 24px 16px 8px; overscroll-behavior: contain; }
+.msg { max-width: 760px; margin: 0 auto 18px; line-height: 1.6; contain: layout style; }
 .msg.user { display: flex; flex-direction: column; align-items: flex-end; }
 .msg.user .bubble { background: var(--bg-soft); padding: 10px 14px; border-radius: var(--radius); max-width: 85%;
   white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -168,10 +168,23 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .review-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 18px 6px; }
 .review-head h2 { margin: 0; font-size: 1.15rem; }
 .review-head p { margin: 4px 0 0; }
-.deep-bar { font-size: .85rem; padding: 6px 10px; border-radius: 10px; background: var(--bg-soft); white-space: nowrap; }
-.deep-bar.running { background: linear-gradient(90deg, var(--bg-soft) 0%, color-mix(in srgb, var(--accent) 22%, var(--bg-soft)) 50%, var(--bg-soft) 100%);
-  background-size: 200% 100%; animation: sweep 1.6s linear infinite; }
-@keyframes sweep { from { background-position: 200% 0; } to { background-position: 0 0; } }
+.deep-bar { font-size: .85rem; padding: 6px 10px; border-radius: 10px; background: var(--bg-soft); max-width: 480px; }
+.deep-bar .bar { margin-top: 6px; }
+/* progress: only transform and opacity move, so the bar never repaints the page while the GPU is busy with the model */
+.bar { display: block; height: 6px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--accent) 18%, var(--bg-soft)); }
+.bar i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transform-origin: left; transition: transform .25s ease-out; }
+.bar.pulse i { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.scan-job { width: calc(100% - 32px); max-width: 760px; margin: 8px auto; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--bg-side); text-align: left; }
+.anon-main .scan-job { width: 100%; max-width: none; margin: 0 0 16px; }
+.scan-job .row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; min-width: 0; }
+.scan-job b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 60px; }
+.scan-job .stage { flex: 1; color: var(--muted); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.scan-job .ghost-btn { padding: 3px 10px; font-size: .85rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.save-format { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); max-width: 100%; }
+@media (prefers-reduced-motion: reduce) { .bar i { transition: none; } .bar.pulse i, .typing::after, mark.ent.flash { animation: none; } }
 .review-tools { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; padding: 8px 18px; }
 .filters, .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .filters button { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 999px; padding: 4px 10px; font-size: .85rem; }
@@ -198,7 +211,7 @@ mark.ent.leak { background: color-mix(in srgb, var(--danger) 20%, transparent); 
 mark.ent.leak::after { content: " LỌT"; color: var(--danger); font-weight: 700; }
 mark.ent.uncertain { border-bottom-style: dotted; }
 mark.ent.flash { animation: flash 1.2s ease-in-out 3; }
-@keyframes flash { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 60%, transparent); } }
+@keyframes flash { 50% { opacity: .45; } }
 
 .popover { position: fixed; z-index: 10; display: flex; gap: 8px; align-items: flex-end; padding: 10px; border-radius: 12px;
   background: var(--bg); border: 1px solid var(--line); box-shadow: 0 8px 24px rgb(0 0 0 / .18); font-size: .85rem; }

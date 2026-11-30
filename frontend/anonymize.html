@@ -18,6 +18,13 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="manifest" href="manifest.webmanifest">
   <meta name="theme-color" content="#3b5bdb">
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="modulepreload" href="local/gateway.js">
+  <link rel="modulepreload" href="local/docs.js">
+  <link rel="modulepreload" href="local/pdf.js">
+  <link rel="modulepreload" href="local/pipeline.js">
+  <link rel="modulepreload" href="local/ner.js">
+  <link rel="preload" href="icons/lucide.svg" as="fetch" crossorigin>
   <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
   <link rel="stylesheet" href="style.css">
 </head>
@@ -33,18 +40,21 @@
   <main class="anon-main" id="main">
     <h1>Ẩn danh tài liệu</h1>
     <p class="muted">AI chạy ngay trên máy bạn để tìm dữ liệu nhạy cảm. Bạn kiểm tra lại, rồi lấy bản đã thay bằng mã. Tài liệu không rời trình duyệt.</p>
-    <button type="button" id="attachBtn" class="drop-zone"><svg class="ic" aria-hidden="true"><use href="#upload"/></svg><strong>Chọn file PDF</strong><span class="muted">hoặc kéo thả vào đây</span></button>
-    <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+    <button type="button" id="attachBtn" class="drop-zone"><svg class="ic" aria-hidden="true"><use href="#upload"/></svg><strong>Chọn file</strong><span class="muted">hoặc kéo thả vào đây · PDF, Word, Excel, PowerPoint, TXT, MD, CSV… · tối đa 20 MB</span></button>
+    <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.csv,.tsv,.json,.log,.xml" hidden>
+    <div id="scanJob" class="scan-job" hidden></div>
     <div id="samples" class="samples"></div>
     <section id="result" class="result" hidden aria-label="Bản đã ẩn danh">
       <header>
         <div id="resultInfo"></div>
         <button type="button" id="copyResult" class="ghost-btn"><svg class="ic" aria-hidden="true"><use href="#copy"/></svg> Copy</button>
-        <button type="button" id="saveResult" class="primary-btn"><svg class="ic" aria-hidden="true"><use href="#download"/></svg> Tải .txt</button>
+        <select id="saveFormat" class="save-format" aria-label="Định dạng file tải về"></select>
+        <button type="button" id="saveResult" class="primary-btn"><svg class="ic" aria-hidden="true"><use href="#download"/></svg> Tải về</button>
       </header>
+      <p id="saveNote" class="muted" role="status" hidden></p>
       <div id="resultView" class="doc"></div>
     </section>
-    <div id="dropHint" class="drop-hint" hidden>Thả file PDF vào đây để VeilGuard kiểm tra</div>
+    <div id="dropHint" class="drop-hint" hidden>Thả file vào đây để VeilGuard kiểm tra</div>
   </main>
 </div>
 
