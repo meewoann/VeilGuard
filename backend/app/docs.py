@@ -3,12 +3,11 @@ read here with the standard library. Any problem raises PdfError so the caller b
 Port of frontend/local/docs.js: same text for the same file (frontend/tests/docs.test.mjs)."""
 import io
 import re
-import unicodedata
 import zipfile
 from datetime import date, datetime, timedelta
 from xml.etree import ElementTree as ET
 
-from app.pdf import PdfError
+from app.pdf import PdfError, clean
 from app.pdf import extract_text as extract_pdf
 
 TEXT_EXT = {"txt", "md", "csv", "tsv", "json", "log", "xml"}
@@ -29,7 +28,7 @@ def extract(name: str, data: bytes) -> list[str]:
         pages = [_plain(data)]
     else:
         raise PdfError(f"Chưa hỗ trợ loại file này. Hỗ trợ: {SUPPORTED}")
-    pages = [unicodedata.normalize("NFC", p) for p in pages]
+    pages = [clean(p) for p in pages]
     if not any(p.strip() for p in pages):
         raise PdfError("Không đọc được chữ nào trong file (có thể chỉ chứa ảnh), nên bị chặn")
     if sum(map(len, pages)) > MAX_CHARS:

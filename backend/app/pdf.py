@@ -1,4 +1,5 @@
 """PDF -> NFC text per page. Any problem raises PdfError so the caller blocks the file (fail closed)."""
+import re
 import unicodedata
 
 import pymupdf
@@ -9,6 +10,12 @@ MIN_CHARS_PER_PAGE = 20  # below this on average => probably a scan with no text
 
 class PdfError(Exception):
     pass
+
+
+def clean(text: str) -> str:
+    """NFC, every kind of space as a plain space, no invisible characters: they would hide a value from the detectors."""
+    text = re.sub("[\u00a0\u2007\u202f]", " ", text)
+    return unicodedata.normalize("NFC", re.sub("[\u00ad\u200b-\u200d\u2060\ufeff]", "", text))
 
 
 def extract_text(data: bytes) -> list[str]:
@@ -26,7 +33,7 @@ def extract_text(data: bytes) -> list[str]:
         if doc.page_count > MAX_PAGES:
             raise PdfError(f"PDF quá dài (> {MAX_PAGES} trang)")
         try:
-            pages = [unicodedata.normalize("NFC", p.get_text("text")) for p in doc]
+            pages = [clean(p.get_text("text")) for p in doc]
         except Exception as e:
             raise PdfError(f"Lỗi khi trích xuất text ({type(e).__name__})")
     if sum(len(p.strip()) for p in pages) < MIN_CHARS_PER_PAGE * len(pages):

@@ -1,7 +1,7 @@
 // Any supported file -> NFC text per page/sheet/slide, in the browser. PDF goes to pdf.js; Word, Excel, PowerPoint and
 // plain-text files are read here. Any problem throws PdfError so the caller blocks the file (fail closed).
 // Port of backend/app/docs.py: same text for the same file (frontend/tests/docs.test.mjs).
-import { extractText, PdfError } from "./pdf.js";
+import { clean, extractText, PdfError } from "./pdf.js";
 
 const TEXT_EXT = new Set(["txt", "md", "csv", "tsv", "json", "log", "xml"]);
 const MAX_CHARS = 1_000_000;
@@ -20,7 +20,7 @@ export async function extract(name, data, loadPdfjs, onPage = () => {}) {
     throw new PdfError("File Office đời cũ (.doc, .xls, .ppt) hoặc có mật khẩu: hãy lưu lại thành .docx, .xlsx, .pptx không mật khẩu");
   } else if (TEXT_EXT.has(ext)) pages = [plain(data)];
   else throw new PdfError(`Chưa hỗ trợ loại file này. Hỗ trợ: ${SUPPORTED}`);
-  pages = pages.map((p) => p.normalize("NFC"));
+  pages = pages.map(clean);
   if (!pages.some((p) => p.trim())) throw new PdfError("Không đọc được chữ nào trong file (có thể chỉ chứa ảnh), nên bị chặn");
   if (pages.reduce((n, p) => n + p.length, 0) > MAX_CHARS) throw new PdfError(`Tài liệu quá dài (> ${MAX_CHARS} ký tự)`);
   return pages;

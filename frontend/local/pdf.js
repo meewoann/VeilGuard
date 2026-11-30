@@ -3,6 +3,9 @@
 export const MAX_PAGES = 200;
 const MIN_CHARS_PER_PAGE = 20;  // below this on average => probably a scan with no text layer
 
+/** NFC, every kind of space as a plain space, no invisible characters: they would hide a value from the detectors. */
+export const clean = (text) => text.replace(/[\u00a0\u2007\u202f]/g, " ").replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "").normalize("NFC");
+
 export class PdfError extends Error {}
 
 /** PyMuPDF get_text("text") layout: one line per text line, every line ends with "\n". */
@@ -35,7 +38,7 @@ export async function extractText(pdfjs, data, onPage = () => {}) {
     try {
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
-        pages.push(pageText((await page.getTextContent()).items).normalize("NFC"));
+        pages.push(clean(pageText((await page.getTextContent()).items)));
         page.cleanup();
         onPage(i, doc.numPages);
       }

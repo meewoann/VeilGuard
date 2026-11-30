@@ -2,6 +2,7 @@
 // spans; everything written comes from the masked text, so no metadata, image or hidden part of the original survives.
 // Word files keep their formatting: only the text and style parts are copied, with each value replaced in place, and the
 // result is read back and compared before it is handed out.
+import { clean } from "./pdf.js";
 import { docxParts, flow, parseXml, Zip } from "./docs.js";
 
 /** [{id, name}] the user can save as, best match for the original file first. */
@@ -168,13 +169,13 @@ async function keepDocx({ file, pages, spans }, expected) {
   for (const part of parts) {
     const masked = new Map();
     for (const pieces of part.pages) {
-      const raw = pieces.map(([s]) => s).join("");
-      if (!raw.trim()) { for (const [s, el] of pieces) if (el) masked.set(el, s); continue; }
-      if (raw.normalize("NFC") !== pages[k] || raw.length !== pages[k].length) return null;
+      const raw = pieces.map(([s]) => clean(s)).join("");
+      if (!raw.trim()) continue;
+      if (raw !== pages[k]) return null;
       let at = starts[k++];
       for (const [s, el] of pieces) {
-        if (el) masked.set(el, maskRange(s.normalize("NFC"), at, order));
-        at += s.length;
+        if (el) masked.set(el, maskRange(clean(s), at, order));
+        at += clean(s).length;
       }
     }
     out[part.name] = part;
@@ -210,7 +211,7 @@ async function keepDocx({ file, pages, spans }, expected) {
   }, DOCX);
   // proof 1: read it back, the words are exactly those of the masked text (comments, read last, are left out of the file)
   const back = (await docxParts(new Zip(new Uint8Array(await blob.arrayBuffer())))).flatMap((p) => p.pages.map((x) => x.map(([s]) => s).join(""))).join("\n");
-  const squash = (t) => t.normalize("NFC").replace(/\s+/g, "");
+  const squash = (t) => clean(t).replace(/\s+/g, "");
   if (squash(back) !== squash(expected.slice(0, k).join(""))) return null;
   // proof 2: no replaced value anywhere in the XML, attributes included; no dangling reference
   const all = Object.values(files).join("\n"), text = pages.join("\n\n");

@@ -15,7 +15,7 @@ def text(name):
 
 def test_docx_every_visible_part_once():
     t = text("don_tro_cap.docx")
-    for s in ("Đặng Thùy Linh, sinh ngày 09/08/1991", "0936 552 118 & email", "viêm khớp dạng thấp", "Địa chỉ\tSố 8 ngõ 15 phố Lò Đúc, phường Phạm Đình Hổ, Hà Nội\n",
+    for s in ("Đặng Thùy Linh, sinh ngày 09/08/1991", "CCCD: 031191004455", "0936 552 118 & email", "viêm khớp dạng thấp", "Địa chỉ\tSố 8 ngõ 15 phố Lò Đúc, phường Phạm Đình Hổ, Hà Nội\n",
               "Hồ sơ của Đặng Thùy Linh", "0912 004 455", "Nhớ gọi ông Đô"):
         assert t.count(s) == 1, s
     assert t.count("Đặng Thành Đô") == 1  # text box: Choice only, not Fallback too
