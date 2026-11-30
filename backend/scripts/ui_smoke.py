@@ -23,6 +23,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[2]
 FX = ROOT / "backend" / "fixtures"
 SHOTS = ROOT / "logs" / "ui"
+sys.path.insert(0, str(ROOT / "backend"))
+from app import docs  # noqa: E402
 FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 SERVER, NO_GPU = "--server" in FLAGS, "--no-gpu" in FLAGS
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -47,6 +49,22 @@ def audit_network(requests: list, secrets: list[str]) -> list[str]:
         if any(s in url for s in secrets):
             bad.append(f"sensitive value in URL: {url[:120]}")
     return bad
+
+
+def check_exports(page, secrets: list[str], formats: set[str]):
+    """Every offered format downloads, reads back, holds placeholders and none of the values; the file name says nothing."""
+    expect(page.locator("#saveResult")).to_be_enabled(timeout=30_000)
+    offered = page.locator("#saveFormat option").evaluate_all("els => els.map((e) => e.value)")
+    assert set(offered) == formats, offered
+    for fmt in offered:
+        page.select_option("#saveFormat", fmt)
+        with page.expect_download() as dl:
+            page.click("#saveResult")
+        assert dl.value.suggested_filename == f"tai-lieu-an-danh.{fmt}"
+        text = "\n".join(docs.extract(f"x.{fmt}", Path(dl.value.path()).read_bytes()))
+        assert re.search(r"\[(IdentityNumber|Phone)_1\]", text), (fmt, text[:200])
+        for s in secrets:
+            assert s not in text, f"{s} in the {fmt} export"
 
 
 def main():
@@ -202,9 +220,32 @@ def main():
             anon.click("#confirmReview")
             expect(anon.locator("#resultView")).to_contain_text("[IdentityNumber_1]")
             expect(anon.locator("#resultView")).not_to_contain_text("001090012345")
-            with anon.expect_download() as dl:
-                anon.click("#saveResult")
-            assert "001090012345" not in Path(dl.value.path()).read_text()
+            check_exports(anon, ["001090012345", "0912 345 678"], {"pdf", "docx", "txt", "md"})
+
+            # 7. other formats: a progress bar from the first moment, review, export in the same format
+            for name, secrets_, formats in (("don_tro_cap.docx", ["031191004455", "Đặng Thùy Linh"], {"docx", "pdf", "txt", "md"}),
+                                            ("bang_nhan_su.xlsx", ["001090012346", "0905 111 222"], {"xlsx", "csv", "docx", "pdf", "txt", "md"}),
+                                            ("khach_hang.csv", ["0988 221 334"], {"csv", "xlsx", "docx", "pdf", "txt", "md"})):
+                anon.evaluate("""() => { window.stages = []; new MutationObserver(() => { const s = document.querySelector('#scanJob .stage');
+                    if (s && !document.querySelector('#scanJob').hidden) stages.push(s.textContent); }).observe(document.querySelector('#scanJob'), {subtree: true, childList: true, characterData: true, attributes: true}); }""")
+                anon.set_input_files("#fileInput", FX / name)
+                expect(anon.locator("#reviewDlg")).to_be_visible(timeout=15_000)
+                assert anon.evaluate("() => stages.length") >= 2, f"no progress shown for {name}"
+                expect(anon.locator("#scanJob")).to_be_hidden()
+                anon.screenshot(path=SHOTS / f"11-review-{name}.png")
+                anon.click("#confirmReview")
+                expect(anon.locator("#resultInfo")).to_contain_text(name)
+                expect(anon.locator("#saveFormat option").first).to_have_attribute("value", name.rsplit(".")[-1])
+                check_exports(anon, secrets_, formats)
+            # a file that takes time shows how far it is and can be cancelled
+            anon.evaluate("""() => { window.realScan = api.scan; api.scan = (f, m, c, signal, step) => { step({layer: 'text', done: 3, total: 10}); return new Promise(() => {}); }; }""")
+            anon.set_input_files("#fileInput", FX / "hop_dong_tin_dung.pdf")
+            expect(anon.locator("#scanJob .stage")).to_contain_text("3/10")
+            anon.screenshot(path=SHOTS / "12-progress.png")
+            anon.click("#scanJob button")
+            expect(anon.locator("#scanJob")).to_be_hidden()
+            expect(anon.locator("#blockedDlg")).to_be_hidden()
+            anon.evaluate("() => { api.scan = realScan; }")
             anon.screenshot(path=SHOTS / "10-anonymize.png")
             anon.close()
 

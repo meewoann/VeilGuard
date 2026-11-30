@@ -55,7 +55,7 @@ const PATTERNS = [
   ["BankAccount", "(?:STK|số tài khoản|tài khoản số)\\s*[:：]?\\s*(\\d[\\d ]{6,18}\\d)", "i", 75],
   ["DateOfBirth", "(?:ngày sinh|sinh ngày|DOB)\\s*[:：]?\\s*(\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{4})", "i", 75],
   ["Address", "(?:địa chỉ|thường trú|tạm trú|nơi ở hiện tại|chỗ ở)\\s*[:：]\\s*([^\\n]{5,150})", "i", 60],
-  ["Customer", `(?<![${UP}${LO}])(?:${SURNAMES})(?:[ \\t]+${WORD}){1,3}`, "", 50],
+  ["Customer", `(?<![${UP}${LO}])(?:${SURNAMES})(?: +${WORD}){1,3}`, "", 50],
 ].map(([label, src, flags, prio]) => [label, new RegExp(src, `dgu${flags}`), prio]);
 
 export function rulesDetect(text, names = true) {
@@ -98,18 +98,39 @@ export function pageOf(starts, offset) {
   return lo;
 }
 
+/** Index of the first element for which key(element) >= x (Python bisect_left). */
+function bisectLeft(list, x, key) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (key(list[mid]) < x) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+const startOf = (e) => e.start;
+
 export function merge(cands) {
+  const byLabel = new Map();  // sorted by start, so overlaps are found without scanning every candidate
+  for (const c of [...cands].sort((a, b) => a.start - b.start)) {
+    if (!byLabel.has(c.label)) byLabel.set(c.label, { list: [], longest: 0 });
+    const g = byLabel.get(c.label);
+    g.list.push(c);
+    g.longest = Math.max(g.longest, c.end - c.start);
+  }
   const agreeing = (e) => {
-    const s = new Set();
-    for (const c of cands) if (c.label === e.label && overlaps(c, e)) for (const x of (c.sources.length ? c.sources : [c.source])) s.add(x);
+    const s = new Set(), { list, longest } = byLabel.get(e.label);
+    for (let i = bisectLeft(list, e.start - longest, startOf); i < list.length && list[i].start < e.end; i++) {
+      const c = list[i];
+      if (overlaps(c, e)) for (const x of (c.sources.length ? c.sources : [c.source])) s.add(x);
+    }
     return s;
   };
   const keyed = cands.map((e) => [e, agreeing(e).size]);
   keyed.sort(([a, na], [b, nb]) => nb - na || (a.label === "Sensitive") - (b.label === "Sensitive") ||
     (b.end - b.start) - (a.end - a.start) || (PRIORITY[b.source] ?? 0) - (PRIORITY[a.source] ?? 0) || a.start - b.start);
-  const accepted = [];
-  for (const [e] of keyed) if (!accepted.some((a) => overlaps(e, a))) accepted.push(e);
-  return accepted.map((a) => ({ ...a, sources: [...agreeing(a)].sort() })).sort((a, b) => a.start - b.start);
+  const accepted = [];  // sorted and disjoint: only the two neighbours can overlap a newcomer
+  for (const [e] of keyed) {
+    const i = bisectLeft(accepted, e.start, startOf);
+    if (!accepted.slice(Math.max(i - 1, 0), i + 1).some((a) => overlaps(e, a))) accepted.splice(i, 0, e);
+  }
+  return accepted.map((a) => ({ ...a, sources: [...agreeing(a)].sort() }));
 }
 
 function* occurrences(text, value, label) {
@@ -129,11 +150,17 @@ export function propagate(text, ents) {
     }
   }
   const out = [];
+  const places = new Map();  // (label, text) -> where else it stands
+  const seen = new Set();    // a repeated value is inferred once per place, however often it was found
   for (let e of ents) {
     if (e.label === "Customer" && words(e.text).length === 1 && fullNames.has(e.text)) e = { ...e, ref: fullNames.get(e.text) };
     out.push(e);
-    for (const [s, t] of occurrences(text, e.text, e.label)) {
-      if (s === e.start && t === e.end) continue;
+    const key = `${e.label}\u0000${e.text}`;
+    if (!places.has(key)) places.set(key, [...occurrences(text, e.text, e.label)]);
+    for (const [s, t] of places.get(key)) {
+      const at = `${e.label}:${s}:${t}`;
+      if ((s === e.start && t === e.end) || seen.has(at)) continue;
+      seen.add(at);
       out.push(entity(e.label, text.slice(s, t), s, t, "propagated", e.score, [], e.ref || e.text));
     }
   }
@@ -366,15 +393,16 @@ export function llmChunks(text, size = LLM_CHUNK_CHARS) {
 }
 
 /** _Detector.detect: every chunk is read by the model; generate(chunk) -> raw model output (async). */
-export async function llmDetect(text, generate, deadline = null, size = LLM_CHUNK_CHARS) {
+export async function llmDetect(text, generate, deadline = null, size = LLM_CHUNK_CHARS, onChunk = () => {}) {
   const pieces = llmChunks(text, size);
   let ents = [], parseFail = 0;
   for (let i = 0; i < pieces.length; i++) {
     if (deadline !== null && performance.now() > deadline) throw new DeadlineExceeded(`deep scan quá thời gian (${i}/${pieces.length} đoạn)`);
     const [off, chunk] = pieces[i];
     const items = parse(await generate(chunk));
-    if (items === null) { parseFail++; continue; }
-    ents = ents.concat(validate(chunk, off, items));
+    if (items === null) parseFail++;
+    else ents = ents.concat(validate(chunk, off, items));
+    onChunk(i + 1, pieces.length);
   }
   if (parseFail) console.warn(`llm_parse_fail chunks=${parseFail}/${pieces.length}`);  // count only, never content
   return ents;
@@ -413,8 +441,9 @@ export class Vault {
   mask(text, entities) {
     const ents = [...entities].sort((a, b) => a.start - b.start);
     const phs = ents.map((e) => this.placeholder(e.label, e.text, e.ref));
-    for (let i = ents.length - 1; i >= 0; i--) text = text.slice(0, ents[i].start) + phs[i] + text.slice(ents[i].end);
-    return text;
+    let out = "", pos = 0;
+    ents.forEach((e, i) => { out += text.slice(pos, e.start) + phs[i]; pos = e.end; });  // spans never overlap (merge, applyOverrides)
+    return out + text.slice(pos);
   }
 
   unmask(text) { return text.replace(PLACEHOLDER, (m) => this.byPh.get(m) ?? m); }

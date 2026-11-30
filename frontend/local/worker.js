@@ -1,10 +1,11 @@
-// Model host: NER + LLM inference in a Web Worker so the page never freezes. Everything runs on this device
+// Model host: inference in a Web Worker so the page never freezes. The gateway starts two of these, one for the NER and one for
+// the LLM: loading or running Qwen never makes a file wait for its quick scan. Everything runs on this device
 // (WebGPU, or WASM on the CPU). The only network traffic is downloading model files and the runtime; document
 // text never leaves this worker except back to the page.
 import * as T from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2/dist/transformers.min.js";
 
 import { loadNer, NER_MODEL } from "./ner.js";
-import { detect, LLM_MAX_NEW_TOKENS, LLM_MODEL, LLM_SYSTEM_PROMPT, llmDetect } from "./pipeline.js";
+import { DeadlineExceeded, detect, LLM_MAX_NEW_TOKENS, LLM_MODEL, LLM_SYSTEM_PROMPT, llmDetect } from "./pipeline.js";
 
 const MODELS_URL = new URL("../models/", import.meta.url).href;
 
@@ -57,12 +58,20 @@ T.env.fetch = async (url, opts) => {
 };
 
 const post = (msg) => self.postMessage(msg);
-const progress = (model) => (p) => {
-  if (p.status === "progress_total") post({ type: "progress", model, loaded: p.loaded, total: p.total });
+const PROGRESS_MS = 200;  // a download reports every network chunk (hundreds per second): the page needs a few
+const progress = (model) => {
+  let last = 0;
+  return (p) => {
+    if (p.status !== "progress_total") return;
+    const now = performance.now();
+    if (now - last < PROGRESS_MS && p.loaded < p.total) return;
+    last = now;
+    post({ type: "progress", model, loaded: p.loaded, total: p.total });
+  };
 };
 
 // ------------------------------------------------------------------------------------------------ models
-let plan = null;  // {ner: {device, dtype}, llm: {device, dtype} | null}, decided by the page from the hardware
+let plan = null;  // {ner: {device, dtype}, llm: {device, dtype} | null}, decided by the page from the hardware, sent before anything else
 const loading = {};
 
 function loadModel(name) {
@@ -117,14 +126,28 @@ const handlers = {
   init({ plan: p }) { plan = p; return true; },
   load({ model }) { return loadModel(model).then(() => true); },
 
-  /** pii.detect with whatever the page asked for; timeout starts once the models are loaded. */
-  async detect({ text, useNer, useLlm, timeoutMs }) {
-    const ner = useNer ? await loadModel("ner") : null;
-    const llm = useLlm ? await loadModel("llm") : null;
+  /** The LLM layer alone, in its own worker: {ents} or {error}. The timeout starts once the model is loaded. */
+  async llm({ text, timeoutMs }, id) {
+    const llm = await loadModel("llm");
     return exclusive(async () => {
-      const deadline = llm ? performance.now() + timeoutMs : null;
+      try {
+        return { ents: await llmDetect(text, llm.generate, performance.now() + timeoutMs, undefined, (done, total) => post({ id, type: "step", layer: "llm", done, total })) };
+      } catch (e) {
+        return { error: { deadline: e instanceof DeadlineExceeded, name: e?.name || "Error", message: String(e?.message || e) } };
+      }
+    });
+  },
+
+  /** pii.detect: rules + NER here, plus what the LLM worker found (or how it failed). */
+  async detect({ text, useNer, llm }, id) {
+    const model = useNer ? await loadModel("ner") : null;
+    return exclusive(async () => {
       const [ents, info] = await detect(text, {
-        ner, llm: llm && ((t, d) => llmDetect(t, llm.generate, d)), deadline,
+        ner: model && ((t) => model(t, (done, total) => post({ id, type: "step", layer: "ner", done, total }))),
+        llm: llm && (async () => {
+          if (llm.ents) return llm.ents;
+          throw llm.error.deadline ? new DeadlineExceeded(llm.error.message) : Object.assign(new Error(llm.error.message), { name: llm.error.name });
+        }),
       });
       return { ents, info };
     });

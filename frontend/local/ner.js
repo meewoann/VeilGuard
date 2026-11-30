@@ -29,10 +29,11 @@ export async function loadNer(T, { device = "wasm", dtype = "fp16", progress_cal
     return aggregateSimple(per);
   }
 
-  const ner = async (text) => {
-    const found = [];
-    for (const [off, chunk] of nerChunks(count, text)) {
+  const ner = async (text, onChunk = () => {}) => {
+    const found = [], chunks = nerChunks(count, text);
+    for (const [i, [off, chunk]] of chunks.entries()) {
       for (const e of await raw(chunk)) found.push({ ...e, start: e.start + off, end: e.end + off });
+      onChunk(i + 1, chunks.length);
     }
     return found;
   };

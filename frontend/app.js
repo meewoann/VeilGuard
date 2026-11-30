@@ -14,7 +14,8 @@ const icon = (name) => `<svg class="ic" aria-hidden="true"><use href="#${name}"/
 
 const serverApi = {
   async config() { return (await fetch(`${API}/api/config`)).json(); },
-  async scan(file, mode, conversationId, signal) {
+  async scan(file, mode, conversationId, signal, onStep = () => {}) {
+    onStep({ layer: "upload" });
     const fd = new FormData();
     fd.append("file", file);
     if (conversationId) fd.append("conversation_id", conversationId);
@@ -229,14 +230,14 @@ function renderStatus() {
   const idle = local && ["ner", "llm"].filter((m) => cfg[m] === "not_loaded");
   const preload = idle?.length ? `<button type="button" id="preloadBtn" class="ghost-btn">${icon("download")} Tải AI ngay (${idle.map((m) => mb((cfg.sizes_mb?.[m] || 0) * 2 ** 20)).reduce((a, b) => a + b, 0)} MB)</button>` : "";
   setPill(...pillState(deep));
-  $("#statusPop").innerHTML = [
+  setHtml($("#statusPop"), [
     `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
     ...(local ? [modelRow("ner"), modelRow("llm"), preload, storageRow()] : []),
     `<span class="badge ${gpu[0]}">${esc(gpu[1])}</span>`,
     DEBUG ? `<span class="badge ok" title="Bên trả lời chat">Chat: ${esc(cfg.assistant)}</span>` : "",
     local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt. Chat chỉ gửi bản đã ẩn danh">Chạy trên máy bạn: bản gốc không rời trình duyệt</span>`
       : `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
-  ].join("");
+  ].join(""));
 }
 on("#status", "click", (e) => {
   if (e.target.closest("#preloadBtn")) api?.preload?.();
@@ -307,12 +308,14 @@ $("#gpuHide").addEventListener("change", () => prefs.set(GUIDE_HIDE, $("#gpuHide
 function renderModelWait() {
   if (!review?.controller) return;
   const m = ["ner", "llm"].find((k) => cfg[k] === "loading");
-  if (!m) return setDeepBar("running", "AI đang phân tích ngữ cảnh…");
-  setDeepBar("running", `Quét sâu chờ ${m === "ner" ? "NER" : "Qwen3-4B"}: ${loadText(m).text}. Kết quả quét nhanh đã dùng được.`);
+  if (!m) return setDeepBar("running", "AI đang phân tích ngữ cảnh…", "brain", review.deepPct);
+  const t = loadText(m);
+  setDeepBar("running", `Quét sâu chờ ${m === "ner" ? "NER" : "Qwen3-4B"}: ${t.text}. Kết quả quét nhanh đã dùng được.`, "brain", t.pct);
 }
 
 // ---------------------------------------------------------------- sample files (fake data)
-const SAMPLES = { "hop_dong_tin_dung.pdf": "Hợp đồng tín dụng", "ho_so_nhan_su.pdf": "Hồ sơ nhân sự", "holdout_phieu_kham.pdf": "Phiếu khám" };
+const SAMPLES = { "hop_dong_tin_dung.pdf": "Hợp đồng tín dụng", "ho_so_nhan_su.pdf": "Hồ sơ nhân sự", "holdout_phieu_kham.pdf": "Phiếu khám",
+  "don_tro_cap.docx": "Đơn trợ cấp (Word)", "bang_nhan_su.xlsx": "Bảng nhân sự (Excel)" };
 const SAMPLE_CHIPS = Object.entries(SAMPLES).map(([f, name]) =>
   `<button type="button" class="sample" data-sample="${f}">${icon("file-text")} ${name}</button>`).join("");
 if ($("#samples")) $("#samples").innerHTML = SAMPLE_CHIPS;
@@ -322,7 +325,7 @@ document.addEventListener("click", async (e) => {
   try {
     const r = await fetch(`samples/${f}`);
     if (!r.ok) throw new Error(r.status);
-    handleFile(new File([await r.blob()], f, { type: "application/pdf" }));
+    handleFile(new File([await r.blob()], f));
   } catch (err) { showBlocked(`Không tải được file mẫu (${err.message}).`); }
 });
 
@@ -334,7 +337,7 @@ function renderMessages() {
     box.innerHTML = `<div class="welcome">
       <img src="assets/logo.webp" alt="" width="48" height="48">
       <h2>Thử VeilGuard</h2>
-      <p>Đính kèm một PDF: file bị chặn lại để AI trên máy bạn tìm dữ liệu nhạy cảm, chỉ bản đã ẩn danh mới được gửi.</p>
+      <p>Đính kèm một file (PDF, Word, Excel…): file bị chặn lại để AI trên máy bạn tìm dữ liệu nhạy cảm, chỉ bản đã ẩn danh mới được gửi.</p>
       <div class="samples">${SAMPLE_CHIPS}</div></div>`;
     return;
   }
@@ -392,12 +395,16 @@ async function renderResult() {
   $("#result").hidden = !att;
   if (!att) return;
   $("#resultInfo").innerHTML = pendingInfo();
+  $("#saveNote").hidden = true;
   const id = att.attachment_id;
   for (const b of ["#copyResult", "#saveResult"]) $(b).disabled = true;  // never hand out the text of an older scan
   try {
     const p = await api.preview({ attachment_id: id, overrides: att.overrides });
+    const { formatsFor } = await import("./local/export.js");
     if (pending !== att || att.attachment_id !== id) return;
+    setHtml($("#saveFormat"), formatsFor(att.filename).map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join(""));
     att.masked = p.masked_preview;
+    att.spans = p.spans;
     $("#resultView").innerHTML = pills(esc(att.masked));
     for (const b of ["#copyResult", "#saveResult"]) $(b).disabled = !!att.rescanning;
   } catch (err) {
@@ -409,12 +416,25 @@ on("#copyResult", "click", async () => {
   catch { getSelection().selectAllChildren($("#resultView")); $("#copyResult").lastChild.data = " Nhấn Ctrl+C"; }
   setTimeout(() => { $("#copyResult").lastChild.data = " Copy"; }, 2000);
 });
-on("#saveResult", "click", () => {
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([pending.masked], { type: "text/plain;charset=utf-8" }));
-  a.download = pending.filename.replace(/\.pdf$/i, "") + ".an-danh.txt";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+on("#saveResult", "click", async () => {
+  const att = pending, btn = $("#saveResult"), format = $("#saveFormat").value;
+  const note = (text) => { $("#saveNote").hidden = !text; $("#saveNote").textContent = text; };
+  btn.disabled = true;
+  note("Đang tạo file…");
+  try {
+    const { exportAs } = await import("./local/export.js");
+    const { blob, kept } = await exportAs(format, att, async () => new Uint8Array(await (await fetch("assets/fonts/BeVietnamPro-Regular.ttf")).arrayBuffer()));
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `tai-lieu-an-danh.${format}`;  // not the original name: it often contains the person's name
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+    note(kept === false ? "File gốc có phần không giữ lại an toàn được (hộp chữ, hình có chữ…): đã tạo file Word mới với đầy đủ nội dung." : "");
+  } catch (err) {
+    note(`Không tạo được file (${err.message}).`);
+  } finally {
+    btn.disabled = !!att.rescanning;
+  }
 });
 
 function renderChip() {
@@ -446,6 +466,7 @@ on("#composer", "submit", async (e) => {
   const box = $("#messages");
   const userEl = box.children[box.children.length - 2], aiEl = box.lastElementChild;
   $("#sendBtn").disabled = true;
+  let draw = 0;
   const giveBack = () => {  // not answered: text and file go back to the composer, ready to send again
     if (!input.value) { input.value = text; autoGrow(); }
     if (att && !pending) { pending = att; renderChip(); }
@@ -455,7 +476,14 @@ on("#composer", "submit", async (e) => {
     await api.chat({ conversation_id: current.id, message: text, attachment_id: att?.attachment_id, overrides: att?.overrides }, (ev) => {
       if (ev.type === "meta") { current.id = ev.conversation_id; userMsg.masked = ev.masked_message; updateMessageEl(userEl, userMsg); }
       else if (ev.type === "provider") { aiMsg.provider = `${ev.name} · ${ev.model}`; updateMessageEl(aiEl, aiMsg); }
-      else if (ev.type === "delta") { aiMsg.masked += ev.text; updateMessageEl(aiEl, aiMsg); box.scrollTop = box.scrollHeight; }
+      else if (ev.type === "delta") {
+        aiMsg.masked += ev.text;
+        draw ||= requestAnimationFrame(() => {  // the answer arrives in many small pieces: paint once per frame
+          draw = 0;
+          if (aiMsg.streaming) updateMessageEl(aiEl, aiMsg);
+          box.scrollTop = box.scrollHeight;
+        });
+      }
       else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); lastPayload = ev.payload; renderInspector(); }
       else if (ev.type === "error") {
         aiMsg.error = ev.message;
@@ -503,8 +531,10 @@ function setWarn(sel, html) {
   const box = $(sel);
   if (!box) return;
   box.hidden = !html;
-  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }  // keep the button alive between progress ticks
+  setHtml(box, html);
 }
+/** Only touch the DOM when something changed: cheap on every progress tick, and a button under the pointer stays alive. */
+function setHtml(box, html) { if (box.vgHtml !== html) { box.vgHtml = html; box.innerHTML = html; } }
 function renderScanWarn() {
   if (MODE !== "local" || !cfg.runtime) return;
   // composer: the next message (and its file) would leave without the LLM layer having looked at it
@@ -572,19 +602,61 @@ function showBlocked(reason) {
   $("#blockedDlg").showModal();
 }
 
-async function scanFile(file, mode, signal) {
+async function scanFile(file, mode, signal, onStep) {
   await apiReady;
-  return api.scan(file, mode, current.id, signal);
+  return api.scan(file, mode, current.id, signal, onStep);
+}
+
+// ---------------------------------------------------------------- progress of a file being read and scanned
+let job = null;  // {controller, stage, ...} of the file being worked on
+const STAGES = {  // [text, share of the bar before it, its own share]; a stage that says nothing about its length just pulses
+  start: ["Đang chuẩn bị…", 0, 5], upload: ["Đang gửi tới máy chủ của bạn…", 5, 60], text: ["Đang đọc chữ trong file", 5, 55],
+  ner: ["AI đang tìm tên người, địa chỉ", 60, 38], detect: ["Đang quét dữ liệu nhạy cảm", 60, 38],
+};
+function setJob(stage, done = 0, total = 0) {
+  if (!job) return;
+  const [text, from, share] = STAGES[stage] || STAGES.detect;
+  const pct = Math.round(from + (total ? (share * done) / total : 0));
+  const box = $("#scanJob");
+  if (box.hidden) {
+    box.hidden = false;
+    box.innerHTML = `<div class="row">${icon("file-text")} <b>${esc(job.name)}</b><span class="stage"></span><button type="button" class="ghost-btn">Hủy</button></div>
+      <div class="bar" role="progressbar" aria-label="Tiến trình xử lý file" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="sr-only" role="status"></div>`;
+    box.querySelector("button").onclick = () => job?.controller.abort();
+  }
+  const count = total > 1 ? ` ${done}/${total}` : "";
+  box.querySelector(".stage").textContent = `${text}${count} · ${pct}%`;
+  if (job.stage !== stage) box.querySelector("[role=status]").textContent = text;  // announced once per stage
+  job.stage = stage;
+  const bar = box.querySelector(".bar");
+  bar.setAttribute("aria-valuenow", pct);
+  bar.classList.toggle("pulse", !total);
+  bar.firstElementChild.style.transform = `scaleX(${Math.max(pct, 4) / 100})`;
+}
+function endJob(mine) {
+  if (job !== mine) return;
+  job = null;
+  $("#scanJob").hidden = true;
 }
 
 async function handleFile(file) {
   if (!file) return;
-  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) return showBlocked("Chỉ hỗ trợ file PDF.");
-  $("#attachBtn").disabled = true;
+  job?.controller.abort();  // a newer file replaces the one still being read
+  const mine = job = { name: file.name, controller: new AbortController() };
+  $("#scanJob").hidden = true;
+  setJob("start");
+  const aborted = new Promise((_, no) => mine.controller.signal.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))));
   let fast;
-  try { fast = await scanFile(file, "fast"); }
-  catch (err) { return showBlocked(`Không kiểm tra được file (${err.message}), nên không gửi.`); }
-  finally { $("#attachBtn").disabled = false; }
+  try {
+    fast = await Promise.race([aborted, scanFile(file, "fast", mine.controller.signal, (s) => {
+      if (job !== mine) return;
+      setJob(s.layer, s.done, s.total);
+      if (s.layer === "text" && s.done === s.total) setJob("detect");
+    })]);
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    return showBlocked(`Không kiểm tra được file (${err.message}), nên không gửi.`);
+  } finally { endJob(mine); }
   if (fast.blocked) return showBlocked(fast.reason);
   current.id = fast.conversation_id;
   save();
@@ -595,7 +667,7 @@ async function handleFile(file) {
     setDeepBar("running", "AI đang phân tích ngữ cảnh…");
     renderModelWait();
     renderScanWarn();  // a deep scan is running now: offer to wait for it
-    scanFile(file, "deep", review.controller.signal)
+    scanFile(file, "deep", review.controller.signal, onDeepStep(review))
       .then((deep) => mergeDeep(deep))
       .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `Lỗi phân tích sâu: ${err.message}`); });
   } else {
@@ -619,12 +691,19 @@ function rememberRaw(data) {
   knownRaw.set(current.key, set);
 }
 
-function setDeepBar(cls, text, ic = "brain") {
+function setDeepBar(cls, text, ic = "brain", pct = null) {
   const bar = $("#deepBar");
   bar.hidden = false;
   bar.className = `deep-bar ${cls}`;
-  bar.innerHTML = icon(ic) + " " + esc(text);
+  setHtml(bar, `<span>${icon(ic)} ${esc(text)}${pct != null && pct > 0 ? ` <b>${pct}%</b>` : ""}</span>` +
+    (cls === "running" ? `<span class="bar${pct ? "" : " pulse"}"><i style="transform:scaleX(${Math.max(pct || 0, 4) / 100})"></i></span>` : ""));
 }
+/** The LLM reads the document in pieces: show how far it is. */
+const onDeepStep = (r) => (s) => {
+  if (s.layer !== "llm" || review !== r || !r.controller) return;
+  r.deepPct = Math.round((100 * s.done) / s.total);
+  renderModelWait();
+};
 
 /** Swap in a newer scan of the same file, keeping the user's review decisions that still apply. */
 function applyScan(d) {
@@ -640,6 +719,7 @@ function mergeDeep(deep, rescan = false) {
   if (deep.blocked) return setDeepBar("", `${deep.reason}`);
   applyScan(deep);
   review.controller = null;
+  review.deepPct = null;
   const secs = ((performance.now() - review.deepStarted) / 1000).toFixed(1);
   if (deep.mode === "deep") setDeepBar("", `Đã phân tích ngữ cảnh${rescan ? " (tự quét lại khi LLM sẵn sàng)" : ""}: +${review.newIds.size} mục mới (${secs}s)`);
   else if (rescan) setDeepBar("", `NER vừa sẵn sàng: đã quét lại, +${review.newIds.size} mục mới`, "bot");
@@ -670,9 +750,10 @@ function renderReview() {
   review.text = d.pages.join("\n\n");
   review.lineStarts = [0];
   for (let i = review.text.indexOf("\n"); i >= 0; i = review.text.indexOf("\n", i + 1)) review.lineStarts.push(i + 1);
+  review.lines = review.segs = null;
   const ents = effectiveEntities();
   const masked = ents.filter(isMasked);
-  $("#reviewSub").textContent = `${d.pages.length} trang · ${masked.length} thông tin nhạy cảm sẽ được che · ${d.mode === "deep" ? "quét sâu" : "quét nhanh"} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
+  $("#reviewSub").textContent = `${d.pages.length} ${/\.(xlsx)$/i.test(review.file.name) ? "bảng" : /\.pptx$/i.test(review.file.name) ? "slide" : "trang"} · ${masked.length} thông tin nhạy cảm sẽ được che · ${d.mode === "deep" ? "quét sâu" : "quét nhanh"} (${d.layers.map((l) => SOURCES[l]?.name || l).join(" + ")}) trong ${d.took_ms} ms`;
   $("#scanMode").className = `mode-pill ${d.mode === "deep" ? "deep" : "fast"}`;
   $("#scanMode").innerHTML = modeText(d.mode) + (d.mode !== "deep" && review.controller ? " · quét sâu đang chạy" : "");
   $("#scanMode").title = d.mode === "deep" ? "Đã có lớp LLM đọc ngữ cảnh (bệnh án, thu nhập, tên gọi tắt…)"
@@ -689,13 +770,15 @@ function renderReview() {
   $("#labelChips").innerHTML = Object.entries(counts).map(([l, n]) => `<span class="chip lb-${l}">${l} ×${n}</span>`).join("");
 
   // original text with highlights; data-s carries the text offset of each segment (used for selection -> offsets)
-  const cuts = new Set(d.page_starts.slice(1));
-  let html = "", pos = 0;
+  const cuts = d.page_starts;  // ascending; cuts[0] = 0
+  let html = "", pos = 0, cut = 1;
   const plain = (s, e) => {
     let a = s;
-    for (const c of [...cuts].filter((c) => c > s && c <= e).sort((x, y) => x - y)) {
+    for (; cut < cuts.length && cuts[cut] <= e; cut++) {
+      const c = cuts[cut];
+      if (c <= s) continue;
       if (c > a) html += `<span data-s="${a}">${esc(review.text.slice(a, c))}</span>`;
-      html += `<span class="page-break" data-page="${d.page_starts.indexOf(c) + 1}"></span>`;
+      html += `<span class="page-break" data-page="${cut + 1}"></span>`;
       a = c;
     }
     if (e > a) html += `<span data-s="${a}">${esc(review.text.slice(a, e))}</span>`;
@@ -736,6 +819,7 @@ function refreshPreview() {
       const pageAt = new Map(review.data.page_starts.slice(1).map((s, k) => [review.lineStarts.indexOf(s), k + 2]));
       $("#previewView").innerHTML = p.masked_preview.split("\n").map((l, i) => (pageAt.has(i) ? `<span class="page-break" data-page="${pageAt.get(i)}"></span>` : "") +
             `<div class="ln">${l ? pills(esc(l)) : "&#8203;"}</div>`).join("");
+      review.lines = null;
       syncScroll($("#origView"), $("#previewView"));
     } catch (err) {
       $("#previewView").innerHTML = `<p class="err">${esc(err.message)}</p>`;
@@ -750,7 +834,7 @@ let syncDriven = null;  // pane we just scrolled programmatically; its own scrol
 
 function origLineTop(i) {
   const pane = $("#origView"), offset = review.lineStarts[i];
-  const segs = pane.querySelectorAll("[data-s]");
+  const segs = review.segs ??= pane.querySelectorAll("[data-s]");
   let lo = 0, hi = segs.length - 1;
   while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (Number(segs[mid].dataset.s) <= offset) lo = mid; else hi = mid - 1; }
   const el = segs[lo], node = el && el.firstChild;
@@ -764,7 +848,7 @@ function origLineTop(i) {
 }
 
 function syncScroll(from, to) {
-  const lines = $("#previewView").querySelectorAll(".ln");
+  const lines = review.lines ??= $("#previewView").querySelectorAll(".ln");
   const n = review.lineStarts.length;
   let target;
   if (from.scrollTop <= 0) {
@@ -790,9 +874,11 @@ function syncScroll(from, to) {
 }
 
 for (const [from, to] of [["#origView", "#previewView"], ["#previewView", "#origView"]]) {
+  let queued = false;
   $(from).addEventListener("scroll", () => {
-    if (!review || syncDriven === $(from)) return;
-    syncScroll($(from), $(to));
+    if (!review || syncDriven === $(from) || queued) return;
+    queued = true;
+    requestAnimationFrame(() => { queued = false; if (review && syncDriven !== $(from)) syncScroll($(from), $(to)); });
   }, { passive: true });
 }
 
@@ -827,7 +913,7 @@ function rescanOpen() {
     r.deepStarted = performance.now();
     setDeepBar("running", `${mode === "deep" ? "LLM" : "NER"} vừa sẵn sàng: đang quét lại…`, "refresh-cw");
     renderReview();
-    scanFile(r.file, mode, r.controller.signal)
+    scanFile(r.file, mode, r.controller.signal, onDeepStep(r))
       .then((d) => { if (review === r) mergeDeep(d, true); })
       .catch((err) => { if (err.name !== "AbortError") setDeepBar("", `Lỗi khi quét lại: ${err.message}`); });
   }
@@ -924,7 +1010,7 @@ $("#confirmReview").addEventListener("click", () => {
   pending = {
     attachment_id: review.data.attachment_id, overrides: overrides(false), filename: review.file.name,
     count: effectiveEntities().filter(isMasked).length, fastOnly: !!review.controller,
-    file: review.file, mode: review.data.mode, layers: review.data.layers,
+    file: review.file, pages: review.data.pages, mode: review.data.mode, layers: review.data.layers,
   };
   $("#reviewDlg").close();
   renderChip();

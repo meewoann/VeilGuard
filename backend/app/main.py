@@ -4,7 +4,6 @@ import json
 import logging
 import os
 import time
-import unicodedata
 import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
@@ -19,10 +18,10 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app import ai_llm, ai_ner, assistant, config, pii
+from app import ai_llm, ai_ner, assistant, config, docs, pii
 from app.entity import Entity
 from app.mask import VAULTS, Vault, apply_overrides
-from app.pdf import PdfError, extract_text
+from app.pdf import PdfError, clean
 
 log = logging.getLogger("veilguard")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -124,7 +123,7 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
     if len(data) > config.MAX_UPLOAD_BYTES:
         return {"blocked": True, "reason": f"File quá lớn (> {config.MAX_UPLOAD_BYTES // 2**20} MB)"}
     try:
-        pages = extract_text(data)
+        pages = await run_in_threadpool(docs.extract, file.filename or "", data)
     except PdfError as e:
         log.info("scan blocked: %s", e)
         return {"blocked": True, "reason": str(e)}
@@ -197,8 +196,11 @@ def _attachment_entities(attachment_id: str, overrides: dict | None, conversatio
 def preview(req: PreviewIn):
     """Exactly what the AI would see for this attachment after the user's review (vault is not consumed)."""
     att, ents = _attachment_entities(req.attachment_id, req.overrides)
-    masked = copy.deepcopy(VAULTS[att["conversation_id"]]).mask(att["text"], ents)
-    return {"masked_preview": masked, "count": len(ents)}
+    vault = copy.deepcopy(VAULTS[att["conversation_id"]])
+    masked = vault.mask(att["text"], ents)
+    # spans: where each placeholder goes in the original text, so the page can export the masked document in any format
+    spans = [[e.start, e.end, vault.placeholder(e.label, e.text, e.ref)] for e in sorted(ents, key=lambda e: e.start)]
+    return {"masked_preview": masked, "count": len(ents), "spans": spans}
 
 
 class ChatIn(BaseModel):
@@ -212,7 +214,7 @@ class ChatIn(BaseModel):
 async def chat(req: ChatIn):
     """Mask everything server-side (document + typed text), verify nothing known leaks, then stream the simulated
     AI's reply as NDJSON: meta -> delta* -> done{masked, display, payload} (or error)."""
-    message = unicodedata.normalize("NFC", req.message).strip()
+    message = clean(req.message).strip()
     att, doc_ents = (None, [])
     if req.attachment_id:
         att, doc_ents = _attachment_entities(req.attachment_id, req.overrides, req.conversation_id)

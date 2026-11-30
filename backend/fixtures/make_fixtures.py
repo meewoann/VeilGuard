@@ -4,6 +4,7 @@ Generated files are gitignored; tests/conftest.py rebuilds them at the start of 
 Manual run: .venv/bin/python backend/fixtures/make_fixtures.py
 """
 import json
+import sys
 from pathlib import Path
 
 import pymupdf
@@ -13,6 +14,9 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
+sys.path.insert(0, str(Path(__file__).parent))
+import make_office  # noqa: E402
 
 OUT = Path(__file__).parent
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -212,6 +216,7 @@ def protected_pdf(path: Path):
 
 
 def build():
+    make_office.build(OUT)
     write_pdf(OUT / "hop_dong_tin_dung.pdf", CONTRACT)
     write_pdf(OUT / "ho_so_nhan_su.pdf", HR)
     write_pdf(OUT / "bao_cao_khong_nhay_cam.pdf", REPORT)
