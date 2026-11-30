@@ -1,6 +1,6 @@
 # VeilGuard
 
-Gateway chặn file PDF trước khi chúng tới các nền tảng AI. **AI chạy ngay trên máy** tự tìm dữ liệu nhạy cảm, thay bằng mã (`Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`), rồi chỉ gửi bản ẩn danh. Người dùng vẫn nhờ AI giải quyết được việc, còn dữ liệu thật không rời khỏi máy.
+Gateway chặn tài liệu (PDF, Word, Excel, PowerPoint, văn bản) trước khi chúng tới các nền tảng AI. **AI chạy ngay trên máy** tự tìm dữ liệu nhạy cảm, thay bằng mã (`Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`), rồi chỉ gửi bản ẩn danh. Người dùng vẫn nhờ AI giải quyết được việc, còn dữ liệu thật không rời khỏi máy.
 
 Repo kèm một giao diện chat để demo. Bản web chat với **AI thật qua proxy Cloudflare**, chỉ gửi bản đã ẩn danh (xem [Chat proxy](#chat-proxy)). Bản server Python (`?api=server`) và `?assistant=echo|local` dùng **AI giả lập**, không gọi dịch vụ nào.
 
@@ -90,6 +90,20 @@ Số lần gửi khi chưa quét sâu: mở `/dpo`, nhập mã truy cập demo.
 Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): chỉ cần in link https://veilguard.pages.dev/chat. Khi bật lại mã, dùng câu:
 
 > Mở https://veilguard.pages.dev/chat, gửi tin nhắn đầu tiên. Khi hiện ô **“Mã truy cập demo”**, nhập mã: `____________` (mã do người tổ chức điền; chỉ cần nhập một lần cho mỗi tab).
+
+## Định dạng file
+
+| | Định dạng |
+|---|---|
+| Đưa vào | PDF có lớp chữ · Word `.docx` · Excel `.xlsx` · PowerPoint `.pptx` · `.txt` `.md` `.csv` `.tsv` `.json` `.log` `.xml` (UTF-8 hoặc UTF-16) · tối đa 20 MB |
+| Xuất ra (trang Ẩn danh) | `.docx` · `.pdf` · `.txt` · `.md`; file bảng thêm `.xlsx` · `.csv`. Mặc định là định dạng của file gốc |
+| Bị chặn | PDF scan, file có mật khẩu, `.doc` `.xls` `.ppt` đời cũ, file chỉ có ảnh, file hỏng, định dạng khác |
+
+- Word đọc cả đầu trang, chân trang, chú thích, nhận xét, hộp chữ. Excel đọc mọi sheet (kể cả sheet ẩn), ngày tháng đổi về `dd/mm/yyyy`.
+- Xuất Word từ Word **giữ định dạng gốc** (kiểu chữ, bảng, đầu trang) và bỏ metadata, nhận xét, chữ đã xoá, ảnh, liên kết, tên người sửa.
+  File tạo ra được đọc lại và so với bản đã che; không khớp thì tạo file Word mới chỉ có chữ, và giao diện nói rõ.
+- Xuất PDF và Excel là file mới dựng từ bản đã che, không giữ bố cục gốc. Tên file tải về không lấy tên file gốc (hay chứa tên người).
+- Giới hạn: ô Excel dạng số làm mất số 0 ở đầu (CCCD còn 11 số) thì rule không nhận ra, trừ khi ô có định dạng `000…`.
 
 ## Kịch bản demo 3 phút
 
