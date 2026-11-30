@@ -52,6 +52,7 @@ Lúc quét sâu trên GPU: 2/520 khung hình quá 34 ms.
 | Thời gian tải ở 10 MB/s | ~6 phút | **~37 s** |
 | Nạp lại từ máy · mở lại trang có đủ 2 model | 6,8 s · 8,6 s | **1,7 s · 3,0 s** |
 | Quét sâu hợp đồng 2 trang · hồ sơ 1 trang | 28 s · 12 s | **6,6 s · 1,8 s** |
+| Lần đầu thật qua Internet (profile trắng): có kết quả quét sâu | 414 s | **91 s** |
 | VRAM · RAM (tổng RSS) | 6,8 · 9,9 GB | **1,3 · 6,9 GB** |
 
 - Model do chính site phục vụ (mảnh < 25 MiB): CSP không còn cho gọi Hugging Face. 4 mảnh song song, mảnh lỗi tải lại một mình.
