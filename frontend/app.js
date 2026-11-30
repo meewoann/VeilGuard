@@ -476,9 +476,7 @@ on("#composer", "submit", async (e) => {
 // ---------------------------------------------------------------- access code for the chat proxy (this tab only)
 const CODE_KEY = "veilguard.code";
 async function askCode(wrong) {
-  let saved = null;
-  try { saved = sessionStorage.getItem(CODE_KEY); if (wrong) sessionStorage.removeItem(CODE_KEY); } catch { /* blocked storage */ }
-  if (saved && !wrong) return saved;
+  if (wrong) try { sessionStorage.removeItem(CODE_KEY); } catch { /* blocked storage */ }
   const dlg = $("#codeDlg");
   $("#codeError").hidden = !wrong;
   $("#codeInput").value = "";
@@ -487,6 +485,7 @@ async function askCode(wrong) {
   await new Promise((r) => dlg.addEventListener("close", r, { once: true }));
   return dlg.returnValue === "ok" ? $("#codeInput").value.trim() || null : null;
 }
+askCode.saved = () => { try { return sessionStorage.getItem(CODE_KEY); } catch { return null; } };
 askCode.accepted = (code) => { try { sessionStorage.setItem(CODE_KEY, code); } catch { /* asked again next time */ } };
 
 // ---------------------------------------------------------------- "not deep-scanned yet" warning + wait, then send

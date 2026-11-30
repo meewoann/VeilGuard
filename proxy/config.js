@@ -28,6 +28,7 @@ export function settings(env) {
         return { id, ...p, extra, baseUrl: env[`${up}_BASE_URL`] || p.baseUrl, model, key: env[p.keyVar] };
       }).filter((p) => p.key),
     accessCode: env.DEMO_ACCESS_CODE || "",
+    requireCode: env.REQUIRE_ACCESS_CODE !== "0",  // chat only; the DPO page always needs the code
     origins: (env.ALLOWED_ORIGINS || "https://veilguard.pages.dev").split(",").map((s) => s.trim()),
     allowLocalhost: env.ALLOW_LOCALHOST === "1",  // .dev.vars only
     ratePerHour: num(env.RATE_LIMIT_PER_HOUR, 30),

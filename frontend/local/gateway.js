@@ -139,15 +139,14 @@ const CHAT_IDLE_MS = 60_000;
 async function askProxy(payload, scan, askCode, onEvent) {
   const body = JSON.stringify({ messages: payload.messages, scan });
   let res, err = null;
-  for (let wrong = false; ; wrong = true) {
-    const code = await askCode(wrong);  // null = the user closed the dialog
-    if (!code) throw new ChatError("Cần mã truy cập demo để chat");
-    try { res = await fetch(PROXY, { method: "POST", headers: { "Content-Type": "application/json", "X-Access-Code": code }, body }); }
+  // first try with the saved code or none: the proxy says whether it wants one
+  for (let code = askCode.saved(); ; ) {
+    try { res = await fetch(PROXY, { method: "POST", headers: { "Content-Type": "application/json", ...(code && { "X-Access-Code": code }) }, body }); }
     catch { throw new ChatError("Không kết nối được máy chủ chat, hãy kiểm tra mạng rồi thử lại"); }
     err = res.ok ? null : await res.json().catch(() => ({}));
-    if (err?.error === "bad_code") continue;
-    if (res.ok) askCode.accepted(code);
-    break;
+    if (err?.error !== "bad_code") { if (res.ok && code) askCode.accepted(code); break; }
+    code = await askCode(!!code);  // null = the user closed the dialog
+    if (!code) throw new ChatError("Cần mã truy cập demo để chat");
   }
   if (err) {
     const wait = Math.ceil(Number(res.headers.get("retry-after")) / 60);

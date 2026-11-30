@@ -69,6 +69,7 @@ Chạy trên máy: `cp .dev.vars.example .dev.vars`, điền key, mã và `ALLOW
 | Muốn đổi | Sửa trong `wrangler.toml` `[vars]`, rồi `make deploy` |
 |---|---|
 | Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "openrouter,nemotron,groq,cerebras,gemini"` |
+| Chat có hỏi mã truy cập hay không | `REQUIRE_ACCESS_CODE` (`"0"` = mở cho mọi người, đang dùng; `"1"` = hỏi `DEMO_ACCESS_CODE`). Trang `/dpo` luôn cần mã |
 | Lượt mỗi IP mỗi giờ (cả lớp sau một NAT dùng chung) | `RATE_LIMIT_PER_HOUR` (30) |
 | Độ dài input / output | `MAX_INPUT_CHARS` (24000) · `MAX_OUTPUT_TOKENS` (2048) |
 | Model hoặc endpoint | `GROQ_MODEL`, `GROQ_BASE_URL` (tương tự `OPENROUTER_`, `NEMOTRON_`, `CEREBRAS_`, `GEMINI_`); mặc định ở `proxy/config.js` |
@@ -85,6 +86,8 @@ Số lần gửi khi chưa quét sâu: mở `/dpo`, nhập mã truy cập demo.
 | `make web-serve` + `.dev.vars`, rồi chat tay | Key, model id và hạn mức của từng nhà cung cấp | **Cần** |
 
 ### Câu cho hướng dẫn A4
+
+Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): chỉ cần in link https://veilguard.pages.dev/chat. Khi bật lại mã, dùng câu:
 
 > Mở https://veilguard.pages.dev/chat, gửi tin nhắn đầu tiên. Khi hiện ô **“Mã truy cập demo”**, nhập mã: `____________` (mã do người tổ chức điền; chỉ cần nhập một lần cho mỗi tab).
 
