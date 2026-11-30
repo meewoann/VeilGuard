@@ -37,8 +37,9 @@ const serverApi = {
 let api = null;
 const apiReady = (MODE === "server" ? Promise.resolve(serverApi)
   : import("./local/gateway.js").then((m) => m.createGateway({
-    assistant: new URLSearchParams(location.search).get("assistant") || "echo",
-    onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); onLayersChanged(); },
+    assistant: ["echo", "local"].find((a) => a === new URLSearchParams(location.search).get("assistant")) || "proxy",
+    askCode,
+    onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); onLayersChanged(); renderScanWarn(); },
   }))).then((a) => (api = a));
 const LABELS = ["Customer", "IdentityNumber", "Phone", "Email", "BankAccount", "TaxCode", "Address",
   "DateOfBirth", "Health", "Income", "Sensitive"];
@@ -77,6 +78,7 @@ const store = {
 let convs = store.load();
 let current = null;
 let cfg = {};
+let review = null;           // document in the review dialog
 let pending = null;          // reviewed attachment waiting to be sent with the next message
 let lastPayload = null;
 const knownRaw = new Map();  // conversation key -> Set of raw values seen in its scans (for the inspector check)
@@ -124,6 +126,7 @@ async function loadConfig() {
     return;
   }
   renderStatus();
+  renderScanWarn();
   if (MODE === "local") onGpuState();
 }
 
@@ -230,8 +233,8 @@ function renderStatus() {
     `<span class="badge ${det[0]}" title="Lớp phát hiện đang chạy">${esc(det[1])}</span>`,
     ...(local ? [modelRow("ner"), modelRow("llm"), preload, storageRow()] : []),
     `<span class="badge ${gpu[0]}">${esc(gpu[1])}</span>`,
-    DEBUG ? `<span class="badge ok" title="AI nhận tin nhắn là AI giả lập, không có dịch vụ AI thật nào">AI giả lập: ${esc(cfg.assistant)}</span>` : "",
-    local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt">Chạy trên máy bạn: tài liệu không rời trình duyệt</span>`
+    DEBUG ? `<span class="badge ok" title="Bên trả lời chat">Chat: ${esc(cfg.assistant)}</span>` : "",
+    local ? `<span class="badge ok" title="Tài liệu được đọc, quét và che ngay trong trình duyệt. Chat chỉ gửi bản đã ẩn danh">Chạy trên máy bạn: bản gốc không rời trình duyệt</span>`
       : `<span class="badge ${cfg.hf_offline ? "ok" : "mid"}">${cfg.hf_offline ? "Offline, không gọi mạng" : "HF online"}</span>`,
   ].join("");
 }
@@ -359,7 +362,7 @@ function updateMessageEl(el, m) {
   const body = m.error ? `<p class="err">${icon("triangle-alert")} ${esc(m.error)}</p>`
     : real ? `<div class="real-note">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
     : md(m.masked || "");
-  el.innerHTML = `<div class="who">${icon("bot")} AI giả lập</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
+  el.innerHTML = `<div class="who">${icon("bot")} ${esc(m.provider || (m.proxy ? "AI" : "AI giả lập"))}</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
     (m.display != null ? `<div class="actions"><button type="button" class="reveal" aria-pressed="${!!m.showReal}">${icon(real ? "eye-off" : "eye")} ${real ? "Ẩn dữ liệu thật" : "Hiện dữ liệu thật"}</button></div>` : "");
   const btn = el.querySelector(".reveal");
   if (btn) btn.onclick = () => { m.showReal = !m.showReal; updateMessageEl(el, m); };
@@ -368,6 +371,7 @@ function updateMessageEl(el, m) {
 // ---------------------------------------------------------------- composer
 const input = $("#input");
 on("#input", "input", autoGrow);
+on("#input", "input", () => api?.loadNer?.(), { once: true });  // typed names need the NER before they leave
 on("#input", "keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); }
 });
@@ -415,6 +419,7 @@ on("#saveResult", "click", () => {
 
 function renderChip() {
   if (!CHAT) return renderResult();
+  renderScanWarn();
   const box = $("#attachChip");
   box.hidden = !pending;
   if (!pending) return;
@@ -427,6 +432,7 @@ on("#composer", "submit", async (e) => {
   e.preventDefault();
   const text = input.value.trim();
   if ((!text && !pending) || $("#sendBtn").disabled) return;
+  waitSend = false;
   const att = pending;
   pending = null;
   renderChip();
@@ -434,28 +440,91 @@ on("#composer", "submit", async (e) => {
   autoGrow();
   if (current.title === "Cuộc trò chuyện mới") current.title = (text || att.filename).slice(0, 48);
   const userMsg = { role: "user", text, chip: att && { filename: att.filename, count: att.count, mode: att.mode } };
-  const aiMsg = { role: "ai", masked: "", display: null, streaming: true };
+  const aiMsg = { role: "ai", masked: "", display: null, streaming: true, proxy: cfg.assistant === "proxy" };
   current.messages.push(userMsg, aiMsg);
   renderMessages();
   const box = $("#messages");
   const userEl = box.children[box.children.length - 2], aiEl = box.lastElementChild;
   $("#sendBtn").disabled = true;
+  const giveBack = () => {  // not answered: text and file go back to the composer, ready to send again
+    if (!input.value) { input.value = text; autoGrow(); }
+    if (att && !pending) { pending = att; renderChip(); }
+  };
   try {
     await apiReady;
     await api.chat({ conversation_id: current.id, message: text, attachment_id: att?.attachment_id, overrides: att?.overrides }, (ev) => {
       if (ev.type === "meta") { current.id = ev.conversation_id; userMsg.masked = ev.masked_message; updateMessageEl(userEl, userMsg); }
+      else if (ev.type === "provider") { aiMsg.provider = `${ev.name} · ${ev.model}`; updateMessageEl(aiEl, aiMsg); }
       else if (ev.type === "delta") { aiMsg.masked += ev.text; updateMessageEl(aiEl, aiMsg); box.scrollTop = box.scrollHeight; }
       else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); lastPayload = ev.payload; renderInspector(); }
-      else if (ev.type === "error") aiMsg.error = ev.message;
+      else if (ev.type === "error") {
+        aiMsg.error = ev.message;
+        if (ev.retry) giveBack();
+      }
     });
   } catch (err) {
     aiMsg.error = err.message;
+    giveBack();
   } finally {
     aiMsg.streaming = false;
     updateMessageEl(aiEl, aiMsg);
     $("#sendBtn").disabled = false;
     save();
   }
+});
+
+// ---------------------------------------------------------------- access code for the chat proxy (this tab only)
+const CODE_KEY = "veilguard.code";
+async function askCode(wrong) {
+  let saved = null;
+  try { saved = sessionStorage.getItem(CODE_KEY); if (wrong) sessionStorage.removeItem(CODE_KEY); } catch { /* blocked storage */ }
+  if (saved && !wrong) return saved;
+  const dlg = $("#codeDlg");
+  $("#codeError").hidden = !wrong;
+  $("#codeInput").value = "";
+  dlg.returnValue = "";
+  dlg.showModal();
+  await new Promise((r) => dlg.addEventListener("close", r, { once: true }));
+  return dlg.returnValue === "ok" ? $("#codeInput").value.trim() || null : null;
+}
+askCode.accepted = (code) => { try { sessionStorage.setItem(CODE_KEY, code); } catch { /* asked again next time */ } };
+
+// ---------------------------------------------------------------- "not deep-scanned yet" warning + wait, then send
+let waitSend = false;    // composer: send by itself once the deep scan has covered what is about to leave
+const missed = (hasNer) => `${hasNer ? "" : "tên người, "}bệnh án, thu nhập có thể chưa được che`;
+
+function scanWarnHtml(hasNer, waiting, canWait, id) {
+  const t = cfg.llm === "loading" ? loadText("llm") : null;
+  return `<span>${icon("triangle-alert")} <b>Chưa quét sâu:</b> ${missed(hasNer)}. ` +
+    `Bôi đen đoạn cần giấu trong bản xem lại để tự che.${t ? `<br>Qwen3-4B ${esc(t.text)}` : ""}</span>` +
+    (t ? `<progress max="100" value="${t.pct}" aria-label="Tải Qwen3-4B"></progress>` : "") +
+    (canWait ? `<button type="button" id="${id}" class="ghost-btn" aria-pressed="${waiting}">${waiting ? "Đang đợi quét sâu… (bấm để huỷ)" : "Đợi quét sâu xong rồi gửi"}</button>` : "");
+}
+function setWarn(sel, html) {
+  const box = $(sel);
+  if (!box) return;
+  box.hidden = !html;
+  if (box.dataset.html !== html) { box.dataset.html = html; box.innerHTML = html; }  // keep the button alive between progress ticks
+}
+function renderScanWarn() {
+  if (MODE !== "local" || !cfg.runtime) return;
+  // composer: the next message (and its file) would leave without the LLM layer having looked at it
+  const ready = cfg.llm === "ready" && (!pending || (pending.mode === "deep" && !pending.rescanning));
+  const hasNer = cfg.ner === "ready" && (!pending || pending.layers?.includes("ner"));
+  if (CHAT) {
+    if (cfg.llm === "unavailable") waitSend = false;
+    setWarn("#scanWarn", ready || cfg.assistant !== "proxy" ? "" : scanWarnHtml(hasNer, waitSend, cfg.llm === "loading" || !!pending?.rescanning, "waitSend"));
+    if (waitSend && ready) $("#composer").requestSubmit();
+  }
+  // review dialog
+  const d = review?.data;
+  if (d && $("#reviewDlg").open) setWarn("#reviewWarn", d.mode === "deep" ? "" : scanWarnHtml(d.layers.includes("ner"), review.waitDeep, !!review.controller, "waitDeep"));
+}
+on("#scanWarn", "click", (e) => {
+  if (!e.target.closest("#waitSend")) return;
+  if (!waitSend && !input.value.trim() && !pending) return input.focus();
+  waitSend = !waitSend;
+  renderScanWarn();
 });
 
 async function readNdjson(response, onEvent) {
@@ -499,8 +568,6 @@ function renderInspector() {
 }
 
 // ---------------------------------------------------------------- scan + review
-let review = null;
-
 function showBlocked(reason) {
   $("#blockedReason").textContent = reason;
   $("#blockedDlg").showModal();
@@ -543,6 +610,7 @@ function openReview(file, data) {
   $("#warnBox").hidden = true;
   renderReview();
   $("#reviewDlg").showModal();
+  renderScanWarn();
 }
 
 function rememberRaw(data) {
@@ -578,6 +646,8 @@ function mergeDeep(deep, rescan = false) {
   else setDeepBar("", "Phân tích sâu không hoàn tất, đang dùng kết quả quét nhanh");
   if (deep.warnings?.length) { $("#warnBox").hidden = false; $("#warnBox").textContent = deep.warnings.join(" · "); }
   renderReview();
+  if (review.waitDeep && deep.mode === "deep" && !$("#confirmReview").disabled) $("#confirmReview").click();  // newly found items are masked by default
+  review.waitDeep = false;
 }
 
 /** Entities as the server will apply them: user-added spans replace anything they overlap. */
@@ -649,6 +719,7 @@ function renderReview() {
   $("#simBanner").textContent = simulating ? `Chế độ mô phỏng: đang tắt lớp ${[...review.hidden].map((l) => SOURCES[l].name).join(", ")}. Phần tô đỏ "LỌT" sẽ bị gửi nguyên văn nếu thiếu lớp này.` : "";
   $("#confirmReview").disabled = simulating;
   $("#reviewHint").textContent = simulating ? "Bật lại mọi lớp phát hiện để gửi." : review.controller ? "Quét sâu chưa xong: tiếp tục bây giờ chỉ dùng kết quả quét nhanh." : "";
+  renderScanWarn();
   refreshPreview();
 }
 
@@ -839,6 +910,11 @@ $("#addBtn").addEventListener("click", () => {
   renderReview();
 });
 
+$("#reviewWarn").addEventListener("click", (e) => {
+  if (!e.target.closest("#waitDeep")) return;
+  review.waitDeep = !review.waitDeep;
+  renderScanWarn();
+});
 $("#cancelReview").addEventListener("click", () => $("#reviewDlg").close());
 $("#reviewDlg").addEventListener("close", () => {
   $("#addPopover").hidden = true;

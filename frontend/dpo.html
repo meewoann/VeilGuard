@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <!-- Same policy as _headers (Pages also applies it to the workers): fetches only to this site, the runtime CDN
+       and the model hub. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>DPO · VeilGuard</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:title" content="VeilGuard">
+  <meta property="og:description" content="Ẩn thông tin nhạy cảm trước khi gửi cho AI — xử lý ngay trên máy bạn">
+  <meta property="og:image" content="https://veilguard.pages.dev/assets/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#3b5bdb">
+  <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="anon">
+  <header class="anon-nav"><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28"><span>VeilGuard</span></a></header>
+  <main class="anon-main">
+    <h1>Bảng theo dõi DPO</h1>
+    <p class="muted">Chỉ là số đếm do proxy chat ghi (ngày theo giờ UTC): không có nội dung, không có địa chỉ IP.</p>
+    <form id="dpoForm" class="dpo-form"><input id="dpoCode" class="code-input" type="password" autocomplete="off" aria-label="Mã truy cập demo" placeholder="Mã truy cập demo" required><button class="primary-btn">Xem</button></form>
+    <p id="dpoError" class="err" role="alert"></p>
+    <section id="dpoData" hidden>
+      <p><strong id="dpoShallow" class="dpo-big">0</strong><br>lần gửi khi <b>chưa quét sâu</b> / <span id="dpoTotal">0</span> lần gửi</p>
+      <table class="dpo-table"><thead><tr><th>Ngày</th><th>Tổng</th><th>Quét sâu</th><th>Quét nhanh</th><th>Chỉ rules</th><th>Nhà cung cấp</th></tr></thead><tbody id="dpoRows"></tbody></table>
+    </section>
+  </main>
+</div>
+<script src="dpo.js"></script>
+</body>
+</html>

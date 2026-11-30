@@ -290,3 +290,16 @@ html:has(> .landing) { height: auto; background: #10394a; }
 .result header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .result #resultInfo { flex: 1; min-width: 200px; color: var(--muted); font-size: .9rem; }
 .result button:disabled { opacity: .45; cursor: not-allowed; }
+
+/* ---------------------------------------------------------------- chat proxy */
+.banner.scan-warn { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--fg); }
+.scan-warn > span { flex: 1; min-width: 220px; }
+.scan-warn .ic { color: var(--warn); }
+.scan-warn progress { width: 100%; height: 6px; accent-color: var(--accent); order: 3; }
+#scanWarn { max-width: 760px; width: calc(100% - 32px); margin: 0 auto 4px; }
+.code-input { flex: 1; min-width: 0; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
+#codeOk { order: 1; } /* first in the DOM so that Enter means OK */
+.dpo-form { display: flex; gap: 8px; max-width: 380px; margin: 16px auto; }
+.dpo-big { font-size: 48px; color: var(--warn); }
+.dpo-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
+.dpo-table th, .dpo-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
