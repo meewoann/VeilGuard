@@ -273,12 +273,14 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     };
   }
 
-  // Returning visitors: the models are already on disk, warm them up once the page has settled (NER first, it's small).
+  // Get the models going once the page has settled, NER first: from disk for returning visitors, else downloaded while the user is
+  // still choosing a file (~0.6 GB in all). Not on metered connections: there the first file starts it.
   idle(async () => {
     dropOldModels();
     loadPdfjs().catch(() => {});
-    if (source.ner === "disk") await load("ner").catch(() => {});
-    if (source.llm === "disk") await load("llm").catch(() => {});
+    const net = navigator.connection, metered = net?.saveData || net?.type === "cellular";
+    if (source.ner === "disk" || !metered) await load("ner").catch(() => {});
+    if (plan.llm && (source.llm === "disk" || !metered)) await load("llm").catch(() => {});
   });
 
   /** pii.detect in the worker. Deep = NER + LLM; if the LLM can't run, the NER result comes back with a warning. */

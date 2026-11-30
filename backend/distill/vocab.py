@@ -112,3 +112,23 @@ def money(r, lo=4, hi=95):
 def email(r, name):
     w = noaccent(name).split()
     return r.choice([f"{w[-1]}.{''.join(x[0] for x in w[:-1])}", "".join(w), f"{w[-1]}{r.randint(70, 999)}", f"{w[-1]}_{w[0]}{r.randint(1, 99)}", f"{w[0]}{w[-1]}.{r.randint(1970, 2005)}"]) + "@" + r.choice(DOM)
+
+# More wordings, as people actually write them (none of them is in the eval set)
+HEALTH += [h.strip() for h in """sốt cao liên tục 3 ngày; ho ra máu; đau ngực trái; khó thở khi gắng sức; chóng mặt, buồn nôn; mất trí nhớ ngắn hạn; nói ngọng; chậm phát triển ngôn ngữ; hay co giật; liệt hai chân; mất một mắt; cụt hai ngón tay;
+đi lại phải chống nạng; nằm liệt giường; phải thở máy; phải chạy thận; phải tiêm insulin hằng ngày; đang uống thuốc chống đông; đang hóa trị; vừa mổ ruột thừa; mới sinh mổ; có bầu 5 tháng; hiếm muộn 6 năm; đã triệt sản; từng phá thai; mãn kinh sớm;
+nghiện ma túy đá; nghiện thuốc lá nặng; nghiện game; hay lên cơn hoảng loạn; sang chấn tâm lý; stress sau chấn thương; tự ti, ngại giao tiếp; từng nhập viện tâm thần; bị xâm hại; suy dinh dưỡng thể thấp còi; thừa cân; tật khúc xạ; loạn thị; lé mắt; nhược thị;
+sâu răng hàm số 6; viêm nha chu; thủng màng nhĩ; viêm thanh quản; polyp mũi; ngưng thở khi ngủ; giãn phế quản; xẹp phổi; phổi có nốt mờ; tràn khí màng phổi; viêm cơ tim; hẹp van động mạch chủ; bệnh cơ tim giãn; block nhánh phải; suy van tĩnh mạch; phình động mạch chủ;
+thuyên tắc phổi; viêm tắc động mạch; phù nề hai chân; nhiễm giun đũa; nhiễm HP; viêm gan tự miễn; gan to; lách to; xuất huyết tiêu hóa; hẹp môn vị; tắc ruột; lồng ruột; táo bón mạn; hội chứng ruột kích thích; rò hậu môn; thoát vị bẹn; thận đa nang; sỏi bàng quang; tiểu đêm; tiểu buốt; tiểu ra máu;
+rối loạn cương dương; tinh trùng yếu; viêm âm đạo; u xơ tuyến vú; ung thư cổ tử cung; ung thư gan giai đoạn cuối; ung thư máu; u não; u đại tràng; khối u ác tính; di căn xương; tế bào bất thường; viêm khớp gối; tràn dịch khớp gối; đau vai gáy; gai cột sống; trượt đốt sống; hoại tử chỏm xương đùi;
+gãy xương quai xanh; rạn xương sườn; bong gân cổ chân; đứt gân gót; vỡ lá lách; vết thương hở vùng trán; bỏng nước sôi vùng ngực; chó cắn ở bắp chân; tai nạn mất sức lao động 35%; thương binh hạng 2/4; nhiễm chất độc da cam; khuyết tật trí tuệ; câm điếc; mù một mắt; teo cơ; loạn dưỡng cơ; đa xơ cứng; xơ cứng bì;
+viêm cột sống dính khớp; sốt thấp khớp; tan máu bẩm sinh; thiếu G6PD; rối loạn đông máu; hạ canxi máu; tăng axit uric; mỡ máu cao; đường huyết lúc đói 7,8; tiền đái tháo đường; kháng insulin; suy thượng thận; lùn tuyến yên; dậy thì sớm; chlamydia; sùi mào gà; herpes; viêm gan A; COVID-19; cúm A; bạch hầu; ho gà; dại; viêm não Nhật Bản; tan huyết sơ sinh;
+vàng da sơ sinh; sinh non 32 tuần; hở hàm ếch; tim bẩm sinh; dị tật bàn chân khoèo; nổi mẩn ngứa; nấm da; ghẻ; mụn trứng cá nặng; rụng tóc từng mảng; sẹo lồi; loét tì đè; nhiễm trùng vết mổ; sốc phản vệ; dị ứng đậu phộng; dị ứng sữa bò; dị ứng aspirin; không dung nạp lactose; say xe nặng; sợ độ cao; mắc bệnh hiểm nghèo; sức khỏe loại 4; không đủ sức khỏe làm việc trên cao""".replace("\n", " ").split(";") if h.strip()]
+
+_money = money
+
+
+def money(r, lo=4, hi=95):  # noqa: F811  (the plain formats above, plus spoken ones)
+    if r.random() < .75: return _money(r, lo, hi)
+    n, k = r.randint(3, 60), r.choice(["", " rưỡi"])
+    return r.choice([f"{n} triệu{k} một tháng", f"{n} triệu{k}/tháng", f"khoảng {n} triệu", f"{n}-{n + r.randint(1, 5)} triệu/tháng", f"{r.randint(120, 900)} nghìn một ngày", f"{r.randint(100, 800)}.000 đồng/ngày công", f"{n}tr{r.randint(1, 9)}", f"{n} củ/tháng",
+                     f"{r.randint(1, 9)} trăm nghìn mỗi ngày", f"{n * 10} triệu mỗi năm", f"{r.choice([600, 850, 1200, 1500, 2200, 3000])} USD/tháng", f"${r.randint(5, 60) * 100}", f"gross {n} triệu", f"{n} triệu net", f"hơn {n} triệu đồng"])
