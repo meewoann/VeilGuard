@@ -32,15 +32,26 @@ def page_of(starts: list[int], offset: int) -> int:
 def merge(cands: list[Entity]) -> list[Entity]:
     """Union of all layers. On overlap keep the span more layers agree on, then a specific label over the generic
     "Sensitive", then the longer span, then layer priority."""
+    by_label: dict[str, list[Entity]] = {}  # sorted by start, so overlaps are found without scanning every candidate
+    for c in sorted(cands, key=lambda c: c.start):
+        by_label.setdefault(c.label, []).append(c)
+    starts = {lb: [c.start for c in cs] for lb, cs in by_label.items()}
+    longest = {lb: max(c.end - c.start for c in cs) for lb, cs in by_label.items()}
+
     def agreeing(e: Entity) -> set[str]:  # keeps sources from an earlier merge when merging again
-        return {s for c in cands if c.label == e.label and c.overlaps(e) for s in (c.sources or (c.source,))}
+        lo = bisect.bisect_left(starts[e.label], e.start - longest[e.label])
+        hi = bisect.bisect_left(starts[e.label], e.end)
+        return {s for c in by_label[e.label][lo:hi] if c.overlaps(e) for s in (c.sources or (c.source,))}
 
     ranked = sorted(cands, key=lambda e: (-len(agreeing(e)), e.label == "Sensitive", -(e.end - e.start),
                                           -PRIORITY.get(e.source, 0), e.start))
-    accepted: list[Entity] = []
+    accepted: list[Entity] = []  # sorted and disjoint: only the two neighbours can overlap a newcomer
+    at: list[int] = []
     for e in ranked:
-        if not any(e.overlaps(a) for a in accepted):
-            accepted.append(e)
+        i = bisect.bisect_left(at, e.start)
+        if not any(e.overlaps(a) for a in accepted[max(i - 1, 0):i + 1]):
+            accepted.insert(i, e)
+            at.insert(i, e.start)
     # ponytail: a losing overlapping span of a *different* label may leave a few chars unmasked; extend
     # the winner to the union of overlaps if this ever shows up in the leak test.
     return sorted((replace(a, sources=tuple(sorted(agreeing(a)))) for a in accepted), key=lambda e: e.start)
@@ -61,13 +72,19 @@ def propagate(text: str, ents: list[Entity]) -> list[Entity]:
             full_names.setdefault(e.text.split()[-1].title(), e.ref or e.text)
 
     new: list[Entity] = []
+    places: dict[tuple, list] = {}  # (label, text) -> where else it stands
+    seen: set[tuple] = set()        # a repeated value is inferred once per place, however often it was found
     for e in ents:
         if e.label == "Customer" and len(e.text.split()) == 1 and e.text in full_names:
             e = replace(e, ref=full_names[e.text])  # NER found "Hương": same person as "Khổng Thị Lan Hương"
         new.append(e)
-        for s, t in _occurrences(text, e.text, e.label):
-            if (s, t) == (e.start, e.end):
+        key = (e.label, e.text)
+        if key not in places:
+            places[key] = list(_occurrences(text, *reversed(key)))
+        for s, t in places[key]:
+            if (s, t) == (e.start, e.end) or (e.label, s, t) in seen:
                 continue
+            seen.add((e.label, s, t))
             new.append(Entity(e.label, text[s:t], s, t, "propagated", e.score, ref=e.ref or e.text))
 
     for given, full in full_names.items():
