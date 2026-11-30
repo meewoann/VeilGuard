@@ -22,6 +22,16 @@ Cấu hình qua biến môi trường, xem `.env.example`. Đáng chú ý:
 - `VEILGUARD_MODELS=off`: chạy không cần GPU (chỉ lớp rules).
 - `VEILGUARD_CORS_ORIGINS`: dùng khi host `frontend/` ở chỗ khác. Lúc đó sửa thẻ `<meta name="veilguard-api">` trong `index.html`.
 
+## Bản trình duyệt: AI gì, nặng bao nhiêu
+
+| Model | Tải một lần | Chạy trên |
+|---|---|---|
+| NER tiếng Việt (ELECTRA) | 254 MB | CPU hoặc GPU |
+| Qwen3-0.6B fine-tune cho nhận diện PII | 359 MB (323 MB nếu GPU có f16) | WebGPU |
+
+Tải từ chính site, lưu lại trên máy; mở lại mất khoảng 3 giây. Không có WebGPU thì chỉ chạy NER + rules và giao diện nói rõ.
+Cách train, số liệu so với Qwen3-4B và giới hạn: [docs/step-6](docs/step-6-formats-progress-small-llm.md).
+
 ## Chat proxy
 
 ### Luồng dữ liệu

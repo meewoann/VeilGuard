@@ -22,7 +22,7 @@ function loadPdfjs() {
 }
 
 const MAX_UPLOAD_BYTES = 20 * 2 ** 20;
-const DEEP_TIMEOUT_MS = 300_000;  // longer than the server's 120 s: user hardware varies a lot
+const DEEP_TIMEOUT_MS = 900_000;  // about 250 chunks on a mid-range GPU; the progress bar shows where it is
 const ECHO_DELAY_MS = 10;
 const MIN_RAM_GB_FOR_LLM = 4;     // navigator.deviceMemory
 const CACHE = "veilguard-models-v1";

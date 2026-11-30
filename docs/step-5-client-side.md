@@ -1,3 +1,5 @@
+> Từ step 6, LLM trong trình duyệt là Qwen3-0.6B fine-tune do site phục vụ (359 MB), không còn tải Qwen3-4B từ Hugging Face; số liệu 4B bên dưới là mốc cũ.
+
 # Step 5: Chạy toàn bộ AI trên trình duyệt người dùng (local-first) + deploy Cloudflare Pages
 
 **Mục tiêu:** Người dùng chỉ cần mở URL: PDF được đọc, quét bằng AI và che ngay trong trình duyệt của họ (GPU qua

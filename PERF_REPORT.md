@@ -142,3 +142,11 @@ VEILGUARD_LLM_PROFILE=baseline make test                 # 75 test, cả 3 profi
   chỉ ra lỗi ghi file lớn). Nếu sau này có lỗi, `env.customCache` trong `frontend/local/worker.js` đã là chỗ cắm OPFS.
 - Chrome chỉ cấp persisted cho trang đã cài/được dùng nhiều: ở tab thường UI cảnh báo và gợi ý "Cài ứng dụng".
 - Cài qua CDP (`PWA.install`) mặc định mở trong tab; nút cài trên trang mở cửa sổ riêng, nên script đặt `displayMode: standalone`.
+
+---
+
+# Bản trình duyệt: Qwen3-0.6B fine-tune thay Qwen3-4B, hết giật (2026-12-01)
+
+Tải 3,7 GB → 359 MB, quét sâu hợp đồng 28 s → 6,6 s, mở lại trang 8,6 s → 3,0 s, VRAM 6,8 → 1,3 GB, recall không tụt.
+Số đo, cách làm và giới hạn: [docs/step-6-formats-progress-small-llm.md](docs/step-6-formats-progress-small-llm.md).
+Gốc: `logs/perf/distill_*.json`, `logs/perf/web_vs_server.json`, `logs/perf/cache_check.json`.
