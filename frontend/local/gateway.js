@@ -60,7 +60,7 @@ async function storageInfo(askPersist = false) {
     st.warnings.push(`Hạn mức lưu trữ chỉ ${st.quota_gb} GB (< ${MIN_QUOTA_GB} GB): model có thể không lưu được và phải tải lại mỗi lần mở. Giải phóng ổ đĩa hoặc dùng cửa sổ thường (không ẩn danh).`);
   }
   if (!st.persisted) {
-    st.warnings.push("Lưu trữ chưa được giữ cố định (persisted = false): trình duyệt có thể xoá model khi thiếu chỗ. Cài ứng dụng (nút ⬇ Cài ứng dụng) để giữ lâu dài.");
+    st.warnings.push("Lưu trữ chưa được giữ cố định (persisted = false): trình duyệt có thể xoá model khi thiếu chỗ. Cài ứng dụng (nút Cài ứng dụng) để giữ lâu dài.");
   }
   return st;
 }

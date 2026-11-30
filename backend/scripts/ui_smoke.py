@@ -4,7 +4,7 @@
               (WebGPU). Needs a desktop session (DISPLAY): headless Chrome on Linux only gets a software GPU.
               Models are cached in .tools/chrome-profile, so only the first run downloads them (~4.2 GB).
   --no-gpu    same build, Chrome without any GPU: NER on the CPU (WASM), no LLM layer; checks it degrades honestly
-  --server    Python backend (`make dev`, http://127.0.0.1:8000/?api=server), the baseline
+  --server    Python backend (`make dev`, http://127.0.0.1:8000/chat.html?api=server), the baseline
 
 Network audit (browser modes): every request must go to this site, the runtime CDN or the model hub, none may
 carry a body, and no URL may contain a value from the test document.
@@ -26,7 +26,7 @@ SHOTS = ROOT / "logs" / "ui"
 FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 SERVER, NO_GPU = "--server" in FLAGS, "--no-gpu" in FLAGS
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/?api=server" if SERVER else "http://127.0.0.1:8080/")  # make web-serve
+URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/chat.html?api=server" if SERVER else "http://127.0.0.1:8080/chat")  # make web-serve
 GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--use-angle=vulkan",
              "--window-position=-3000,0"]
 ALLOWED_HOSTS = ("cdn.jsdelivr.net", "huggingface.co", ".hf.co", ".huggingface.co")
@@ -77,7 +77,7 @@ def main():
             expect(page.locator("#status")).to_contain_text(
                 re.compile(r"deep: NER \+ Qwen3-4B \+ rules|fast: NER \+ rules|chỉ rules"), timeout=MODEL_TIMEOUT_MS)
             cfg = page.evaluate("() => api.config()")
-            assert want in page.locator("#status").inner_text(), f"models not ready: {cfg['errors']}"
+            assert want in page.locator("#statusPop").text_content(), f"models not ready: {cfg['errors']}"
             print(f"models ready in {time.time() - t:.0f}s: {page.locator('#status').inner_text()!r}")
         if NO_GPU:  # no WebGPU: the guide opens by itself, remembers "don't show again", and stays one click away
             expect(page.locator("#gpuDlg")).to_be_visible()
@@ -86,6 +86,7 @@ def main():
             page.check("#gpuHide")
             page.click("#gpuDlg form button")
             page.reload()
+            page.locator("#statusPill").click()
             expect(page.locator("#gpuGuideBtn")).to_be_visible(timeout=30_000)
             expect(page.locator("#gpuDlg")).to_be_hidden()
             page.click("#gpuGuideBtn")
@@ -99,8 +100,8 @@ def main():
         page.set_input_files("#fileInput", FX / "hop_dong_tin_dung.pdf")
         dlg = page.locator("#reviewDlg")
         expect(dlg).to_be_visible(timeout=10_000)
-        expect(page.locator('mark.ent.lb-IdentityNumber[data-badge*="📏"]').first).to_be_visible()
-        expect(page.locator('mark.ent.lb-Customer[data-badge*="🤖"]').first).to_be_visible()
+        expect(page.locator('mark.ent.lb-IdentityNumber[data-src~="rule"]').first).to_be_visible()
+        expect(page.locator('mark.ent.lb-Customer[data-src~="ner"]').first).to_be_visible()
         if NO_GPU:  # no LLM: the deep pass says so and the NER result stands (fail honest, never claim "deep")
             expect(page.locator("#deepBar")).to_contain_text("Lớp LLM không khả dụng")
             page.screenshot(path=SHOTS / "2-review-fast.png")
@@ -108,7 +109,7 @@ def main():
             expect(page.locator("#deepBar")).to_contain_text("đang phân tích")
             page.screenshot(path=SHOTS / "2-review-fast.png")
             expect(page.locator("#deepBar")).to_contain_text("Đã phân tích ngữ cảnh", timeout=300_000)
-            health = page.locator('mark.ent.lb-Health[data-badge*="🧠"]')
+            health = page.locator('mark.ent.lb-Health[data-src~="llm"]')
             expect(health).to_have_count(1)
             expect(page.locator("#previewView")).to_contain_text("[Health_1]")
             expect(page.locator("#previewView")).not_to_contain_text("viêm gan B")
@@ -180,6 +181,30 @@ def main():
         # 5. the same person is one placeholder everywhere (titles like "bà"/"chị" are not part of the token)
         people = set(re.findall(r"\[Customer_\d+\]", page.locator("#payloadView").inner_text()))
         assert people == {"[Customer_1]", "[Customer_2]", "[Customer_3]"}, people  # borrower, guarantor, officer
+
+        # 6. anonymize page, reached from the landing page: sample -> review -> masked text, nothing is sent
+        if not SERVER:
+            site = URL.rsplit("/", 1)[0] + "/"
+            anon = ctx.new_page()
+            anon.on("pageerror", lambda e: errors.append(f"anonymize pageerror: {e}"))
+            anon.on("console", lambda m: m.type == "error" and errors.append(f"anonymize console: {m.text}"))
+            anon.goto(site)
+            expect(anon.locator("h1")).to_have_text("VeilGuard")
+            anon.click("text=Ẩn danh tài liệu")
+            expect(anon.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
+            if NO_GPU:
+                anon.click("#gpuDlg form button")
+            anon.click('[data-sample="hop_dong_tin_dung.pdf"]')
+            expect(anon.locator("#reviewDlg")).to_be_visible(timeout=15_000)
+            expect(anon.locator('mark.ent[data-src~="ner"]').first).to_be_visible(timeout=60_000)
+            anon.click("#confirmReview")
+            expect(anon.locator("#resultView")).to_contain_text("[IdentityNumber_1]")
+            expect(anon.locator("#resultView")).not_to_contain_text("001090012345")
+            with anon.expect_download() as dl:
+                anon.click("#saveResult")
+            assert "001090012345" not in Path(dl.value.path()).read_text()
+            anon.screenshot(path=SHOTS / "10-anonymize.png")
+            anon.close()
 
         # narrow screen sanity (wait for the sidebar slide-out transition)
         page.click("#closeInspector")

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <!-- Same policy as _headers (Pages also applies it to the workers): fetches only to this site, the runtime CDN
+       and the model hub. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <!-- ?api=server only: Python backend base URL. Empty = same origin (backend serves this page). -->
+  <meta name="veilguard-api" content="">
+  <title>Ẩn danh tài liệu · VeilGuard</title>
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:title" content="VeilGuard">
+  <meta property="og:description" content="Ẩn thông tin nhạy cảm trước khi gửi cho AI — xử lý ngay trên máy bạn">
+  <meta property="og:image" content="https://veilguard.pages.dev/assets/og-image.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#3b5bdb">
+  <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="anon">
+  <header class="anon-nav">
+    <a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28"><span>VeilGuard</span></a>
+    <div id="status" class="status">
+      <button type="button" id="statusPill" class="status-pill" popovertarget="statusPop" title="Xem chi tiết trạng thái"><span class="dot"></span><span class="label" aria-live="polite">Đang kết nối…</span><svg class="ic" aria-hidden="true"><use href="#chevron-up"/></svg></button>
+      <div id="statusPop" class="status-pop" popover></div>
+    </div>
+  </header>
+  <main class="anon-main" id="main">
+    <h1>Ẩn danh tài liệu</h1>
+    <p class="muted">AI chạy ngay trên máy bạn để tìm dữ liệu nhạy cảm. Bạn kiểm tra lại, rồi lấy bản đã thay bằng mã. Tài liệu không rời trình duyệt.</p>
+    <button type="button" id="attachBtn" class="drop-zone"><svg class="ic" aria-hidden="true"><use href="#upload"/></svg><strong>Chọn file PDF</strong><span class="muted">hoặc kéo thả vào đây</span></button>
+    <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+    <div id="samples" class="samples"></div>
+    <section id="result" class="result" hidden aria-label="Bản đã ẩn danh">
+      <header>
+        <div id="resultInfo"></div>
+        <button type="button" id="copyResult" class="ghost-btn"><svg class="ic" aria-hidden="true"><use href="#copy"/></svg> Copy</button>
+        <button type="button" id="saveResult" class="primary-btn"><svg class="ic" aria-hidden="true"><use href="#download"/></svg> Tải .txt</button>
+      </header>
+      <div id="resultView" class="doc"></div>
+    </section>
+    <div id="dropHint" class="drop-hint" hidden>Thả file PDF vào đây để VeilGuard kiểm tra</div>
+  </main>
+</div>
+
+<script src="dialogs.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
