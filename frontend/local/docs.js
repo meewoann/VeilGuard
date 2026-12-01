@@ -1,19 +1,22 @@
 // Any supported file -> NFC text per page/sheet/slide, in the browser. PDF goes to pdf.js; Word, Excel, PowerPoint and
 // plain-text files are read here. Any problem throws PdfError so the caller blocks the file (fail closed).
 // Port of backend/app/docs.py: same text for the same file (frontend/tests/docs.test.mjs).
-import { clean, extractText, PdfError } from "./pdf.js";
+import { MAX_EDGE, MAX_PIXELS } from "./ocr.js";
+import { clean, extractText, PdfError, useOcr } from "./pdf.js";
 
 const TEXT_EXT = new Set(["txt", "md", "csv", "tsv", "json", "log", "xml"]);
 const MAX_CHARS = 1_000_000;
 const MAX_UNZIPPED = 100 * 2 ** 20;  // bytes over all parts we read: a zip bomb is refused
-export const SUPPORTED = "PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), văn bản (.txt .md .csv .tsv .json .log .xml)";
+export const SUPPORTED = "PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), ảnh (.png .jpg .webp), văn bản (.txt .md .csv .tsv .json .log .xml)";
 const extOf = (name) => name.includes(".") ? name.split(".").pop().toLowerCase() : "";
 const starts = (data, ...bytes) => bytes.every((b, i) => data[i] === b);
 
-/** loadPdfjs() -> pdf.js, only called for a PDF; onPage(done, total) while its pages are read. */
-export async function extract(name, data, loadPdfjs, onPage = () => {}) {
+/** loadPdfjs() -> pdf.js, only called for a PDF; openOcr() -> ocrPool, only for pictures; onPage(done, total, layer) while pages are read. */
+export async function extract(name, data, loadPdfjs, onPage = () => {}, openOcr = null) {
   const ext = extOf(name);
-  if (starts(data, 0x25, 0x50, 0x44, 0x46, 0x2d) || ext === "pdf") return extractText(await loadPdfjs(), data, onPage);
+  if (starts(data, 0x25, 0x50, 0x44, 0x46, 0x2d) || ext === "pdf") return extractText(await loadPdfjs(), data, onPage, openOcr);
+  if (starts(data, 0x89, 0x50, 0x4e, 0x47, 13, 10) || starts(data, 0xff, 0xd8, 0xff) ||
+    (starts(data, 0x52, 0x49, 0x46, 0x46) && starts(data.subarray(8), 0x57, 0x45, 0x42, 0x50))) return picture(data, onPage, openOcr);
   let pages;
   if (starts(data, 0x50, 0x4b, 3, 4)) pages = await office(data);
   else if (starts(data, 0xd0, 0xcf, 0x11, 0xe0)) {
@@ -24,6 +27,25 @@ export async function extract(name, data, loadPdfjs, onPage = () => {}) {
   if (!pages.some((p) => p.trim())) throw new PdfError("Không đọc được chữ nào trong file (có thể chỉ chứa ảnh), nên bị chặn");
   if (pages.reduce((n, p) => n + p.length, 0) > MAX_CHARS) throw new PdfError(`Tài liệu quá dài (> ${MAX_CHARS} ký tự)`);
   return pages;
+}
+
+async function picture(data, onPage, openOcr) {
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(new Blob([data]));  // turned as its EXIF says
+    if (bitmap.width * bitmap.height > MAX_PIXELS) throw new PdfError("Ảnh quá lớn");
+    const k = MAX_EDGE / Math.max(bitmap.width, bitmap.height);
+    if (k < 1) bitmap = await createImageBitmap(bitmap, { resizeWidth: Math.round(bitmap.width * k), resizeHeight: Math.round(bitmap.height * k), resizeQuality: "high" });
+  } catch (e) {
+    throw e instanceof PdfError ? e : new PdfError(`Không đọc được ảnh (${e?.name || "Error"})`);
+  }
+  const pool = openOcr();
+  onPage(0, 1, "ocr");
+  try { return useOcr([""], [[0, { ...await pool.read(bitmap), image: true }]]); }
+  catch (e) {
+    if (e instanceof PdfError || e?.name === "AbortError") throw e;
+    throw new PdfError(`Lỗi khi đọc chữ trong ảnh (${e?.message || "Error"})`);
+  } finally { pool.close(); }
 }
 
 function plain(data) {
