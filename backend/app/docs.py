@@ -7,19 +7,25 @@ import zipfile
 from datetime import date, datetime, timedelta
 from xml.etree import ElementTree as ET
 
-from app.pdf import PdfError, clean
+from app import ocr
+from app.pdf import Pages, PdfError, clean, use_ocr
 from app.pdf import extract_text as extract_pdf
 
 TEXT_EXT = {"txt", "md", "csv", "tsv", "json", "log", "xml"}
 MAX_CHARS = 1_000_000
 MAX_UNZIPPED = 100 * 2**20  # bytes over all parts we read: a zip bomb is refused before it is inflated
-SUPPORTED = "PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), văn bản (.txt .md .csv .tsv .json .log .xml)"
+SUPPORTED = "PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), ảnh (.png .jpg .webp), văn bản (.txt .md .csv .tsv .json .log .xml)"
 
 
-def extract(name: str, data: bytes) -> list[str]:
+def extract(name: str, data: bytes) -> Pages:
     ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if data.startswith(b"%PDF-") or ext == "pdf":
         return extract_pdf(data)
+    if data.startswith((b"\x89PNG\r\n", b"\xff\xd8\xff")) or data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        try:
+            return use_ocr(Pages([""]), {0: (*ocr.read_all([ocr.open_image(data)])[0], True)})
+        except ocr.OcrError as e:
+            raise PdfError(str(e))
     if data.startswith(b"PK\x03\x04"):
         pages = _office(data)
     elif data.startswith(b"\xd0\xcf\x11\xe0"):
@@ -28,7 +34,7 @@ def extract(name: str, data: bytes) -> list[str]:
         pages = [_plain(data)]
     else:
         raise PdfError(f"Chưa hỗ trợ loại file này. Hỗ trợ: {SUPPORTED}")
-    pages = [clean(p) for p in pages]
+    pages = Pages(clean(p) for p in pages)
     if not any(p.strip() for p in pages):
         raise PdfError("Không đọc được chữ nào trong file (có thể chỉ chứa ảnh), nên bị chặn")
     if sum(map(len, pages)) > MAX_CHARS:

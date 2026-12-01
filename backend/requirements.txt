@@ -8,5 +8,7 @@ pymupdf
 reportlab
 transformers
 pillow>=10
+numpy
+tesserocr==2.13.0
 pytest>=8
 httpx

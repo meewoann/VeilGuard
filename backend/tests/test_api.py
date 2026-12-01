@@ -72,7 +72,7 @@ def test_scan_txt_renamed_to_pdf():
 
 
 def test_scan_image_only_blocked():
-    body = upload("scan_gia_lap.pdf").json()
+    body = upload("scan_khong_doc_duoc.pdf").json()
     assert body["blocked"] is True and "scan" in body["reason"]
     assert "pages" not in body  # nothing leaks back either
 

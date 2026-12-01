@@ -18,6 +18,7 @@ backend/fixtures/*.pptx
 backend/fixtures/*.csv
 backend/fixtures/*.txt
 backend/fixtures/*.zip
+backend/fixtures/*.jpg
 backend/fixtures/expected.json
 backend/fixtures/holdout_expected.json
 

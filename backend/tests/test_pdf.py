@@ -34,7 +34,7 @@ def test_expected_entities_present_verbatim(name):
 
 
 @pytest.mark.parametrize("data,reason", [
-    (read("scan_gia_lap.pdf"), "scan"),
+    (read("scan_khong_doc_duoc.pdf"), "scan không đọc được"),
     (read("protected.pdf"), "mật khẩu"),
     (b"just some text pretending to be a pdf", "Không phải file PDF"),
     (b"%PDF-1.7\n garbage garbage", "Không đọc được"),
