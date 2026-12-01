@@ -58,14 +58,14 @@ Recall = recall tổng của pipeline deep. Bắt buộc = CCCD, STK, SĐT, emai
 
 | # | Thử nghiệm | Thời gian | Recall | Bắt buộc | Bệnh án / thu nhập | Hold-out | Commit / nhánh | Kết quả |
 |---|---|---|---|---|---|---|---|---|
-| 0 | Baseline: fp16, JSON v5, chunk 1200, batch 4 | 17,48 / 17,54 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `780b8af` | mốc |
+| 0 | Baseline: fp16, JSON v5, chunk 1200, batch 4 | 17,48 / 17,54 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `17a95e2` | mốc |
 | E1a | chunk 600, batch 8 | 16,45 / 16,52 | 1,00 | 1,00 | 1,00 / 1,00 | – | (chỉ cấu hình) | bỏ: −6%, batch lớn làm mỗi bước đắt hơn |
 | E1b | chunk 400, batch 12 | 18,58 / 18,59 | 1,00 | 1,00 | 1,00 / 1,00 | – | (chỉ cấu hình) | bỏ: chậm hơn, precision 0,938 |
-| E2 | Prompt-lookup 20/3 (batch 1) | 6,79 / 6,80 | 1,00 | 1,00 | 1,00 / 1,00 | – | `4d72708` | **giữ**: output giống hệt greedy |
+| E2 | Prompt-lookup 20/3 (batch 1) | 6,79 / 6,80 | 1,00 | 1,00 | 1,00 / 1,00 | – | `f24dc58` | **giữ**: output giống hệt greedy |
 | E2b | Prompt-lookup 10/3 | 6,59 / 6,60 | 1,00 | 1,00 | 1,00 / 1,00 | – | (cấu hình) | bỏ: output lệch nhẹ do fp16, chỉ hơn 0,2 s |
-| E3a | Output dạng dòng (prompt v6), không lookup | 11,22 / 11,24 | 1,00 | 1,00 | 1,00 / 1,00 | – | `d794aa8` | giữ (để kết hợp) |
-| E3b | Dạng dòng + lookup 20 | 4,65 / 4,65 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `d794aa8` | **giữ**: đạt ≤5 s |
-| E4 | Cache KV của system prompt | không nhanh hơn (chunk rỗng 0,39 → 0,43 s) | output đổi (157 → 195 token) | – | – | – | `exp/prefix-cache` `4a74b80` | bỏ |
+| E3a | Output dạng dòng (prompt v6), không lookup | 11,22 / 11,24 | 1,00 | 1,00 | 1,00 / 1,00 | – | `4443edd` | giữ (để kết hợp) |
+| E3b | Dạng dòng + lookup 20 | 4,65 / 4,65 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `4443edd` | **giữ**: đạt ≤5 s |
+| E4 | Cache KV của system prompt | không nhanh hơn (chunk rỗng 0,39 → 0,43 s) | output đổi (157 → 195 token) | – | – | – | `exp/prefix-cache` `432989d` | bỏ |
 | E5a | Qwen3-1.7B, dạng dòng + lookup | 2,33 / 2,34 | **0,933** | 1,00 | **0,50 / 0,50** | **0,79** | (cấu hình, `exp/smaller-llm`) | bỏ: vi phạm recall |
 | E5b | Qwen3-0.6B, dạng dòng + lookup | 0,47 / 0,47 | **0,867** | 1,00 | **0 / 0** | **0,84** | (cấu hình) | bỏ: vi phạm recall, lỗi parse |
 | E5c | Qwen3-1.7B, JSON + lookup | 5,52 / 5,52 | 1,00 | 1,00 | 1,00 / 1,00 | **0,89** | (cấu hình) | bỏ: precision 0,40, hold-out tụt |
@@ -73,12 +73,12 @@ Recall = recall tổng của pipeline deep. Bắt buộc = CCCD, STK, SĐT, emai
 | E6b | … chunk 4000 (cả tài liệu một lượt) | 4,15 / 4,16 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | (cấu hình) | bỏ: output dài hơn |
 | E7 | Quét lookup 10/30, n-gram 2/4 | 3,90–4,22 | 1,00 | 1,00 | 1,00 / 1,00 | – | (cấu hình) | không hơn 20/3 |
 | E8a | Speculative decoding với nháp Qwen3-0.6B | 5,26 (lượt LLM) | output giống hệt greedy | – | – | – | thăm dò, không giữ code | bỏ: chậm hơn prompt-lookup |
-| E8b | `torch.compile(dynamic)` + lookup | 3,43 (lượt LLM, so với 3,88) | giống hệt | – | – | – | `1dde8d9` | giữ dạng **tùy chọn** (`VEILGUARD_LLM_COMPILE=1`): lần biên dịch đầu ~4,5 phút |
+| E8b | `torch.compile(dynamic)` + lookup | 3,43 (lượt LLM, so với 3,88) | giống hệt | – | – | – | `cc422db` | giữ dạng **tùy chọn** (`VEILGUARD_LLM_COMPILE=1`): lần biên dịch đầu ~4,5 phút |
 | E9a | llama.cpp Q8_0, không lookup | 4,94 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | thăm dò | bỏ (để kết hợp) |
-| **E9b** | **llama.cpp Q8_0 + lookup 10, dạng dòng, chunk 2400** | **2,75 / 2,76** | **1,00** | **1,00** | **1,00 / 1,00** | **1,00** | `dad5c91`, đo lại tại `81a4bf8` | **giữ → profile `fast`** |
+| **E9b** | **llama.cpp Q8_0 + lookup 10, dạng dòng, chunk 2400** | **2,75 / 2,76** | **1,00** | **1,00** | **1,00 / 1,00** | **1,00** | `6f8ef38`, đo lại tại `0a126a7` | **giữ → profile `fast`** |
 | E9c | llama.cpp, lookup 5 / 15 / 20 | 3,02 / 2,75 / 3,02 | 1,00 | 1,00 | 1,00 / 1,00 | – | (cấu hình) | 10 ≈ 15, giữ 10 |
-| ✓ | Kiểm tra cờ `baseline` ở HEAD | 16,83 / 16,85 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `4f2da0b` | tái hiện đúng mốc |
-| ✓ | Profile `hf-fast` ở HEAD | 3,95 / 3,95 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `4f2da0b` | phương án không cần llama.cpp |
+| ✓ | Kiểm tra cờ `baseline` ở HEAD | 16,83 / 16,85 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `4defbf9` | tái hiện đúng mốc |
+| ✓ | Profile `hf-fast` ở HEAD | 3,95 / 3,95 | 1,00 | 1,00 | 1,00 / 1,00 | 1,00 | `4defbf9` | phương án không cần llama.cpp |
 
 Ghi chú về kỹ thuật:
 - **Batch cũ là nút thắt:** chạy tuần tự từng đoạn (batch 1) đã nhanh hơn batch 4 có padding (12,4 s so với 17,5 s). Mỗi bước sinh ở batch 4 mất khoảng 70 ms vì overhead của HF generate và attention có padding, trong khi giới hạn băng thông chỉ khoảng 22 ms.
