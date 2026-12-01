@@ -42,6 +42,12 @@ def test_short_form_reuses_full_name_placeholder():
     assert v.unmask("**[Customer_1]** đủ điều kiện") == "**NGUYỄN VĂN ANH** đủ điều kiện"
 
 
+def test_unmask_ignores_the_case_a_model_writes():
+    v = Vault()
+    v.placeholder("Customer", "Nguyễn Văn Anh")
+    assert v.unmask("[CUSTOMER_1], [customer_1], [CUSTOMER_2]") == "Nguyễn Văn Anh, Nguyễn Văn Anh, [CUSTOMER_2]"
+
+
 def test_unknown_placeholder_left_alone():
     assert Vault().unmask("[Customer_9] và [Foo_1]") == "[Customer_9] và [Foo_1]"
 
