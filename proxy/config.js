@@ -33,6 +33,8 @@ export function settings(env) {
     origins: (env.ALLOWED_ORIGINS || "https://veilguard.pages.dev").split(",").map((s) => s.trim()),
     allowLocalhost: env.ALLOW_LOCALHOST === "1",  // .dev.vars only
     ratePerHour: num(env.RATE_LIMIT_PER_HOUR, 30),
+    ownPerHour: num(env.OWN_LIMIT_PER_HOUR, 120),  // with the user's own API key
+    ownTimeoutMs: num(env.OWN_TIMEOUT_MS, 45000),  // reasoning models think before the first word
     badCodesPerHour: num(env.BAD_CODES_PER_HOUR, 30),
     maxInputChars: num(env.MAX_INPUT_CHARS, 24000),
     maxOutputTokens: num(env.MAX_OUTPUT_TOKENS, 2048),  // includes the model's (low-effort) reasoning

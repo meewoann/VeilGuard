@@ -10,6 +10,11 @@ const MESSAGES = {
   too_large: [413, "Nội dung quá dài. Hãy mở cuộc trò chuyện mới hoặc dùng tài liệu ngắn hơn"],
   bad_request: [400, "Yêu cầu không hợp lệ"],
   not_configured: [503, "Chat chưa được cấu hình"],
+  own_invalid: [400, "Cấu hình API của bạn chưa đúng: kiểm tra địa chỉ, key và tên model trong Cài đặt"],
+  own_key: [422, "Nhà cung cấp của bạn từ chối API key"],
+  own_model: [422, "Nhà cung cấp của bạn không nhận yêu cầu: kiểm tra lại tên model và API key"],
+  own_limit: [429, "API của bạn đã hết lượt hoặc hết tiền"],
+  own_failed: [502, "Không gọi được nhà cung cấp của bạn, hãy kiểm tra địa chỉ rồi thử lại"],
   providers_failed: [502, "Các nhà cung cấp AI đều đang bận hoặc lỗi, hãy thử lại sau"],
 };
 export class Refusal extends Error {
@@ -76,9 +81,12 @@ export async function checkCode(request, env, cfg, required = true) {
   return { key, win, retry };
 }
 
-export async function checkRate(env, cfg, { key, win, retry }) {
-  if ((await bump(env.DB, `chat:${key}`, win)) > cfg.ratePerHour) throw new Refusal("rate_limited", retry);
+/** The user's own key costs the team nothing: counted apart, with a higher limit. */
+export async function checkRate(env, cfg, { key, win, retry }, own = false) {
+  if ((await bump(env.DB, `${own ? "own" : "chat"}:${key}`, win)) > (own ? cfg.ownPerHour : cfg.ratePerHour)) throw new Refusal("rate_limited", retry);
 }
+export const messagesLeft = async (env, cfg, { key, win }) =>
+  Math.max(0, cfg.ratePerHour - ((await env.DB.prepare("SELECT n FROM rate WHERE k = ? AND win = ?").bind(`chat:${key}`, win).first("n")) ?? 0));
 
 /** Counts only: day, who answered, how the sender had scanned. Read by the DPO page. */
 export const countSend = (db, provider, scan) => db.prepare(

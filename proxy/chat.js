@@ -3,10 +3,12 @@
 import { assistantPrompt } from "../frontend/local/pipeline.js";
 import { checkLogin } from "./auth.js";
 import { settings } from "./config.js";
+import { ownProvider, ownRefusal } from "./own.js";
 import { NO_STORE, Refusal, checkCode, checkOrigin, checkRate, countSend } from "./guard.js";
 
 const SCANS = ["deep", "fast", "rules"];
 const MAX_MESSAGES = 60;
+const STYLES = { lang: ["vi", "en", "auto"], length: ["short", "detailed"] };
 
 export async function handleChat({ request, env, waitUntil }) {
   const t0 = Date.now(), cfg = settings(env), attempts = [];
@@ -18,13 +20,15 @@ export async function handleChat({ request, env, waitUntil }) {
     if (!bytes || bytes > cfg.maxInputChars * 4 + 20000) throw new Refusal("too_large");
     const caller = await checkCode(request, env, cfg, cfg.requireCode);
     await checkLogin(request, env, cfg);
-    const { messages, scan } = parseBody(await request.text(), cfg);
-    if (!cfg.providers.length) throw new Refusal("not_configured");
-    await checkRate(env, cfg, caller);
+    const { messages, scan, style, prefer, own } = parseBody(await request.text(), cfg);
+    const providers = own ? [ownProvider(own, cfg)] : [...cfg.providers].sort((a, b) => (b.id === prefer) - (a.id === prefer));
+    if (!providers.length) throw new Refusal("not_configured");
+    await checkRate(env, cfg, caller, !!own);
+    if (own) cfg.timeoutMs = cfg.ownTimeoutMs;
 
-    const answer = await firstAnswer(cfg, messages, attempts);
+    const answer = await firstAnswer({ ...cfg, providers }, messages, style, attempts);
     waitUntil(countSend(env.DB, answer?.provider.id ?? "none", scan).catch((e) => console.log(JSON.stringify({ event: "stats_error", name: e.name }))));
-    if (!answer) throw new Refusal("providers_failed");
+    if (!answer) throw own ? ownRefusal(attempts[0].code) : new Refusal("providers_failed");  // never falls back to another provider
     return new Response(relay(answer, cfg, log, scan), { headers: { ...NO_STORE, "content-type": "application/x-ndjson; charset=utf-8" } });
   } catch (e) {
     const refusal = e instanceof Refusal ? e : new Refusal("not_configured");  // e.g. database down: fail closed
@@ -41,21 +45,24 @@ function parseBody(text, cfg) {
     ms.every((m) => (m?.role === "user" || m?.role === "assistant") && typeof m.content === "string" && m.content);
   if (!ok) throw new Refusal("bad_request");
   if (ms.reduce((n, m) => n + m.content.length, 0) > cfg.maxInputChars) throw new Refusal("too_large");
-  return { scan: body.scan, messages: ms.map(({ role, content }) => ({ role, content })) };
+  const style = body.style ?? {};
+  if (!STYLES.lang.includes(style.lang ?? "vi") || !STYLES.length.includes(style.length ?? "short")) throw new Refusal("bad_request");
+  return { scan: body.scan, style: { lang: style.lang, length: style.length }, prefer: typeof body.prefer === "string" ? body.prefer : null, own: body.own ?? null,
+    messages: ms.map(({ role, content }) => ({ role, content })) };
 }
 
 /** Try the providers in order until one starts answering. Any failure (429, 5xx, timeout, rejected key, request too
  * large for its free tier, empty answer) moves on to the next. */
-async function firstAnswer(cfg, messages, attempts) {
+async function firstAnswer(cfg, messages, style, attempts) {
   for (const provider of cfg.providers) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), cfg.timeoutMs);
     let code;
     try {
       const res = await fetch(`${provider.baseUrl}/chat/completions`, {
-        method: "POST", signal: ctl.signal,
+        method: "POST", signal: ctl.signal, redirect: "manual",
         headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
         body: JSON.stringify({ model: provider.model, stream: true, [provider.tokensParam || "max_completion_tokens"]: cfg.maxOutputTokens, ...provider.extra,
-          messages: [{ role: "system", content: assistantPrompt(messages) }, ...messages] }),
+          messages: [{ role: "system", content: assistantPrompt(messages, style) }, ...messages] }),
       });
       if (res.ok && res.body) {
         const events = sse(res.body), first = await nextText(events);
