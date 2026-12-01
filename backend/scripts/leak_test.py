@@ -76,6 +76,7 @@ class Tab:
         self.sent, self.other, self.fail_code_once = [], [], False
         self.page = p = self.ctx.new_page()
         p.on("request", lambda r: self.other.append(f"{r.url} {json.dumps(r.headers)} {r.post_data or ''}"))
+        p.route("**/api/me", lambda r: r.fulfill(json={"required": True, "username": "tester"}))  # the login itself: ui_smoke, test-proxy
         p.route("**/api/chat", self.proxy)
         if block_models:
             p.route(re.compile(r"/models/|huggingface\.co/|\.hf\.co/"), lambda r: r.abort())
