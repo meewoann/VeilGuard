@@ -3,7 +3,7 @@
 import accounts from "./accounts.json" with { type: "json" };
 import { hashPassword, randomHex } from "./accounts.mjs";
 import { settings } from "./config.js";
-import { NO_STORE, Refusal, bump, checkCode, checkOrigin, sameSecret, sha256 } from "./guard.js";
+import { NO_STORE, Refusal, bump, checkCode, checkOrigin, messagesLeft, sameSecret, sha256 } from "./guard.js";
 
 const COOKIE = "vg_session", DAYS = 7;
 let ready = null;
@@ -42,7 +42,13 @@ export async function checkLogin(request, env, cfg) {
   if (cfg.requireLogin && !(await sessionUser(request, env))) throw new Refusal("login_required");
 }
 
-export const handleMe = guarded(async ({ request, env }, cfg) => json({ required: cfg.requireLogin, username: await sessionUser(request, env) }));
+/** Who is logged in; to them also what the chat can use and how many messages are left this hour. */
+export const handleMe = guarded(async ({ request, env }, cfg) => {
+  const username = await sessionUser(request, env);
+  const more = username || !cfg.requireLogin ? { providers: cfg.providers.map(({ id, name, model }) => ({ id, name, model })), limit: cfg.ratePerHour,
+    left: await messagesLeft(env, cfg, await checkCode(request, env, cfg, false)) } : {};
+  return json({ required: cfg.requireLogin, username, ...more });
+});
 
 export const handleLogin = guarded(async ({ request, env }, cfg) => {
   checkOrigin(request, cfg);

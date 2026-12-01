@@ -15,15 +15,16 @@ SYSTEM_PROMPT = """Bạn là trợ lý AI. Trong văn bản người dùng gửi
 - Người đang chat không phải người trong tài liệu: không dùng token để chào họ.
 - Giữ nguyên các token khi nhắc đến (không dịch, không sửa, không đoán giá trị thật).
 - Cùng một token luôn chỉ cùng một đối tượng.
-- Không yêu cầu người dùng cung cấp giá trị thật.
-Trả lời ngắn gọn bằng tiếng Việt."""
+- Không yêu cầu người dùng cung cấp giá trị thật."""
 
-PLAIN_PROMPT = "Bạn là trợ lý AI. Trả lời ngắn gọn bằng tiếng Việt."
+PLAIN_PROMPT = "Bạn là trợ lý AI."
+ANSWER_LANG = {"vi": "tiếng Việt", "en": "tiếng Anh", "auto": "ngôn ngữ của câu hỏi cuối cùng"}
 
 
-def system_prompt(messages: list[dict]) -> str:
+def system_prompt(messages: list[dict], lang: str = "vi", length: str = "short") -> str:
     """Placeholders are only explained when there are some: a model told about them greets people with [Customer_1]."""
-    return SYSTEM_PROMPT if any(PLACEHOLDER.search(m["content"]) for m in messages) else PLAIN_PROMPT
+    head = SYSTEM_PROMPT + "\n" if any(PLACEHOLDER.search(m["content"]) for m in messages) else PLAIN_PROMPT + " "
+    return head + f"Trả lời {'chi tiết, đầy đủ' if length == 'detailed' else 'ngắn gọn'} bằng {ANSWER_LANG[lang]}."
 
 
 ECHO_DELAY = 0.01  # seconds between streamed words, so the demo visibly streams

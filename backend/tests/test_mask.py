@@ -2,7 +2,7 @@ import pytest
 
 from app import pii
 from app.entity import Entity
-from app.mask import Vault, apply_overrides, normalize
+from app.mask import Vault, apply_overrides, mask_words, normalize
 
 
 def ents_for(text, *pairs, source="rule"):
@@ -116,3 +116,15 @@ def test_clicked_placeholders_stay_and_text_around_them_is_masked():
     assert [e.text for e in out] == ["và [Customer_9], bà Trần Thị Bình"]
     masked = v.mask(text, out)
     assert "[Customer_1]" in masked and "Trần Thị Bình" not in masked
+
+
+def test_own_words_are_always_masked():
+    text = "Ông Trần Sao Mai làm Dự án Sao Mai cho acme, ACMEX."
+    s = text.index("Dự án") + 6
+    ents = [Entity("Customer", "Sao Mai", s, s + 7, "ner")]  # the detector saw only part of the word
+    out = mask_words(text, ents, ["Dự án Sao Mai", "ACME"])
+    masked = Vault().mask(text, out)
+    assert "Dự án Sao Mai" not in masked and "acme" not in masked and "ACMEX" in masked and "[Sensitive_1]" in masked
+    inside = [Entity("Address", "số 5 phố ACME", 0, 13, "ner")]
+    assert mask_words("số 5 phố ACME", inside, ["ACME"]) == inside  # already masked as part of something longer
+    assert mask_words(text, ents, []) == ents

@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 from app import ai_llm, ai_ner, assistant, docs as readers, pii, rules  # noqa: E402
 from distill.prompt import SYSTEM as LLM_PROMPT  # noqa: E402
-from app.mask import Vault, apply_overrides  # noqa: E402
+from app.mask import Vault, apply_overrides, mask_words  # noqa: E402
+from app.entity import Entity  # noqa: E402
 from app import ocr  # noqa: E402
 from app.pdf import PdfError, extract_text  # noqa: E402
 from scripts.eval_layers import load_fixtures  # noqa: E402
@@ -56,6 +57,18 @@ def ocr_cases():
                     "skew": ocr.skew(img), "text": text, "conf": conf})
     raw = ["O372 665 190", "O9I2.345.678, l", "CCCD 001 O90012 345.", "(O28 3822 1177)", "x(@y.vn", "Sĩ;2008;0§66709451;tay", "|0912345678|", "Đ10O0 (O28)", "B1234567 Il |", "0 0 1 0 9 0 0 1 2 3 4 5"]
     return {"images": out, "fix": [[r, ocr.fix(r)] for r in raw], "notes": ocr.notes([1, 2], [2], list(range(1, 30)))}
+
+
+WORDS = ["Dự án Sao Mai", "sao mai", "ACME", "Hà Nội", "a+b (c)"]
+
+
+def words_cases():
+    out = []
+    for text, spans in [("dự án SAO MAI của ACME, gặp Sao Mai ở Hà Nội; a+b (c). ACMEX", []),
+                        ("Ông Trần Sao Mai ở số 5 phố Huế, Hà Nội làm Dự án Sao Mai", [("Customer", "Trần Sao Mai"), ("Address", "số 5 phố Huế, Hà Nội"), ("Customer", "Sao Mai")])]:
+        ents = [Entity(lb, v, text.rfind(v), text.rfind(v) + len(v), "ner", 0.9, ("ner",)) for lb, v in spans]
+        out.append({"text": text, "ents": [ent(e) for e in ents], "out": [ent(e) for e in mask_words(text, ents, WORDS)]})
+    return out
 
 
 def main():
@@ -115,7 +128,8 @@ def main():
             files.append({"file": f.name, "pages": readers.extract(f.name, f.read_bytes())})
         except PdfError as e:
             files.append({"file": f.name, "error": str(e)})
-    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT, "prompts": [[t, assistant.system_prompt([{"role": "user", "content": t}])] for t in ("Xin chào", "[Customer_1] là ai?", "[x] [A_b]")], "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
+    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT, "prompts": [[t, assistant.system_prompt([{"role": "user", "content": t}])] for t in ("Xin chào", "[Customer_1] là ai?", "[x] [A_b]")],
+        "styles": [[lang, n, assistant.system_prompt([{"role": "user", "content": "a"}], lang, n)] for lang in ("vi", "en", "auto") for n in ("short", "detailed")], "words": words_cases(), "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
     print(f"wrote {OUT} ({len(docs)} docs)")
 
 

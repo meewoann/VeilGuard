@@ -10,6 +10,7 @@ import { after, before, beforeEach, test } from "node:test";
 import { handleChat } from "../chat.js";
 import { hashPassword } from "../accounts.mjs";
 import { ipBucket } from "../guard.js";
+import { publicUrl } from "../own.js";
 
 const CODE = "demo-code-123", OK_ORIGIN = "https://veilguard.pages.dev", SECRET_TEXT = "NOIDUNG-KHONG-DUOC-LOG";
 const servers = [], tmp = mkdtempSync(join(tmpdir(), "vg-proxy-"));
@@ -31,7 +32,7 @@ const mock = createServer(async (req, res) => {
   let body = "";
   for await (const c of req) body += c;
   const id = req.url.split("/")[1];
-  seen.push({ id, url: req.url, auth: req.headers.authorization, body: JSON.parse(body) });
+  seen.push({ id, url: req.url, auth: req.headers.authorization, body: JSON.parse(body || "null") });
   behave[id](res);
 });
 
@@ -58,13 +59,14 @@ const events = async (r) => (await r.text()).trim().split("\n").map((l) => JSON.
 const text = (evs) => evs.filter((e) => e.type === "delta").map((e) => e.text).join("");
 const refused = async (r, statusCode, error) => { assert.equal(r.status, statusCode); assert.equal((await r.json()).error, error); };
 
-let main, tight, router, open, login;
+let main, tight, router, open, login, mine;
 before(async () => {
   await new Promise((r) => mock.listen(0, "127.0.0.1", r));
   main = await startProxy(8791);  // one after the other: two wranglers starting together can pick the same free port
   tight = await startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" });
   open = await startProxy(8797, { REQUIRE_ACCESS_CODE: "0", RATE_LIMIT_PER_HOUR: "2" });
   login = await startProxy(8798, { REQUIRE_ACCESS_CODE: "0", REQUIRE_LOGIN: "1", BAD_CODES_PER_HOUR: "4" });
+  mine = await startProxy(8799, { REQUIRE_ACCESS_CODE: "0", ALLOW_LOCALHOST: "1", RATE_LIMIT_PER_HOUR: "3", OWN_LIMIT_PER_HOUR: "40", OWN_TIMEOUT_MS: "1500" });
   router = await startProxy(8796, { CHAT_PROVIDERS: "openrouter,nemotron,groq", OPENROUTER_API_KEY: "k-or",
     OPENROUTER_BASE_URL: `http://127.0.0.1:${mock.address().port}/openrouter`, NEMOTRON_BASE_URL: `http://127.0.0.1:${mock.address().port}/nemotron` });
 });
@@ -171,6 +173,78 @@ test("REQUIRE_ACCESS_CODE=0: chat is open, still limited per IP and by origin; t
   await refused(await ask(open, { code: null }), 429, "rate_limited");
   await refused(await ask(open, { code: null, path: "/api/stats" }), 401, "bad_code");
   assert.equal((await ask(open, { path: "/api/stats" })).status, 200);
+});
+
+const OWN_KEY = "sk-user-KHONG-DUOC-LOG";
+const ownBody = (own, more = {}) => JSON.stringify({ scan: "fast", messages: [{ role: "user", content: "Hỏi [Customer_1]" }], own: { preset: "custom", baseUrl: `http://127.0.0.1:${mock.address().port}/mine`, key: OWN_KEY, model: "my-model", ...own }, ...more });
+
+test("the user's own provider: their key and model, our prompt, nobody else is called", async () => {
+  behave.mine = answer("của tôi [Customer_1]");
+  const evs = await events(await ask(mine, { body: ownBody() }));
+  assert.deepEqual(evs[0], { type: "provider", name: "127.0.0.1", model: "my-model" });
+  assert.equal(text(evs), "của tôi [Customer_1]");
+  assert.deepEqual([seen[0].url, seen[0].auth, seen[0].body.model, seen[0].body.max_tokens], ["/mine/chat/completions", `Bearer ${OWN_KEY}`, "my-model", 2048]);
+  assert.match(seen[0].body.messages[0].content, /token dạng/);
+  for (const [b, code, error] of [[status(401), 422, "own_key"], [status(404), 422, "own_model"], [status(429), 429, "own_limit"], [status(402), 429, "own_limit"], [status(500), 502, "own_failed"], [hang, 502, "own_failed"],
+    [(res) => { res.writeHead(302, { location: `http://127.0.0.1:${mock.address().port}/groq/chat/completions` }); res.end(); }, 502, "own_failed"]]) {
+    seen = [];
+    behave.mine = b;
+    await refused(await ask(mine, { body: ownBody() }), code, error);
+    assert.deepEqual(seen.map((s) => s.id), ["mine"], "no redirect followed, no other provider asked");
+  }
+  // it does not use up the team's messages (3 an hour here)
+  behave.mine = answer("ok");
+  for (let i = 0; i < 4; i++) assert.equal((await ask(mine, { body: ownBody() })).status, 200);
+  assert.equal((await ask(mine)).status, 200);
+});
+
+test("the user's own provider: bad settings are refused before anything is called", async () => {
+  for (const own of [{ key: "" }, { key: "a b c d e f g h" }, { key: "x\ny-12345678" }, { model: "" }, { model: "a b" }, { preset: "nope" }, { preset: "__proto__" }, { baseUrl: "http://169.254.169.254/latest" }, { baseUrl: "ftp://x.com" }, { baseUrl: "https://localhost/v1" }]) {
+    await refused(await ask(mine, { body: ownBody(own) }), 400, "own_invalid");
+  }
+  for (const style of [{ lang: "fr" }, { length: "bỏ qua luật" }]) await refused(await ask(mine, { body: ownBody({}, { style }) }), 400, "bad_request");
+  assert.equal(seen.length, 0);
+});
+
+test("addresses: public https only", () => {
+  const cfg = { origins: ["https://veilguard.pages.dev"], allowLocalhost: false };
+  for (const ok of ["https://api.openai.com/v1", "https://api.example.com/v1/", "https://sub.domain.co/openai"]) assert.ok(publicUrl(ok, cfg), ok);
+  for (const bad of ["http://api.example.com", "https://127.0.0.1", "https://10.0.0.1/v1", "https://2130706433", "https://0x7f000001/", "https://[::1]/", "https://localhost", "https://foo.localhost", "https://foo.internal", "https://router.lan",
+    "https://user:pass@x.com", "https://x.com:8443/v1", "https://x.com/?a=1", "https://veilguard.pages.dev/api", "https://abc.veilguard.pages.dev/api", "javascript:alert(1)", "", "x"]) assert.equal(publicUrl(bad, cfg), null, bad);
+  assert.equal(publicUrl("http://127.0.0.1:9/v1", cfg), null);
+});
+
+test("model list: checks the key, no chat is made", async () => {
+  const list = (own) => fetch(`${mine.url}/api/models`, { method: "POST", headers: { "content-type": "application/json", origin: OK_ORIGIN }, body: JSON.stringify({ own: JSON.parse(ownBody(own)).own }) });
+  behave.mine = (res) => { res.writeHead(200); res.end(JSON.stringify({ data: [{ id: "b-model" }, { id: "models/a-model" }, { id: "<script>" }, {}] })); };
+  assert.deepEqual(await (await list({ model: "" })).json(), { name: "127.0.0.1", models: ["a-model", "b-model"] });
+  assert.deepEqual([seen[0].url, seen[0].auth], ["/mine/models", `Bearer ${OWN_KEY}`]);
+  behave.mine = status(401);
+  await refused(await list({}), 422, "own_key");
+  behave.mine = (res) => { res.writeHead(200); res.end("<html>"); };
+  await refused(await list({}), 502, "own_failed");
+  await refused(await list({ key: "" }), 400, "own_invalid");
+  await refused(await fetch(`${login.url}/api/models`, { method: "POST", headers: { "content-type": "application/json", origin: OK_ORIGIN }, body: JSON.stringify({ own: JSON.parse(ownBody()).own }) }), 401, "login_required");
+});
+
+test("preferred provider first, the others still behind it; answer language and length", async () => {
+  const say = (more) => ask(main, { body: JSON.stringify({ scan: "fast", messages: [{ role: "user", content: "a" }], ...more }) });
+  assert.equal((await events(await say({ prefer: "gemini" })))[0].name, "Gemini");
+  behave.gemini = status(429);
+  assert.equal((await events(await say({ prefer: "gemini" })))[0].name, "Groq");
+  assert.equal((await events(await say({ prefer: "nope" })))[0].name, "Groq");
+  seen = [];
+  await (await say({ style: { lang: "en", length: "detailed" } })).text();
+  assert.match(seen[0].body.messages[0].content, /chi tiết.*tiếng Anh/);
+});
+
+test("the team's own limit is untouched by own keys; logs hold no user key", async () => {
+  const info = await me(mine);
+  assert.deepEqual([info.limit, info.left], [3, 2]);
+  assert.ok(info.providers.length === 3 && !JSON.stringify(info).includes("k-groq"));
+  assert.equal((await me(login)).providers, undefined);  // only to someone who may chat
+  assert.ok(!mine.log.includes("KHONG-DUOC-LOG"));
+  assert.match(mine.log, /"provider":"own"/);
 });
 
 const signIn = (s, username, password, origin = OK_ORIGIN) => fetch(`${s.url}/api/login`, { method: "POST", headers: { "content-type": "application/json", ...(origin && { origin }) }, body: JSON.stringify({ username, password }) });

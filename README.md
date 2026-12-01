@@ -83,6 +83,15 @@ Chat với AI cần tài khoản (server kiểm tra ở mỗi tin nhắn); trang
 - Phiên là cookie HttpOnly, 7 ngày; D1 chỉ giữ mã băm của cookie. Sai quá `BAD_CODES_PER_HOUR` lần mỗi giờ mỗi IP thì bị chặn.
 - Lịch sử chat trong trình duyệt tách theo tài khoản. `make dev` dùng cùng danh sách tài khoản, phiên nằm trong RAM. `backend/scripts/login_check.py` kiểm tra cả luồng.
 
+### Cài đặt của người dùng
+
+Nút cài đặt trên mọi trang; trang chat có thêm **AI**, **Riêng tư**, **Kiểm tra** (`frontend/settings.js`, kiểm bằng `settings_check.py`).
+
+- **API của tôi:** key của người dùng đi kèm từng tin nhắn qua proxy (`proxy/own.js`), dùng một lần, không lưu, không log. Chỉ gọi nhà cung cấp có sẵn trong danh sách hoặc địa chỉ https công khai, không theo redirect, lỗi thì báo chứ không chuyển sang bên khác. Vẫn cần đăng nhập; giới hạn riêng `OWN_LIMIT_PER_HOUR` (120).
+- **Luôn che các từ này:** che trong tài liệu và tin nhắn dù các lớp phát hiện có thấy hay không (`mask_words` ở Python và JS).
+- **Chỉ gửi khi đã quét sâu**, **lịch sử mất khi đóng tab**, ngôn ngữ và độ dài câu trả lời.
+- **Kiểm tra:** thử từng phần, không gọi AI.
+
 ### Chỉnh
 
 | Muốn đổi | Sửa trong `wrangler.toml` `[vars]`, rồi `make deploy` |

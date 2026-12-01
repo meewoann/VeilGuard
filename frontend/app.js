@@ -19,6 +19,7 @@ const serverApi = {
     const fd = new FormData();
     fd.append("file", file);
     if (conversationId) fd.append("conversation_id", conversationId);
+    for (const w of VG.options?.().words ?? []) fd.append("words", w);
     const r = await fetch(`${API}/api/scan?mode=${mode}`, { method: "POST", body: fd, signal });
     if (!r.ok) throw new Error(`Lỗi máy chủ (${r.status})`);
     return r.json();
@@ -31,7 +32,7 @@ const serverApi = {
   },
   async forget(id) { await fetch(`${API}/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }); },
   async chat(body, onEvent) {
-    const r = await fetch(`${API}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const r = await fetch(`${API}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, words: VG.options?.().words ?? [] }) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
     await readNdjson(r, onEvent);
   },
@@ -41,6 +42,7 @@ const apiReady = (MODE === "server" ? Promise.resolve(serverApi)
   : import("./local/gateway.js").then((m) => m.createGateway({
     assistant: new URLSearchParams(location.search).get("assistant") === "echo" ? "echo" : "proxy",
     askCode,
+    options: () => VG.options?.() ?? {},
     onStatus: (c) => { cfg = c; renderStatus(); renderModelWait(); onLayersChanged(); renderScanWarn(); },
   }))).then((a) => (api = a));
 const LABELS = ["Customer", "IdentityNumber", "Phone", "Email", "BankAccount", "TaxCode", "Address",
@@ -83,9 +85,15 @@ function md(text, withPills = true, insert = false) {
 let user = null;
 const store = {
   key: () => user ? `veilguard.convs.${user}` : "veilguard.convs",
-  load() { try { return JSON.parse(localStorage.getItem(store.key()) || "[]"); } catch { return []; } },
-  save(convs) { try { localStorage.setItem(store.key(), JSON.stringify(convs.slice(0, 30))); } catch { /* private mode */ } },
+  box: () => VG.prefs.history === "session" ? sessionStorage : localStorage,  // setting: keep them, or only until the tab closes
+  load() { try { return JSON.parse(store.box().getItem(store.key()) || "[]"); } catch { return []; } },
+  save(convs) { try { store.box().setItem(store.key(), JSON.stringify(convs.slice(0, 30))); } catch { /* private mode */ } },
 };
+document.addEventListener("prefchange", (e) => {
+  if (e.detail !== "history" || !CHAT || !current) return;
+  try { (VG.prefs.history === "session" ? localStorage : sessionStorage).removeItem(store.key()); } catch { /* blocked storage */ }
+  store.save(convs);
+});
 let convs = [];
 let current = null;
 let answering = null;        // conversation the AI is answering in

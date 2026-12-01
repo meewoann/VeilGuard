@@ -6,8 +6,9 @@
 //   A choice fires "langchange" on document for what a page draws by itself.
 const VG = (() => {
   const root = document.documentElement, KEY = "veilguard.prefs", USER = "veilguard.user";
-  const DEFAULTS = { lang: "vi", theme: "system", size: "100", motion: "system", enter: "enter" };
-  const CHOICES = { lang: ["vi", "en"], theme: ["system", "light", "dark"], size: ["90", "100", "115", "130"], motion: ["system", "off"], enter: ["enter", "ctrl"] };
+  const DEFAULTS = { lang: "vi", theme: "system", size: "100", motion: "system", enter: "enter", width: "normal", provider: "auto", answer: "ui", length: "short", deepOnly: "off", history: "keep" };
+  const CHOICES = { lang: ["vi", "en"], theme: ["system", "light", "dark"], size: ["90", "100", "115", "130"], motion: ["system", "off"], enter: ["enter", "ctrl"],
+    width: ["normal", "wide"], provider: ["auto", "openrouter", "gemini", "nemotron", "groq", "cerebras", "own"], answer: ["ui", "vi", "en", "auto"], length: ["short", "detailed"], deepOnly: ["off", "on"], history: ["keep", "session"] };
   const read = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const write = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* blocked storage: lasts as long as the page */ } };
   const prefs = { ...DEFAULTS };
@@ -23,10 +24,12 @@ const VG = (() => {
     root.lang = prefs.lang;
     root.dataset.theme = prefs.theme === "system" ? (dark.matches ? "dark" : "light") : prefs.theme;
     root.dataset.motion = prefs.motion;
+    root.dataset.width = prefs.width;
     root.style.fontSize = prefs.size === "100" ? "" : `${prefs.size}%`;
     for (const input of document.querySelectorAll("input[data-pref]")) {
-      input.checked = input.type === "checkbox" ? prefs[input.dataset.pref] === input.value : prefs[input.dataset.pref] === input.value;
+      input.checked = prefs[input.dataset.pref] === input.value;
     }
+    for (const select of document.querySelectorAll("select[data-pref]")) select.value = prefs[select.dataset.pref];
   }
   function set(k, v) {
     const before = prefs.lang;
@@ -34,6 +37,7 @@ const VG = (() => {
     write(KEY, JSON.stringify(prefs));
     apply();
     if (prefs.lang !== before) translateAll();
+    document.dispatchEvent(new CustomEvent("prefchange", { detail: k }));
   }
   load();
   apply();
@@ -111,6 +115,7 @@ const VG = (() => {
     `<label><input type="radio" name="${pref}-${seq}" data-pref="${pref}" value="${v}"><span${en ? ` data-en="${en}"` : ""}>${vi}</span></label>`).join("")}</div>`;
   let seq = 0;
   const langSeg = () => (seq++, seg("lang", ["Ngôn ngữ", "Language"], [["vi", "VIE"], ["en", "ENG"]]));
+  const tabs = [];  // [{id, vi, en, html, init(), open()}] added by settings.js on the pages of the app
   const row = (vi, en, control) => (`<div class="set-row"><span data-en="${en}">${vi}</span>${control}</div>`);
   function build() {
     for (const el of document.querySelectorAll("[data-tools]")) {
@@ -118,28 +123,54 @@ const VG = (() => {
     }
     if (!document.querySelector("[data-settings]")) return;
     seq++;
-    document.body.insertAdjacentHTML("beforeend", `<dialog id="settingsDlg" class="settings" aria-labelledby="settingsTitle">
-      <h2 id="settingsTitle" data-en="Settings">Cài đặt</h2>
+    const chat = !!document.getElementById("composer");
+    const general = `
       ${row("Ngôn ngữ", "Language", langSeg())}
       ${row("Giao diện", "Theme", seg("theme", ["Giao diện", "Theme"], [["system", "Theo máy", "System"], ["light", "Sáng", "Light"], ["dark", "Tối", "Dark"]]))}
       ${row("Cỡ chữ", "Text size", seg("size", ["Cỡ chữ", "Text size"], [["90", "Nhỏ", "Small"], ["100", "Vừa", "Normal"], ["115", "Lớn", "Large"], ["130", "Rất lớn", "Largest"]]))}
       ${row("Chuyển động", "Motion", seg("motion", ["Chuyển động", "Motion"], [["system", "Theo máy", "System"], ["off", "Tắt bớt", "Reduced"]]))}
-      ${row("Gửi tin nhắn", "Send message", seg("enter", ["Gửi tin nhắn", "Send message"], [["enter", "Enter", ""], ["ctrl", "Ctrl + Enter", ""]]))}
-      <div class="set-row" data-chat-only><span data-en="Conversations on this device">Trò chuyện trên máy này</span><button type="button" id="clearConvs" class="danger-btn" data-en="Delete all">Xóa tất cả</button></div>
+      ${chat ? row("Khung chat", "Chat width", seg("width", ["Khung chat", "Chat width"], [["normal", "Vừa", "Normal"], ["wide", "Rộng", "Wide"]])) : ""}
+      ${chat ? row("Gửi tin nhắn", "Send message", seg("enter", ["Gửi tin nhắn", "Send message"], [["enter", "Enter", ""], ["ctrl", "Ctrl + Enter", ""]])) : ""}
+      ${chat ? row("Trò chuyện trên máy này", "Conversations on this device", `<button type="button" id="clearConvs" class="danger-btn" data-en="Delete all">Xóa tất cả</button>`) : ""}`;
+    const all = [{ id: "general", vi: "Chung", en: "General", html: general }, ...tabs];
+    document.body.insertAdjacentHTML("beforeend", `<dialog id="settingsDlg" class="settings" aria-labelledby="settingsTitle">
+      <h2 id="settingsTitle" data-en="Settings">Cài đặt</h2>
+      ${all.length > 1 ? `<div class="set-tabs" role="tablist">${all.map((t) => `<button type="button" role="tab" id="tab-${t.id}" aria-controls="panel-${t.id}" data-en="${t.en}">${t.vi}</button>`).join("")}</div>` : ""}
+      <div class="set-panels">${all.map((t) => `<section id="panel-${t.id}" role="tabpanel" aria-labelledby="tab-${t.id}">${t.html}</section>`).join("")}</div>
       <div class="set-foot"><button type="button" id="resetPrefs" class="plain-btn" data-en="Reset">Đặt lại mặc định</button><form method="dialog"><button class="done-btn" data-en="Done">Xong</button></form></div>
     </dialog>`);
-    const dlg = document.getElementById("settingsDlg");
-    dlg.querySelector("[data-chat-only]").hidden = !document.getElementById("composer");
+    const dlg = document.getElementById("settingsDlg"), buttons = [...dlg.querySelectorAll("[role=tab]")];
+    let current = "general";
+    const show = (id) => {
+      current = id;
+      for (const t of all) document.getElementById(`panel-${t.id}`).hidden = t.id !== id;
+      for (const b of buttons) { b.setAttribute("aria-selected", String(b.id === `tab-${id}`)); b.tabIndex = b.id === `tab-${id}` ? 0 : -1; }
+      all.find((t) => t.id === id).open?.();
+    };
+    for (const b of buttons) {
+      b.addEventListener("click", () => show(b.id.slice(4)));
+      b.addEventListener("keydown", (e) => {
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+        if (!step) return;
+        const next = buttons[(buttons.indexOf(b) + step + buttons.length) % buttons.length];
+        next.focus();
+        show(next.id.slice(4));
+      });
+    }
+    for (const t of all) t.init?.();
+    show(current);
     document.getElementById("resetPrefs").addEventListener("click", () => {
       const before = prefs.lang;
       Object.assign(prefs, DEFAULTS);
       write(KEY, JSON.stringify(prefs));
       apply();
       if (prefs.lang !== before) translateAll();
+      for (const k in prefs) document.dispatchEvent(new CustomEvent("prefchange", { detail: k }));
+      show(current);
     });
-    document.getElementById("clearConvs").addEventListener("click", () => document.dispatchEvent(new Event("clearconversations")));
-    document.addEventListener("click", (e) => { if (e.target.closest("[data-settings]")) dlg.showModal(); else if (e.target === dlg) dlg.close(); });
-    document.addEventListener("change", (e) => { if (e.target.matches("input[data-pref]")) set(e.target.dataset.pref, e.target.value); });
+    document.getElementById("clearConvs")?.addEventListener("click", () => document.dispatchEvent(new Event("clearconversations")));
+    document.addEventListener("click", (e) => { if (e.target.closest("[data-settings]")) { dlg.showModal(); show(current); } else if (e.target === dlg) dlg.close(); });
+    document.addEventListener("change", (e) => { if (e.target.matches("[data-pref]")) set(e.target.dataset.pref, e.target.value); });
   }
 
   // ------------------------------------------------------------------------------------------------ who is logged in
@@ -149,6 +180,7 @@ const VG = (() => {
     async logout() {  // false: the server could not be reached, still logged in
       try { if (!(await fetch("api/logout", { method: "POST" })).ok) return false; } catch { return false; }
       account.set(null);
+      try { for (const k of Object.keys(sessionStorage)) if (k.startsWith("veilguard.ownkey.")) sessionStorage.removeItem(k); } catch { /* blocked storage */ }
       return true;
     },
   };
@@ -179,5 +211,5 @@ const VG = (() => {
     watchAccount();
     if (globalThis.VG_EN) watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   });
-  return { prefs, set, tr, english, account, reducedMotion };
+  return { prefs, set, tr, tabs, ui: { seg, row }, english, account, reducedMotion };
 })();
