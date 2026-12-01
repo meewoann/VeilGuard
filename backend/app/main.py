@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="VeilGuard", lifespan=lifespan)
 if config.CORS_ORIGINS:
-    app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET", "POST"],
+    app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["GET", "POST", "DELETE"],
                        allow_headers=["*"])
 
 
@@ -202,6 +202,15 @@ def preview(req: PreviewIn):
     # spans: where each placeholder goes in the original text, so the page can export the masked document in any format
     spans = [[e.start, e.end, vault.placeholder(e.label, e.text, e.ref)] for e in sorted(ents, key=lambda e: e.start)]
     return {"masked_preview": masked, "count": len(ents), "spans": spans}
+
+
+@app.delete("/api/conversations/{conversation_id}", status_code=204)
+def forget(conversation_id: str):
+    """The user deleted the conversation: drop everything kept for it (the uuid is known to its owner only)."""
+    VAULTS.pop(conversation_id, None)
+    HISTORY.pop(conversation_id, None)
+    for aid in [k for k, a in ATTACHMENTS.items() if a["conversation_id"] == conversation_id]:
+        ATTACHMENTS.pop(aid, None)
 
 
 class ChatIn(BaseModel):
