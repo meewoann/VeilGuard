@@ -209,12 +209,39 @@ class ChatIn(BaseModel):
     message: str = ""
     attachment_id: str | None = None
     overrides: dict | None = None
+    messages: list[dict[str, str]] | None = None  # what the browser build sends to the chat proxy: already masked
+
+
+async def proxy_chat(messages: list[dict[str, str]]):
+    """`make dev` stands in for the Cloudflare chat proxy (same NDJSON), answered on this machine: no key, nothing leaves."""
+    ok = messages and all(m.get("role") in ("user", "assistant") and m.get("content") for m in messages)
+    if not ok or messages[-1]["role"] != "user":
+        raise HTTPException(400, "messages không hợp lệ")
+    llm = MODELS["llm"]
+    payload = {"system": assistant.SYSTEM_PROMPT, "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
+
+    async def stream():
+        def line(**ev):
+            return json.dumps(ev, ensure_ascii=False) + "\n"
+        yield line(type="provider", name="AI trên máy (make dev)", model=llm.name.split("/")[-1] if llm else "giả lập")
+        try:
+            async for piece in assistant.reply("local" if llm else "echo", payload, llm, GPU_LOCK):
+                yield line(type="delta", text=piece)
+        except Exception as e:
+            log.error("dev chat failed: %s", type(e).__name__)
+            yield line(type="error", message="AI trên máy không trả lời được (tài liệu quá dài cho bản dev?). Dùng make web-serve để chat với AI thật")
+            return
+        yield line(type="done", truncated=False)
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
 @app.post("/api/chat")
 async def chat(req: ChatIn):
     """Mask everything server-side (document + typed text), verify nothing known leaks, then stream the simulated
     AI's reply as NDJSON: meta -> delta* -> done{masked, display, payload} (or error)."""
+    if req.messages is not None:
+        return await proxy_chat(req.messages)
     message = clean(req.message).strip()
     att, doc_ents = (None, [])
     if req.attachment_id:

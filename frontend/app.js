@@ -54,7 +54,11 @@ const PLACEHOLDER = /\[([A-Za-z]+)_(\d+)\]/g;
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /** insert: a click puts the placeholder in the message box (see insertToken). */
 const tokenAttrs = (ph, label) => `data-ph="${ph}" role="button" tabindex="0" title="${label} · bấm để đưa vào khung chat"`;
-const pills = (html, insert = false) => html.replace(PLACEHOLDER, (m, label) => `<span class="pill lb-${label}" ${insert ? tokenAttrs(m, label) : `title="${label}"`}>${m}</span>`);
+const pills = (html, insert = false) => html.replace(PLACEHOLDER, (m, raw, n) => {
+  const label = LABELS.find((l) => l.toLowerCase() === raw.toLowerCase()) ?? raw;  // models sometimes write [CUSTOMER_1]
+  m = `[${label}_${n}]`;
+  return `<span class="pill lb-${label}" ${insert ? tokenAttrs(m, label) : `title="${label}"`}>${m}</span>`;
+});
 
 /** Escape, then a tiny markdown subset: **bold**, `code`, whole-line _italic_, "- " lists, paragraphs. */
 function md(text, withPills = true, insert = false) {

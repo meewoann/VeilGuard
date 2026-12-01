@@ -431,7 +431,10 @@ export class Vault {
     return out + text.slice(pos);
   }
 
-  unmask(text) { return text.replace(PLACEHOLDER, (m) => this.byPh.get(m) ?? m); }
+  unmask(text) {
+    const known = new Map([...this.byPh].map(([ph, v]) => [ph.toLowerCase(), v]));  // models sometimes write [CUSTOMER_1]
+    return text.replace(PLACEHOLDER, (m) => known.get(m.toLowerCase()) ?? m);
+  }
 
   /** The placeholders of this conversation blanked, same length: what the detectors see of a typed message. */
   hide(text) { return text.replace(PLACEHOLDER, (m) => this.byPh.has(m) ? "…".repeat(m.length) : m); }

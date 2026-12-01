@@ -55,6 +55,12 @@ test("clicked placeholders stay, text around them is masked", () => {
   assert.ok(masked.includes("[Customer_1]") && !masked.includes("Trần Thị Bình"));
 });
 
+test("unmask ignores the case a model writes", () => {
+  const v = new P.Vault();
+  v.placeholder("Customer", "Nguyễn Văn Anh");
+  assert.equal(v.unmask("[CUSTOMER_1], [customer_1], [CUSTOMER_2]"), "Nguyễn Văn Anh, Nguyễn Văn Anh, [CUSTOMER_2]");
+});
+
 test("bad override is rejected", () => {
   assert.throws(() => P.applyOverrides("abc", [], { added: [{ label: "Nope", start: 0, end: 1 }] }));
   assert.throws(() => P.applyOverrides("abc", [], { added: [{ label: "Sensitive", start: 2, end: 9 }] }));

@@ -42,7 +42,8 @@ class Vault:
         return text
 
     def unmask(self, text: str) -> str:
-        return PLACEHOLDER.sub(lambda m: self.by_ph.get(m.group(0), m.group(0)), text)
+        known = {ph.lower(): v for ph, v in self.by_ph.items()}  # models sometimes write [CUSTOMER_1]
+        return PLACEHOLDER.sub(lambda m: known.get(m.group(0).lower(), m.group(0)), text)
 
     def hide(self, text: str) -> str:
         """The placeholders of this conversation blanked, same length: what the detectors see of a typed message."""

@@ -133,3 +133,14 @@ def test_clicked_placeholder_reaches_the_ai_as_it_is():
                                        "message": "CCCD [IdentityNumber_1] và [IdentityNumber_1] của ai, gọi 0987 654 321?"})
     meta = json.loads(r.text.splitlines()[0])
     assert meta["masked_message"].startswith("CCCD [IdentityNumber_1] và [IdentityNumber_1] của ai, gọi [Phone_")
+
+
+def test_browser_chat_works_on_the_dev_server():
+    """Same NDJSON as the Cloudflare proxy, so the default page chats under `make dev`."""
+    r = client.post("/api/chat", json={"scan": "fast", "messages": [{"role": "user", "content": "Hỏi về [Customer_1]"}]})
+    events = [json.loads(x) for x in r.text.splitlines()]
+    assert "ndjson" in r.headers["content-type"]
+    assert events[0]["type"] == "provider" and events[-1] == {"type": "done", "truncated": False}
+    assert "[Customer_1]" in "".join(e["text"] for e in events if e["type"] == "delta")
+    for bad in ([], [{"role": "system", "content": "x"}], [{"role": "assistant", "content": "x"}]):
+        assert client.post("/api/chat", json={"messages": bad}).status_code == 400
