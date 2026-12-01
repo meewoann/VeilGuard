@@ -316,7 +316,8 @@ function renderModelWait() {
 
 // ---------------------------------------------------------------- sample files (fake data)
 const SAMPLES = { "hop_dong_tin_dung.pdf": "Hợp đồng tín dụng", "ho_so_nhan_su.pdf": "Hồ sơ nhân sự", "holdout_phieu_kham.pdf": "Phiếu khám",
-  "don_tro_cap.docx": "Đơn trợ cấp (Word)", "bang_nhan_su.xlsx": "Bảng nhân sự (Excel)" };
+  "don_tro_cap.docx": "Đơn trợ cấp (Word)", "bang_nhan_su.xlsx": "Bảng nhân sự (Excel)",
+  "scan_giay_xac_nhan.pdf": "PDF scan", "anh_chup.jpg": "Ảnh chụp" };
 const SAMPLE_CHIPS = Object.entries(SAMPLES).map(([f, name]) =>
   `<button type="button" class="sample" data-sample="${f}">${icon("file-text")} ${name}</button>`).join("");
 if ($("#samples")) $("#samples").innerHTML = SAMPLE_CHIPS;
@@ -612,6 +613,7 @@ async function scanFile(file, mode, signal, onStep) {
 let job = null;  // {controller, stage, ...} of the file being worked on
 const STAGES = {  // [text, share of the bar before it, its own share]; a stage that says nothing about its length just pulses
   start: ["Đang chuẩn bị…", 0, 5], upload: ["Đang gửi tới máy chủ của bạn…", 5, 60], text: ["Đang đọc chữ trong file", 5, 55],
+  ocr: ["Đang đọc chữ trong ảnh (OCR) trang", 10, 50],
   ner: ["AI đang tìm tên người, địa chỉ", 60, 38], detect: ["Đang quét dữ liệu nhạy cảm", 60, 38],
 };
 function setJob(stage, done = 0, total = 0) {
@@ -652,7 +654,7 @@ async function handleFile(file) {
     fast = await Promise.race([aborted, scanFile(file, "fast", mine.controller.signal, (s) => {
       if (job !== mine) return;
       setJob(s.layer, s.done, s.total);
-      if (s.layer === "text" && s.done === s.total) setJob("detect");
+      if ((s.layer === "text" || s.layer === "ocr") && s.done === s.total) setJob("detect");
     })]);
   } catch (err) {
     if (err.name === "AbortError") return;
@@ -680,10 +682,18 @@ function openReview(file, data) {
   review = { file, data, disabled: new Set(), added: [], hidden: new Set(), newIds: new Set(), selection: null };
   rememberRaw(data);
   $("#reviewTitle").textContent = `Đã chặn ${file.name} để kiểm tra`;
-  $("#warnBox").hidden = true;
+  showWarnings(data);
+  $("#previewView").textContent = "";  // never show the previous file while this one is being masked
   renderReview();
   $("#reviewDlg").showModal();
   renderScanWarn();
+}
+
+/** How the file was read (OCR), then what the scan itself has to say. */
+function showWarnings(data, warnings = []) {
+  const all = [...(data.notes ?? []), ...(warnings ?? [])];
+  $("#warnBox").hidden = !all.length;
+  $("#warnBox").textContent = all.join(" · ");
 }
 
 function rememberRaw(data) {
@@ -725,7 +735,7 @@ function mergeDeep(deep, rescan = false) {
   if (deep.mode === "deep") setDeepBar("", `Đã phân tích ngữ cảnh${rescan ? " (tự quét lại khi LLM sẵn sàng)" : ""}: +${review.newIds.size} mục mới (${secs}s)`);
   else if (rescan) setDeepBar("", `NER vừa sẵn sàng: đã quét lại, +${review.newIds.size} mục mới`, "bot");
   else setDeepBar("", "Phân tích sâu không hoàn tất, đang dùng kết quả quét nhanh");
-  if (deep.warnings?.length) { $("#warnBox").hidden = false; $("#warnBox").textContent = deep.warnings.join(" · "); }
+  showWarnings(deep, deep.warnings);
   renderReview();
   if (review.waitDeep && deep.mode === "deep" && !$("#confirmReview").disabled) $("#confirmReview").click();  // newly found items are masked by default
   review.waitDeep = false;

@@ -168,6 +168,7 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
         "layers": info["layers"],
         "took_ms": took_ms,
         "pages": pages,
+        "notes": pages.notes,                 # how the file was read (OCR), to show with the review
         "page_starts": starts,
         "entities": [{"id": e.id, "label": e.label, "text": e.text, "start": e.start, "end": e.end,
                       "page": pii.page_of(starts, e.start), "source": e.source, "sources": list(e.sources),

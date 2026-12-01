@@ -7,7 +7,7 @@ export HF_HUB_OFFLINE ?= 1
 
 PROFILE ?= fast
 PAGES_PROJECT ?= veilguard
-SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_gia_lap.pdf don_tro_cap.docx bang_nhan_su.xlsx
+SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_giay_xac_nhan.pdf anh_chup.jpg don_tro_cap.docx bang_nhan_su.xlsx
 WEBFILES := index.html landing.css landing.js chat.html anonymize.html dpo.html dpo.js app.js dialogs.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models samples
 NODEV   := 22.12.0
 NODE    := PATH=$(CURDIR)/.tools/node/bin:$$PATH

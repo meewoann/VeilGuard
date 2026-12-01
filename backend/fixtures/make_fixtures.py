@@ -3,12 +3,14 @@
 Generated files are gitignored; tests/conftest.py rebuilds them at the start of every test run.
 Manual run: .venv/bin/python backend/fixtures/make_fixtures.py
 """
+import io
 import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pymupdf
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
@@ -206,6 +208,55 @@ def scan_pdf(path: Path):
     c.save()
 
 
+def scanned(lines: list[str], angle: float = 1, light: bool = False, dpi: int = 200) -> Image.Image:
+    """The lines on paper, as a scanner (or, light=True, a phone) sees them: tilted, grey, noisy, blurred."""
+    img = Image.new("L", (int(8.27 * dpi), int(11.69 * dpi)), 255)
+    d, font = ImageDraw.Draw(img), ImageFont.truetype(FONT, dpi // 6)
+    for i, line in enumerate(lines):
+        d.text((dpi // 2, dpi + i * dpi // 4), line, 0, font=font)
+    img = img.rotate(angle, resample=Image.BICUBIC, fillcolor=255).filter(ImageFilter.GaussianBlur(.7))
+    a = np.asarray(img, np.float32) * .8 + 25 + np.random.default_rng(0).normal(0, 8, (img.height, img.width))
+    if light:
+        a *= np.linspace(1, .5, img.width)
+    return Image.fromarray(a.clip(0, 255).astype(np.uint8))
+
+
+def images_pdf(path: Path, pages: list[tuple[Image.Image, str, str]]):
+    """One picture per page, coded the way scanners do: JPEG | CCITT (fax, 1 bit) | JPEG2000, under an optional text stamp."""
+    doc = pymupdf.open()
+    for img, coding, stamp in pages:
+        buf = io.BytesIO()
+        if coding == "CCITT":
+            img.point(lambda v: 255 * (v > 140)).convert("1").save(buf, "TIFF", compression="group4")
+        else:
+            img.save(buf, coding, **({"quality": 60} if coding == "JPEG" else {}))
+        page = doc.new_page(width=img.width * .36, height=img.height * .36)
+        if coding == "CCITT":  # keep the G4 stream: a page of a TIFF opened as PDF
+            page.show_pdf_page(page.rect, pymupdf.open("pdf", pymupdf.open("tiff", buf.getvalue()).convert_to_pdf()))
+        else:
+            page.insert_image(page.rect, stream=buf.getvalue())
+        if stamp:
+            page.insert_text((40, page.rect.height - 22), stamp, fontsize=7)
+    doc.save(path)
+
+
+SCAN_CITIZEN = ["GIẤY XÁC NHẬN THÔNG TIN", "Họ và tên: Nguyễn Thị Thu Trang", "Số CCCD: 001192004417", "Điện thoại: 0912 887 340",
+                "Email: trang.nguyen@vidu.vn", "Bệnh nhân được chẩn đoán viêm gan B mạn tính.", "Người xác nhận: ông Trần Quốc Toản"]
+SCAN_SECOND = ["PHỤ LỤC", "Người liên hệ: bà Phạm Hồng Nhung", "Điện thoại: 0987 110 254", "Số CCCD: 036088001123"]
+
+
+def scans():
+    scan_pdf(OUT / "scan_gia_lap.pdf")
+    images_pdf(OUT / "scan_giay_xac_nhan.pdf", [
+        (scanned(SCAN_CITIZEN), "JPEG", "Digitally signed by VIDU CORP, 01/12/2026 10:22:31"),  # little text over a scan
+        (scanned(SCAN_SECOND, angle=-4), "JPEG2000", ""),
+        (scanned(SCAN_SECOND[:3], angle=.5).rotate(90, expand=True), "CCITT", ""),
+    ])
+    scanned(SCAN_CITIZEN, angle=3, light=True).save(OUT / "anh_chup.jpg", quality=70)
+    noise = Image.fromarray(np.random.default_rng(0).integers(0, 255, (40, 30), dtype=np.uint8)).resize((1200, 1600), Image.BICUBIC)
+    images_pdf(OUT / "scan_khong_doc_duoc.pdf", [(noise, "JPEG", "")])
+
+
 def protected_pdf(path: Path):
     tmp = OUT / "_tmp.pdf"
     write_pdf(tmp, ["Tài liệu mật: Nguyễn Văn Anh, CCCD 001090012345"])
@@ -220,7 +271,7 @@ def build():
     write_pdf(OUT / "hop_dong_tin_dung.pdf", CONTRACT)
     write_pdf(OUT / "ho_so_nhan_su.pdf", HR)
     write_pdf(OUT / "bao_cao_khong_nhay_cam.pdf", REPORT)
-    scan_pdf(OUT / "scan_gia_lap.pdf")
+    scans()
     protected_pdf(OUT / "protected.pdf")
     expected = {
         "hop_dong_tin_dung.pdf": CONTRACT_EXPECTED,

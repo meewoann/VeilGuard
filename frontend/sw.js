@@ -9,12 +9,12 @@ const SHELL = `veilguard-shell-${BUILD}`;
 const RUNTIME_CACHE = "veilguard-runtime";  // survives a new build: the big runtime files are not downloaded again
 const SHELL_FILES = ["./", "landing.css", "landing.js", "chat.html", "anonymize.html", "app.js", "dialogs.js", "style.css", "manifest.webmanifest",
   "icons/lucide.svg", "assets/favicon.ico", "assets/logo.webp", "assets/fonts/be-vietnam-pro.css", "assets/fonts/jetbrains-mono.css",
-  "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js", "local/docs.js", "local/export.js"];
+  "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js", "local/docs.js", "local/ocr.js", "local/ocr-pool.js", "local/ocr-worker.js", "local/export.js"];
 const SCOPE = new URL(self.registration.scope);
 const STATIC = new URL("assets/", SCOPE).href;  // fonts and images: cached as they are used
 const SHELL_URLS = new Set(SHELL_FILES.map((f) => new URL(f, SCOPE).href));
 // versions are pinned in the import URLs, so these never change: cache-first
-const RUNTIME = [/^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers|pdfjs-dist|onnxruntime-web)@[\w.-]+\//];
+const RUNTIME = [/^https:\/\/cdn\.jsdelivr\.net\/npm\/(@huggingface\/transformers|pdfjs-dist|onnxruntime-web|tesseract\.js-core)@[\w.-]+\//];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll([...SHELL_URLS])).then(() => self.skipWaiting()));

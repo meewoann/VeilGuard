@@ -9,6 +9,7 @@
   "devDependencies": {
     "@huggingface/transformers": "4.3.2",
     "pdfjs-dist": "6.5.438",
+    "tesseract.js-core": "7.0.0",
     "wrangler": "4.162.0"
   }
 }

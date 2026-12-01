@@ -2,21 +2,26 @@
 // shapes, so app.js works against either. PDF parsing, detection, masking and the simulated AI all happen on this
 // device; nothing about the document is sent anywhere (the only requests are for the runtime and model files).
 import { extract } from "./docs.js";
+import { ocrPool } from "./ocr-pool.js";
 import { clean, PdfError } from "./pdf.js";
 import {
   ASSISTANT_PROMPT, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
 } from "./pipeline.js";
 import { NER_MODEL } from "./ner.js";
 
-const PDFJS = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/build/";
+const PDFJS_ROOT = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.5.438/", PDFJS = `${PDFJS_ROOT}build/`;
 let pdfjsLoading = null;
 /** pdf.js, loaded when first needed (or when the page is idle): it must not hold up the rest of the page. */
 function loadPdfjs() {
   pdfjsLoading ??= import(`${PDFJS}pdf.min.mjs`).then((pdfjs) => {
     // pdf.js parses in its own worker; a cross-origin worker script needs a same-origin (blob) module shim.
-    pdfjs.GlobalWorkerOptions.workerPort = new Worker(
-      URL.createObjectURL(new Blob([`import "${PDFJS}pdf.worker.min.mjs";`], { type: "text/javascript" })), { type: "module" });
-    return pdfjs;
+    // Canvases there stay in memory: for a scan pdf.js probes how large a canvas may be, which crashes Chrome's GPU process (and
+    // the LLM with it) on some drivers.
+    const shim = `import "${PDFJS}pdf.worker.min.mjs";
+      const get = OffscreenCanvas.prototype.getContext;
+      OffscreenCanvas.prototype.getContext = function (type, o) { return get.call(this, type, { ...o, willReadFrequently: true }); };`;
+    pdfjs.GlobalWorkerOptions.workerPort = new Worker(URL.createObjectURL(new Blob([shim], { type: "text/javascript" })), { type: "module" });
+    return { ...pdfjs, wasmUrl: `${PDFJS_ROOT}wasm/` };  // decoders of scanned pages (JBIG2, JPEG 2000)
   }).catch((e) => { pdfjsLoading = null; throw e; });  // retry on the next file
   return pdfjsLoading;
 }
@@ -290,6 +295,8 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     if (plan.llm && (source.llm === "disk" || !metered)) await load("llm").catch(() => {});
   });
 
+  const runLlm = (text, onStep) => llmWorker.call("llm", { text, timeoutMs: DEEP_TIMEOUT_MS }, onStep);
+
   /** pii.detect in the worker. Deep = NER + LLM; if the LLM can't run, the NER result comes back with a warning. */
   async function detect(text, deep, onStep = null) {
     if (!deep) {
@@ -303,7 +310,17 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     if (useLlm) await load("llm").catch(() => { useLlm = false; });
     if (!useLlm) pre.push(`Lớp LLM không khả dụng (${errors.llm}), chỉ có kết quả fast`);
     let llm = null;
-    try { if (useLlm) llm = await llmWorker.call("llm", { text, timeoutMs: DEEP_TIMEOUT_MS }, onStep); }
+    try {
+      if (useLlm) llm = await runLlm(text, onStep);
+      if (llm?.error && !llm.error.deadline) {  // usually a lost GPU (driver reset, sleep, crash): a fresh worker gets a new one
+        console.warn("llm restarted after", llm.error.name);
+        llmWorker?.terminate();
+        llmWorker = null;
+        status.llm = "not_loaded";
+        await load("llm");
+        llm = await runLlm(text, onStep);
+      }
+    }
     catch (e) {  // the LLM worker died: the other layers still answer
       resetWithoutLlm(`lỗi khi chạy (${e.name})`);
       pre.push(`Lớp LLM lỗi (${e.name}), chỉ có kết quả fast`);
@@ -313,9 +330,10 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     return r;
   }
 
-  function pagesOf(file, onStep) {
+  function pagesOf(file, onStep, signal) {
     if (!PAGES.has(file)) {
-      PAGES.set(file, file.arrayBuffer().then((b) => extract(file.name, new Uint8Array(b), loadPdfjs, (done, total) => onStep({ layer: "text", done, total }))));
+      PAGES.set(file, file.arrayBuffer().then((b) => extract(file.name, new Uint8Array(b), loadPdfjs,
+        (done, total, layer = "text") => onStep({ layer, done, total }), () => ocrPool(signal))));
       PAGES.get(file).catch(() => PAGES.delete(file));  // e.g. pdf.js could not be downloaded: try again next time
     }
     return PAGES.get(file);
@@ -334,7 +352,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
     async scan(file, mode, conversationId, signal, onStep = () => {}) {
       if (file.size > MAX_UPLOAD_BYTES) return { blocked: true, reason: `File quá lớn (> ${MAX_UPLOAD_BYTES / 2 ** 20} MB)` };
       let pages;
-      try { pages = await pagesOf(file, onStep); }
+      try { pages = await pagesOf(file, onStep, signal); }
       catch (e) {
         if (e instanceof PdfError) return { blocked: true, reason: e.message };
         throw e;
@@ -361,7 +379,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       return {
         blocked: false, conversation_id: cid, attachment_id: attachmentId,
         mode: info.mode, mode_requested: mode, warnings: info.warnings, layers: info.layers, took_ms: tookMs,
-        pages, page_starts: starts,
+        pages, notes: pages.notes ?? [], page_starts: starts,
         entities: ents.map((e) => ({ id: entId(e), label: e.label, text: e.text, start: e.start, end: e.end,
           page: pageOf(starts, e.start), source: e.source, sources: e.sources, score: e.score, uncertain: e.score <= UNCERTAIN })),
         masked_preview: preview, stats,

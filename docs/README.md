@@ -112,10 +112,10 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 4 | ✅ | 2026-11-28 | UI chat + review + mô phỏng tắt lớp + payload inspector + AI giả lập echo/local. 74 test + UI smoke trên Chrome xanh. Sửa lỗi 1 người ra nhiều token (danh xưng) |
 | 5 | ✅ | 2026-11-29 | Chạy trên trình duyệt: recall 1,00 mọi nhãn, precision 0,94 (bằng server); deep 28s/hợp đồng (server 2,4s); không GPU: NER WASM + rules. 3 chế độ E2E + kiểm tra mạng xanh, 78 test Python + 40 test JS |
 | 6 | ✅ | 2026-12-01 | Word/Excel/PowerPoint/văn bản vào + xuất docx/pdf/xlsx/csv; thanh tiến trình, hết giật; Qwen3-0.6B fine-tune 359 MB thay Qwen3-4B 3,7 GB trong trình duyệt, deep 28 s → 6,6 s, recall ≥ 4B. [step-6](step-6-formats-progress-small-llm.md) |
+| 7 | ✅ | 2026-12-01 | OCR ngay trên máy cho PDF scan và ảnh (Tesseract, model 531 KB, hai bên dùng chung); ký tự sai khoảng 1%, trang không đọc được bị bỏ và báo rõ; sửa lỗi pdf.js làm sập GPU, LLM tự nạp lại khi mất GPU. [step-7](step-7-ocr.md) |
 
 ## Việc tiếp theo (gợi ý)
 
-- OCR cho PDF scan (`tesseract-ocr-vie`) thay vì chặn.
 - Tăng tốc deep scan (llama.cpp/vLLM, model lượng tử hóa) và hàng đợi khi nhiều người dùng.
 - Extension trình duyệt chặn upload ngay trên web ChatGPT/Claude thật, gọi gateway này.
 - Bộ dữ liệu đánh giá lớn hơn (nhiều loại văn bản) để có số liệu thống kê thật.

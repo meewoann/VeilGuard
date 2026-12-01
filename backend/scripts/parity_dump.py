@@ -4,6 +4,7 @@ validate(), which exercises the same merge path without the GPU).
 
 Run: .venv/bin/python backend/scripts/parity_dump.py  -> frontend/tests/parity.json (gitignored, fake data)
 """
+import base64
 import copy
 import json
 import sys
@@ -15,6 +16,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app import ai_llm, ai_ner, assistant, docs as readers, pii, rules  # noqa: E402
 from distill.prompt import SYSTEM as LLM_PROMPT  # noqa: E402
 from app.mask import Vault, apply_overrides  # noqa: E402
+from app import ocr  # noqa: E402
 from app.pdf import PdfError, extract_text  # noqa: E402
 from scripts.eval_layers import load_fixtures  # noqa: E402
 
@@ -40,6 +42,20 @@ def ent(e):
     d = asdict(e)
     d["sources"] = list(d["sources"])
     return d
+
+
+def ocr_cases():
+    import make_fixtures as mf
+    from PIL import Image
+    imgs = {"scan": mf.scanned(mf.SCAN_CITIZEN), "tilt": mf.scanned(mf.SCAN_SECOND, angle=-4), "photo": mf.scanned(mf.SCAN_CITIZEN, 3, True),
+            "turned": mf.scanned(mf.SCAN_SECOND).rotate(90, expand=True), "large": mf.scanned(mf.SCAN_SECOND, dpi=300)}
+    out = []
+    for name, img in imgs.items():
+        text, conf = ocr.read(img)
+        out.append({"name": name, "w": img.width, "h": img.height, "px": base64.b64encode(img.tobytes()).decode(),
+                    "skew": ocr.skew(img), "text": text, "conf": conf})
+    raw = ["O372 665 190", "O9I2.345.678, l", "CCCD 001 O90012 345.", "(O28 3822 1177)", "x(@y.vn", "Sĩ;2008;0§66709451;tay", "|0912345678|", "Đ10O0 (O28)", "B1234567 Il |", "0 0 1 0 9 0 0 1 2 3 4 5"]
+    return {"images": out, "fix": [[r, ocr.fix(r)] for r in raw], "notes": ocr.notes([1, 2], [2], list(range(1, 30)))}
 
 
 def main():
@@ -99,7 +115,7 @@ def main():
             files.append({"file": f.name, "pages": readers.extract(f.name, f.read_bytes())})
         except PdfError as e:
             files.append({"file": f.name, "error": str(e)})
-    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT}, ensure_ascii=False, indent=1))
+    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT, "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
     print(f"wrote {OUT} ({len(docs)} docs)")
 
 

@@ -20,7 +20,7 @@ from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend" / "fixtures"))
-from make_fixtures import write_pdf  # noqa: E402
+from make_fixtures import images_pdf, scanned, write_pdf  # noqa: E402
 
 PORT = 8793
 URL = f"http://127.0.0.1:{PORT}/chat"
@@ -49,6 +49,12 @@ def leaks(blob: str, manual=False) -> list[str]:
     if manual and MANUAL in flat:
         found.append(MANUAL)
     return found
+
+
+def digit_runs(blob: str) -> list[str]:
+    """Parts of canary numbers: OCR may misread one digit, the others must not go out either."""
+    digits = re.sub(r"[\s.\-]", "", blob)
+    return [v[i:i + 6] for v in (re.sub(r"\D", "", v) for v in NUMBERS.values()) for i in range(len(v) - 5) if v[i:i + 6] in digits]
 
 
 def serve(tmp: str):
@@ -130,6 +136,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
         pdf = Path(tmp) / "don_vay.pdf"
         write_pdf(pdf, DOC)
+        scan = Path(tmp) / "ban_scan.pdf"
         server = serve(tmp)
         try:
             browser = pw.chromium.launch(channel="chrome", args=["--disable-gpu"])
@@ -161,6 +168,18 @@ def main():
             found = [leaks(b, manual=True) for b in t.sent] + [leaks(o, manual=True) for o in t.other]
             assert not any(found), f"LEAK (NER + rules): {found}"
             print(f"NER + rules: {len(t.sent)} chat payloads and {len(t.other)} requests, 0 canary")
+            # 2b. the same document as a scan: read by OCR here, no canary and no large part of a number leaves
+            images_pdf(scan, [(scanned(DOC, angle=1.2), "JPEG", "")])
+            n = len(t.sent)
+            t.attach(scan, wait_ner=True)
+            expect(p.locator("#warnBox")).to_contain_text("OCR")
+            t.mark_by_hand(MANUAL)
+            t.confirm()
+            t.ask("Tóm tắt bản scan này")
+            found = [leaks(b, manual=True) + digit_runs(b) for b in t.sent[n:]] + [leaks(o, manual=True) for o in t.other]
+            assert not any(found), f"LEAK (scan): {found}"
+            assert re.search(r"\[IdentityNumber_\d+\]", t.sent[-1]) and re.search(r"\[Phone_\d+\]", t.sent[-1])
+            print("scan (OCR): 0 canary")
             # 3. while the LLM downloads: progress + "wait, then send"; it sends by itself once deep is done
             p.evaluate("cfg = {...cfg, llm: 'loading', llm_loadable: true, progress: {llm: {loaded: 1e9, total: 4e9}}}; renderScanWarn()")
             expect(p.locator("#scanWarn progress")).to_have_attribute("value", "25")

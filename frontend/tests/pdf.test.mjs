@@ -13,7 +13,7 @@ const FX = new URL("../../backend/fixtures/", import.meta.url);
 // browser all come from pdf.js's own text, so only the words have to match.
 const squeeze = (pages) => pages.map((p) => p.replace(/ {2,}/g, " "));
 
-for (const p of pdfs) {
+for (const p of pdfs.filter((p) => !p.file.startsWith("scan_"))) {  // scans need a canvas: ui_smoke.py
   test(`pdf ${p.file}`, async () => {
     const data = new Uint8Array(readFileSync(new URL(p.file, FX)));
     if (p.error) await assert.rejects(extractText(pdfjs, data), (e) => e instanceof PdfError && e.message === p.error);
