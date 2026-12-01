@@ -27,14 +27,21 @@
   <link rel="preload" href="icons/lucide.svg" as="fetch" crossorigin>
   <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="prefs.css">
+  <script src="en.js"></script>
+  <script src="prefs.js"></script>
 </head>
 <body>
 <div class="anon">
   <header class="anon-nav">
     <a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28"><span>VeilGuard</span></a>
+    <div class="anon-tools">
+    <nav data-account><a href="login">Đăng nhập</a></nav>
+    <div class="tools" data-tools></div>
     <div id="status" class="status">
       <button type="button" id="statusPill" class="status-pill" popovertarget="statusPop" title="Xem chi tiết trạng thái"><span class="dot"></span><span class="label" aria-live="polite">Đang kết nối…</span><svg class="ic" aria-hidden="true"><use href="#chevron-up"/></svg></button>
       <div id="statusPop" class="status-pop" popover></div>
+    </div>
     </div>
   </header>
   <main class="anon-main" id="main">
@@ -52,7 +59,7 @@
         <button type="button" id="saveResult" class="primary-btn"><svg class="ic" aria-hidden="true"><use href="#download"/></svg> Tải về</button>
       </header>
       <p id="saveNote" class="muted" role="status" hidden></p>
-      <div id="resultView" class="doc"></div>
+      <div id="resultView" class="doc" translate="no"></div>
     </section>
     <div id="dropHint" class="drop-hint" hidden>Thả file vào đây để VeilGuard kiểm tra</div>
   </main>

@@ -110,8 +110,11 @@ function renderConvList() {
 }
 /** Gone for good: the messages in this browser, and the document, values and placeholders the gateway holds for it. */
 function deleteConv(c) {
-  if (c === answering) return alert("AI đang trả lời cuộc trò chuyện này, hãy đợi xong rồi xóa.");
-  if (!confirm(`Xóa cuộc trò chuyện “${c.title}”? Tin nhắn và tài liệu trong đó sẽ mất, không lấy lại được.`)) return;
+  if (c === answering) return alert(VG.tr("AI đang trả lời cuộc trò chuyện này, hãy đợi xong rồi xóa."));
+  if (!confirm(VG.tr(`Xóa cuộc trò chuyện “${c.title}”? Tin nhắn và tài liệu trong đó sẽ mất, không lấy lại được.`))) return;
+  dropConv(c);
+}
+function dropConv(c) {
   if (c === current) { pending = null; input.value = ""; autoGrow(); }
   convs = convs.filter((x) => x !== c);
   sentDocs.delete(c.key);
@@ -120,6 +123,11 @@ function deleteConv(c) {
   save();
   if (c.id) apiReady.then((a) => a.forget(c.id)).catch((err) => console.warn("forget failed", err.name));
 }
+document.addEventListener("clearconversations", () => {  // settings
+  if (answering) return alert(VG.tr("AI đang trả lời, hãy đợi xong rồi xóa."));
+  if (!confirm(VG.tr(`Xóa tất cả ${convs.length} cuộc trò chuyện trên máy này? Không lấy lại được.`))) return;
+  for (const c of [...convs]) dropConv(c);
+});
 on("#convList", "click", (e) => {
   const del = e.target.closest("button[data-del]");
   if (del) {
@@ -391,16 +399,16 @@ function updateMessageEl(el, m) {
   if (m.role === "user") {
     const open = m.chip && docOf(m.chip.doc);
     const chip = m.chip ? `<div class="file-chip">${icon("file-text")} ${esc(m.chip.filename)} · ${icon("shield-check")} ${m.chip.count} đã ẩn${m.chip.mode ? ` · ${modeText(m.chip.mode)}` : ""}${open ? ` <button type="button" class="open-doc" data-doc="${esc(m.chip.doc)}">Mở tài liệu</button>` : ""}</div>` : "";
-    const text = m.text ? `<div class="bubble">${pills(esc(m.text), live.has(m))}</div>` : "";
-    const sent = m.masked ? `<details class="sent-as"><summary>AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked), live.has(m))}</details>` : "";
+    const text = m.text ? `<div class="bubble" translate="no">${pills(esc(m.text), live.has(m))}</div>` : "";
+    const sent = m.masked ? `<details class="sent-as" translate="no"><summary translate="yes">AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked), live.has(m))}</details>` : "";
     el.innerHTML = chip + text + sent;
     return;
   }
   const real = m.showReal && m.display != null;
-  const body = m.error ? `<p class="err">${icon("triangle-alert")} ${esc(m.error)}${m.login ? ` <a href="login" target="_blank" rel="noopener">Đăng nhập lại ở tab mới</a>, rồi quay lại đây gửi lại.` : ""}</p>`
-    : real ? `<div class="real-note">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
+  const body = m.error ? `<p class="err" translate="yes">${icon("triangle-alert")} ${esc(m.error)}${m.login ? ` <a href="login" target="_blank" rel="noopener">Đăng nhập lại ở tab mới</a>, rồi quay lại đây gửi lại.` : ""}</p>`
+    : real ? `<div class="real-note" translate="yes">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
     : md(m.masked || "", true, live.has(m));
-  el.innerHTML = `<div class="who">${icon("bot")} ${esc(m.provider || (m.proxy ? "AI" : "AI giả lập"))}</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
+  el.innerHTML = `<div class="who">${icon("bot")} ${esc(m.provider || (m.proxy ? "AI" : "AI giả lập"))}</div><div translate="no" class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
     (m.display != null ? `<div class="actions"><button type="button" class="reveal" aria-pressed="${!!m.showReal}">${icon(real ? "eye-off" : "eye")} ${real ? "Ẩn dữ liệu thật" : "Hiện dữ liệu thật"}</button></div>` : "");
   const btn = el.querySelector(".reveal");
   if (btn) btn.onclick = () => { m.showReal = !m.showReal; updateMessageEl(el, m); };
@@ -411,8 +419,12 @@ const input = $("#input");
 on("#input", "input", autoGrow);
 on("#input", "input", () => api?.loadNer?.(), { once: true });  // typed names need the NER before they leave
 on("#input", "keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); }
+  const send = VG.prefs.enter === "ctrl" ? e.ctrlKey || e.metaKey : !e.shiftKey;
+  if (e.key === "Enter" && send && !e.isComposing) { e.preventDefault(); $("#composer").requestSubmit(); }
 });
+function enterHint() { if (input) input.title = VG.prefs.enter === "ctrl" ? "Ctrl+Enter để gửi, Enter xuống dòng" : "Enter để gửi, Shift+Enter xuống dòng"; }
+enterHint();
+document.addEventListener("change", (e) => { if (e.target.matches("[data-pref=enter]")) enterHint(); });
 function autoGrow() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 200) + "px"; }
 
 on("#attachBtn", "click", () => $("#fileInput").click());
@@ -732,7 +744,7 @@ function toggleInspector(show = $("#inspector").hidden) {
 
 function renderInspector() {
   const banner = $("#leakBanner");
-  if (!lastPayload) { $("#payloadView").textContent = "Chưa gửi tin nhắn nào."; banner.hidden = true; return; }
+  if (!lastPayload) { $("#payloadView").innerHTML = `<span translate="yes">Chưa gửi tin nhắn nào.</span>`; banner.hidden = true; return; }
   const json = JSON.stringify(lastPayload, null, 2);
   $("#payloadView").innerHTML = pills(esc(json));
   // Same rule as the server's leak guard: skip bare given names (a title like "Anh" stays next to its token).
@@ -770,7 +782,7 @@ function setJob(stage, done = 0, total = 0) {
   const box = $("#scanJob");
   if (box.hidden) {
     box.hidden = false;
-    box.innerHTML = `<div class="row">${icon("file-text")} <b>${esc(job.name)}</b><span class="stage"></span><button type="button" class="ghost-btn">Hủy</button></div>
+    box.innerHTML = `<div class="row">${icon("file-text")} <b translate="no">${esc(job.name)}</b><span class="stage"></span><button type="button" class="ghost-btn">Hủy</button></div>
       <div class="bar" role="progressbar" aria-label="Tiến trình xử lý file" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="sr-only" role="status"></div>`;
     box.querySelector("button").onclick = () => job?.controller.abort();
   }
@@ -1206,16 +1218,14 @@ if (!CHAT) { $("#confirmReview").textContent = "Tạo bản ẩn danh"; $("#prev
 /** Chat with the real AI needs an account (the proxy checks it again on every message). Not asked for: ?assistant=echo, ?api=server. */
 async function whoAmI() {
   if (!CHAT || MODE !== "local" || new URLSearchParams(location.search).get("assistant") === "echo") return true;
-  const LAST = "veilguard.user";
-  const last = { get() { try { return localStorage.getItem(LAST); } catch { return null; } }, set(u) { try { u ? localStorage.setItem(LAST, u) : localStorage.removeItem(LAST); } catch { /* blocked storage */ } } };
   try {
     const r = await fetch("api/me");
     if (!r.ok) throw new Error(r.status);
     const me = await r.json();
-    if (me.required && !me.username) { last.set(null); location.replace("login?next=chat"); return false; }
+    if (me.required && !me.username) { VG.account.set(null); location.replace("login"); return false; }
     user = me.username;
-    last.set(user);
-  } catch { user = last.get(); }  // offline: the conversations of whoever was logged in stay readable, sending needs the server anyway
+    VG.account.set(user);
+  } catch { user = VG.account.get(); }  // offline: the conversations of whoever was logged in stay readable, sending needs the server anyway
   try {  // conversations from before there were accounts go to the first one used in this browser
     const old = localStorage.getItem("veilguard.convs");
     if (user && old && !localStorage.getItem(store.key())) { localStorage.setItem(store.key(), old); localStorage.removeItem("veilguard.convs"); }
@@ -1223,9 +1233,8 @@ async function whoAmI() {
   $("#account").hidden = !user;
   $("#account span").textContent = user ?? "";
   $("#logoutBtn").onclick = async () => {
-    try { await fetch("api/logout", { method: "POST" }); } catch { return alert("Không kết nối được máy chủ nên chưa đăng xuất được."); }
-    last.set(null);
-    location.replace("login");
+    if (!(await VG.account.logout())) return alert(VG.tr("Không kết nối được máy chủ nên chưa đăng xuất được."));
+    location.replace("./");
   };
   return true;
 }

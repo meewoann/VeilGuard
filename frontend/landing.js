@@ -3,7 +3,7 @@
 const demo = document.querySelector("#demo");
 const values = [...demo.querySelectorAll(".v")].map((el) => ({ el, vi: [el.textContent, el.dataset.token], en: [el.dataset.rawEn ?? el.textContent, el.dataset.tokenEn] }));
 let lang = "vi";
-const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const still = VG.reducedMotion();
 const STEP_MS = still ? 0 : 170;
 let timers = [];
 

@@ -19,12 +19,12 @@ document.body.insertAdjacentHTML("beforeend", `
   <div class="review-body">
     <section>
       <h3>Bản gốc <span class="muted">(chỉ hiện trên máy bạn · bấm để bỏ che · bôi đen để che thêm)</span></h3>
-      <div id="origView" class="doc"></div>
+      <div id="origView" class="doc" translate="no"></div>
     </section>
     <section>
       <h3 id="previewTitle">Bản AI sẽ nhận</h3>
       <div id="simBanner" class="banner danger" hidden></div>
-      <div id="previewView" class="doc preview"></div>
+      <div id="previewView" class="doc preview" translate="no"></div>
     </section>
   </div>
   <footer class="review-foot">

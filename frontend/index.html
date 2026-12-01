@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <!-- one small local script (language, demo frame); this page sends nothing. English texts are the data-en attributes -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'none'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <!-- prefs.js: language, theme, greeting (asks this site who is logged in, sends nothing). English texts are the data-en attributes -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title data-en="VeilGuard: use AI on documents without exposing sensitive information">VeilGuard: gửi tài liệu cho AI mà không lộ thông tin nhạy cảm</title>
   <meta name="description" content="Ẩn thông tin nhạy cảm trước khi gửi cho AI — xử lý ngay trên máy bạn">
   <link rel="icon" href="assets/favicon.ico">
@@ -21,20 +21,17 @@
   <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
   <link rel="stylesheet" href="assets/fonts/jetbrains-mono.css">
   <link rel="stylesheet" href="landing.css">
+  <link rel="stylesheet" href="prefs.css">
+  <script src="prefs.js"></script>
   <script src="landing.js" defer></script>
-  <script src="lang.js" defer></script>
 </head>
 <body>
 <header><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28">VeilGuard</a>
-  <nav>
+  <nav data-account>
     <a href="login" data-en="Log in">Đăng nhập</a>
     <a href="login#register" data-en="Register">Đăng ký</a>
   </nav>
-  <fieldset class="lang">
-    <legend class="sr">Ngôn ngữ / Language</legend>
-    <label lang="vi" title="Tiếng Việt"><input type="radio" name="lang" value="vi" checked><span>VIE</span></label>
-    <label lang="en" title="English"><input type="radio" name="lang" value="en"><span>ENG</span></label>
-  </fieldset>
+  <div class="tools" data-tools></div>
 </header>
 <main>
   <section class="hero">
