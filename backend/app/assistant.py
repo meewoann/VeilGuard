@@ -10,11 +10,21 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.mask import PLACEHOLDER
 
-SYSTEM_PROMPT = """Bạn là trợ lý AI. Văn bản người dùng gửi đã được ẩn danh hóa: thông tin nhạy cảm được thay bằng token dạng [Nhãn_Số], ví dụ [Customer_1], [IdentityNumber_2], [Health_1].
+SYSTEM_PROMPT = """Bạn là trợ lý AI. Trong văn bản người dùng gửi, thông tin nhạy cảm (nếu có) đã được thay bằng token dạng [Nhãn_Số].
+- Viết thư, biểu mẫu thì điền token của người, số liệu trong tài liệu, ví dụ người nhận thư. Thông tin không có token thì để trong ngoặc tròn: (địa chỉ). Không tự tạo token mới.
+- Người đang chat không phải người trong tài liệu: không dùng token để chào họ.
 - Giữ nguyên các token khi nhắc đến (không dịch, không sửa, không đoán giá trị thật).
 - Cùng một token luôn chỉ cùng một đối tượng.
 - Không yêu cầu người dùng cung cấp giá trị thật.
 Trả lời ngắn gọn bằng tiếng Việt."""
+
+PLAIN_PROMPT = "Bạn là trợ lý AI. Trả lời ngắn gọn bằng tiếng Việt."
+
+
+def system_prompt(messages: list[dict]) -> str:
+    """Placeholders are only explained when there are some: a model told about them greets people with [Customer_1]."""
+    return SYSTEM_PROMPT if any(PLACEHOLDER.search(m["content"]) for m in messages) else PLAIN_PROMPT
+
 
 ECHO_DELAY = 0.01  # seconds between streamed words, so the demo visibly streams
 DOC = re.compile(r"<tài liệu>\n(.*?)\n</tài liệu>", re.S)

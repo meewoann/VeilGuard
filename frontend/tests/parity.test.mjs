@@ -5,7 +5,7 @@ import { test } from "node:test";
 
 import * as P from "../local/pipeline.js";
 
-const { docs, parse, llm_prompt } = JSON.parse(readFileSync(new URL("./parity.json", import.meta.url), "utf8"));
+const { docs, parse, llm_prompt, prompts } = JSON.parse(readFileSync(new URL("./parity.json", import.meta.url), "utf8"));
 const clean = (ents) => ents.map((e) => ({ ...e, sources: [...e.sources] }));
 
 for (const d of docs) {
@@ -53,6 +53,11 @@ test("clicked placeholders stay, text around them is masked", () => {
   assert.deepEqual(out.map((e) => e.text), ["và [Customer_9], bà Trần Thị Bình"]);
   const masked = v.mask(text, out);
   assert.ok(masked.includes("[Customer_1]") && !masked.includes("Trần Thị Bình"));
+});
+
+test("the prompt only speaks of placeholders when there are some", () => {
+  for (const [text, prompt] of prompts) assert.equal(P.assistantPrompt([{ role: "user", content: text }]), prompt);
+  assert.ok(!prompts[0][1].includes("token") && prompts[1][1].includes("token"));
 });
 
 test("unmask ignores the case a model writes", () => {
