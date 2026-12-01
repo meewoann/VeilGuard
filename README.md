@@ -105,9 +105,9 @@ Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): chỉ cần in link https
 
 | | Định dạng |
 |---|---|
-| Đưa vào | PDF có lớp chữ · Word `.docx` · Excel `.xlsx` · PowerPoint `.pptx` · `.txt` `.md` `.csv` `.tsv` `.json` `.log` `.xml` (UTF-8 hoặc UTF-16) · tối đa 20 MB |
+| Đưa vào | PDF (kể cả bản scan) · ảnh `.png` `.jpg` `.webp` · Word `.docx` · Excel `.xlsx` · PowerPoint `.pptx` · `.txt` `.md` `.csv` `.tsv` `.json` `.log` `.xml` (UTF-8 hoặc UTF-16) · tối đa 20 MB |
 | Xuất ra (trang Ẩn danh) | `.docx` · `.pdf` · `.txt` · `.md`; file bảng thêm `.xlsx` · `.csv`. Mặc định là định dạng của file gốc |
-| Bị chặn | PDF scan, file có mật khẩu, `.doc` `.xls` `.ppt` đời cũ, file chỉ có ảnh, file hỏng, định dạng khác |
+| Bị chặn | scan hoặc ảnh không đọc được chữ, file có mật khẩu, `.doc` `.xls` `.ppt` đời cũ, Office chỉ có ảnh, file hỏng, định dạng khác |
 
 - Word đọc cả đầu trang, chân trang, chú thích, nhận xét, hộp chữ. Excel đọc mọi sheet (kể cả sheet ẩn), ngày tháng đổi về `dd/mm/yyyy`.
 - Xuất Word từ Word **giữ định dạng gốc** (kiểu chữ, bảng, đầu trang) và bỏ metadata, nhận xét, chữ đã xoá, ảnh, liên kết, tên người sửa.
@@ -123,7 +123,7 @@ File mẫu (dữ liệu giả) nằm ở `backend/fixtures/`. Chạy `make fixtu
 2. **Vì sao cần AI.** Bấm tắt nút 🧠 LLM. Bệnh án và thu nhập chuyển sang đỏ, gắn nhãn **LỌT**, và cột "Bản AI sẽ nhận" hiện nguyên văn: đây là thứ sẽ bị gửi đi nếu không có lớp AI. Nút gửi bị khóa cho tới khi bật lại.
 3. **Người dùng vẫn kiểm soát.** Bấm vào một mục để bỏ che, hoặc bôi đen một đoạn để che thêm. Cột bên phải luôn là đúng văn bản AI sẽ nhận.
 4. **Vẫn nhờ AI được.** Bấm *Gửi bản đã ẩn danh*, rồi hỏi: "Tóm tắt hợp đồng, bên vay có rủi ro sức khỏe gì không?". AI chỉ thấy `[Customer_1]`, `[Health_1]`… Bấm 👁 để đổi các mã về giá trị thật, ngay trên máy bạn.
-5. **Kiểm chứng.** Mở 🔍 *Payload gửi đi*: đúng JSON đã gửi ra ngoài, kèm kết quả đối chiếu "không có giá trị thật nào". Hỏi tiếp bằng tên thật, ví dụ "Nguyễn Văn Anh bị viêm gan B thì sao?": server vẫn tự che. Thử thêm `scan_gia_lap.pdf`: file bị chặn vì không đọc được nội dung.
+5. **Kiểm chứng.** Mở 🔍 *Payload gửi đi*: đúng JSON đã gửi ra ngoài, kèm kết quả đối chiếu "không có giá trị thật nào". Hỏi tiếp bằng tên thật, ví dụ "Nguyễn Văn Anh bị viêm gan B thì sao?": server vẫn tự che. Thử thêm `scan_giay_xac_nhan.pdf` (bản scan, đọc bằng OCR ngay trên máy) và `scan_khong_doc_duoc.pdf`: file bị chặn vì không đọc được nội dung.
 
 ## Kiến trúc
 
@@ -154,14 +154,14 @@ Không lớp nào đủ một mình: riêng LLM vẫn sót tên mà NER bắt đ
 ## Bảo đảm an toàn
 
 - Không gọi AI đám mây ở đâu cả. Model chạy offline (`HF_HUB_OFFLINE=1`).
-- **Fail closed:** PDF scan, PDF có mật khẩu, file hỏng, hoặc lỗi khi nhận diện → chặn file. LLM quá giờ → trả kết quả `fast` kèm cảnh báo, không bao giờ khai là `deep`.
+- **Fail closed:** scan không đọc được, PDF có mật khẩu, file hỏng, hoặc lỗi khi nhận diện → chặn file. LLM quá giờ → trả kết quả `fast` kèm cảnh báo, không bao giờ khai là `deep`.
 - Server tự che cả câu gõ tay, không tin client. Trước khi "gửi ra ngoài" còn một **chốt chặn** dò lại payload; nếu còn giá trị thật thì chặn tin nhắn (HTTP 422).
 - `logs/audit.jsonl` chỉ ghi nhãn, số lượng, lớp phát hiện và thời gian, không ghi giá trị.
 - Test: `make test` (75 test, có leak test cho mọi nhãn, cần GPU) · `make test-fast` (không cần GPU) · `backend/scripts/ui_smoke.py` (Chrome chạy hết kịch bản demo).
 
 ## Giới hạn hiện tại
 
-- Chưa có OCR: PDF scan bị chặn chứ chưa đọc được.
+- OCR (Tesseract, chạy trên máy) đọc chữ in, không đọc chữ viết tay; có thể sai dấu, nên giao diện luôn nhắc so với bản gốc. Chi tiết: `docs/step-7-ocr.md`.
 - Deep scan khoảng 2,8 giây cho mỗi 2 trang (profile `fast`). GPU chỉ xử lý một yêu cầu tại một thời điểm, nhiều người dùng cùng lúc sẽ phải xếp hàng.
 - Vault và lịch sử chat nằm trong RAM của một process: mất khi khởi động lại, chưa có TTL hay đăng nhập.
 - Lịch sử chat phía trình duyệt (kể cả bản có dữ liệu thật để bật 👁) lưu trong `localStorage` của chính máy người dùng.

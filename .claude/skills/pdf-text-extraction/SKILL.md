@@ -36,10 +36,10 @@ def extract_text(data: bytes) -> list[str]:
 ## Rules
 
 - **Always NFC-normalize.** Some PDF generators emit decomposed diacritics (NFD: `e` + combining marks). The rules layer, the NER tokenizer and the LLM verbatim check all assume NFC; skipping this silently drops recall.
-- **Fail closed.** Encrypted, scanned, corrupt or oversized PDF → `PdfError` → API returns `{"blocked": true, "reason": ...}`. Never pass the file through.
+- **Fail closed.** Encrypted, unreadable, corrupt or oversized PDF → `PdfError` → API returns `{"blocked": true, "reason": ...}`. Never pass the file through.
 - Check `Content-Type`/magic bytes (`data[:5] == b"%PDF-"`) and cap upload size (e.g. 20 MB) at the endpoint before parsing.
 - Keep page boundaries (list of pages) so the UI can show "trang 3" next to each finding.
-- OCR (scanned PDFs) is out of scope for the 4-step plan. Upgrade path: `pytesseract` + `tesseract-ocr-vie`, triggered when the scanned check fires.
+- Pages without a text layer go through OCR (`app/ocr.py`, see `docs/step-7-ocr.md`). Unreadable pages are left out and reported; nothing readable → blocked.
 
 ## Generating fake test PDFs
 
@@ -70,6 +70,6 @@ Fixture set to generate (all data **fake**):
 - `hop_dong_tin_dung.pdf`: loan contract: names, CCCD, phone, address, bank account, salary.
 - `ho_so_nhan_su.pdf`: HR record: name, date of birth, CCCD, email, tax code, address.
 - `bao_cao_khong_nhay_cam.pdf`: no PII (false-positive check). Include tricky words: "Hà Nội", "Lê Lợi", invoice numbers, amounts like 1234567890.
-- `scan_gia_lap.pdf`: page with only an image or nothing: must be blocked.
+- `scan_gia_lap.pdf`: page with only an image: read by OCR. `scan_khong_doc_duoc.pdf` must be blocked.
 
 Write the expected entities for each fixture next to it (`backend/fixtures/expected.json`: `{file: [{"label":..., "text":...}]}`) so step 2 can measure precision/recall.
