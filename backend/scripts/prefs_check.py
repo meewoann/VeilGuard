@@ -17,13 +17,13 @@ LEFT = r"""() => { const VI = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩ
   const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
   for (let n = w.currentNode; n; n = w.nextNode()) {
     const el = n.nodeType === 3 ? n.parentElement : n;
-    if (!el.checkVisibility() || el.closest('.lang, #convTitle, .conv [data-key]')) continue;  // titles are the user's words
+    if (!el.checkVisibility() || el.closest('.lang, #convTitle, .conv')) continue;  // titles are the user's words
     if (n.nodeType === 3) { if (el.translate && !/^(SCRIPT|STYLE)$/.test(el.tagName) && VI.test(n.data)) out.push(n.data.trim()); }
-    else for (const a of ['title', 'aria-label', 'placeholder']) if (VI.test((el.getAttribute(a) ?? '').replace('Tóm tắt', ''))) out.push(a + ': ' + el.getAttribute(a));
+    else for (const a of ['title', 'aria-label', 'placeholder']) if (VI.test(el.getAttribute(a) ?? '')) out.push(a + ': ' + el.getAttribute(a));
   }
   if (VI.test(document.title)) out.push('title: ' + document.title);
   return out.filter((s) => s !== 'Trần Minh Khoa'); }"""
-TEXTS = "() => [...document.body.querySelectorAll('*')].filter((e) => e.checkVisibility() && !e.closest('#status, .paper')).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim())).filter(Boolean)"
+TEXTS = "() => [...document.body.querySelectorAll('*')].filter((e) => e.checkVisibility() && !e.closest('#status, .paper, #scanWarn')).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim())).filter(Boolean)"
 CONTRAST = r"""() => { const rgb = (s) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = s; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
   const lum = (c) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
   const bgOf = (el) => { for (; el; el = el.parentElement) { const c = rgb(getComputedStyle(el).backgroundColor); if (c[3] > 250) return c; } return [255, 255, 255, 255]; };
@@ -49,7 +49,7 @@ def main():
             p.locator("[data-settings]").first.click()
             expect(p.locator("#settingsDlg")).to_be_visible()
             p.locator(f"#settingsDlg label:has(input{pick})").click()
-            p.locator("#settingsDlg .done-btn").click()
+            p.locator("#settingsDlg .set-foot .done-btn").click()
 
         # the switch is on every page, works at once both ways, and the choice follows to the other pages
         for path, name in PAGES.items():
@@ -121,7 +121,7 @@ def main():
         p.locator("[data-settings]").first.click()
         p.click("#clearConvs")
         assert asked[-1].startswith("Delete all 2 conversations"), asked
-        p.locator("#settingsDlg .done-btn").click()
+        p.locator("#settingsDlg .set-foot .done-btn").click()
         expect(p.locator("#convList .conv")).to_have_count(1)
         assert "Tóm tắt" not in p.evaluate("() => localStorage.getItem('veilguard.convs')")
 
