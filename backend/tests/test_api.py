@@ -25,6 +25,12 @@ def test_index_served():
     assert r.status_code == 200 and "VeilGuard" in r.text
 
 
+def test_pages_have_clean_addresses():
+    assert "VeilGuard Chat" in client.get("/chat").text
+    assert client.get("/anonymize").status_code == 200 and client.get("/chat.html").status_code == 200
+    assert client.get("/nothing").status_code == 404 and client.get("/local").status_code in (307, 404)
+
+
 def test_config_without_models():
     cfg = client.get("/api/config").json()
     assert cfg["ner"] == "not_loaded" and cfg["llm"] == "not_loaded"

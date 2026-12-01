@@ -4,7 +4,7 @@
               (WebGPU). Needs a desktop session (DISPLAY): headless Chrome on Linux only gets a software GPU.
               Models are cached in .tools/chrome-profile, so only the first run downloads them (~4.2 GB).
   --no-gpu    same build, Chrome without any GPU: NER on the CPU (WASM), no LLM layer; checks it degrades honestly
-  --server    Python backend (`make dev`, http://127.0.0.1:8000/chat.html?api=server), the baseline
+  --server    Python backend (`make dev`, http://127.0.0.1:8000/chat?api=server), the baseline
 
 Network audit (browser modes): every request must go to this site, the runtime CDN or the model hub, none may
 carry a body, and no URL may contain a value from the test document.
@@ -28,7 +28,7 @@ from app import docs  # noqa: E402
 FLAGS = {a for a in sys.argv[1:] if a.startswith("--")}
 SERVER, NO_GPU = "--server" in FLAGS, "--no-gpu" in FLAGS
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/chat.html?api=server" if SERVER else "http://127.0.0.1:8080/chat?assistant=echo")  # make web-serve
+URL = ARGS[0] if ARGS else ("http://127.0.0.1:8000/chat?api=server" if SERVER else "http://127.0.0.1:8080/chat?assistant=echo")  # make web-serve
 GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--ignore-gpu-blocklist", "--use-angle=vulkan",
              "--window-position=-3000,0"]
 ALLOWED_HOSTS = ("cdn.jsdelivr.net", "huggingface.co", ".hf.co", ".huggingface.co")
@@ -246,6 +246,15 @@ def main():
         # 5. the same person is one placeholder everywhere (titles like "bà"/"chị" are not part of the token)
         people = set(re.findall(r"\[Customer_\d+\]", page.locator("#payloadView").inner_text()))
         assert people == {"[Customer_1]", "[Customer_2]", "[Customer_3]"}, people  # borrower, guarantor, officer
+
+        # 5a. no .html in the address bar: links, old bookmarks (also through the service worker), query kept
+        if not SERVER:
+            old = ctx.new_page()
+            site = URL.split("?")[0].rsplit("/", 1)[0]
+            for path, want in (("chat.html?assistant=echo", "/chat?assistant=echo"), ("anonymize.html", "/anonymize"), ("index.html", "/")):
+                old.goto(f"{site}/{path}")
+                assert old.evaluate("() => !!navigator.serviceWorker.controller") and old.url == site + want, old.url
+            old.close()
 
         # 5b. deleting a conversation: asks first, then nothing of it is left in the browser or the gateway
         conv = page.evaluate("() => ({id: current.id, key: current.key, doc: sentDocs.get(current.key)[0].attachment_id})")

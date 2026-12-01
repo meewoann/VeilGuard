@@ -30,12 +30,17 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;  // uploads/chat (server mode) and anything with a body: never touched
   const url = new URL(req.url);
+  // addresses without .html, as Pages does itself: old links and bookmarks would otherwise be answered here under the old address
+  if (req.mode === "navigate" && url.href.startsWith(SCOPE.href) && url.pathname.endsWith(".html")) {
+    url.pathname = url.pathname.replace(/(index)?\.html$/, "");
+    return e.respondWith(Response.redirect(url.href, 308));
+  }
   const key = req.mode === "navigate" ? pageKey(url) : url.search === "" ? url.href : null;
   if (key && (SHELL_URLS.has(key) || key.startsWith(STATIC))) e.respondWith(BUILD === "dev" ? networkFirst(req, key) : cacheFirst(req, key));
   else if (RUNTIME.some((rx) => rx.test(req.url))) e.respondWith(cacheFirst(req, req, RUNTIME_CACHE));
 });
 
-/** Pages are cached by file name; Cloudflare Pages serves chat.html as /chat (it redirects the .html form). */
+/** Pages are cached by file name: /chat is chat.html. */
 function pageKey(url) {
   if (!url.href.startsWith(SCOPE.href)) return null;
   const name = url.pathname.slice(SCOPE.pathname.length);
