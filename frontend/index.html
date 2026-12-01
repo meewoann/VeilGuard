@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <!-- one small local script (the demo frame); this page sends nothing -->
+  <!-- one small local script (language, demo frame); this page sends nothing. English texts are the data-en attributes -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'none'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>VeilGuard: gửi tài liệu cho AI mà không lộ thông tin nhạy cảm</title>
+  <title data-en="VeilGuard: use AI on documents without exposing sensitive information">VeilGuard: gửi tài liệu cho AI mà không lộ thông tin nhạy cảm</title>
   <meta name="description" content="Ẩn thông tin nhạy cảm trước khi gửi cho AI — xử lý ngay trên máy bạn">
   <link rel="icon" href="assets/favicon.ico">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -24,66 +24,72 @@
   <script src="landing.js" defer></script>
 </head>
 <body>
-<header><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28">VeilGuard</a></header>
+<header><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28">VeilGuard</a>
+  <fieldset class="lang">
+    <legend class="sr">Ngôn ngữ / Language</legend>
+    <label lang="vi" title="Tiếng Việt"><input type="radio" name="lang" value="vi" checked><span>VIE</span></label>
+    <label lang="en" title="English"><input type="radio" name="lang" value="en"><span>ENG</span></label>
+  </fieldset>
+</header>
 <main>
   <section class="hero">
     <div>
-      <h1>Gửi tài liệu cho AI mà không lộ CCCD, lương hay bệnh án.</h1>
-      <p class="lead">VeilGuard tìm thông tin nhạy cảm ngay trong trình duyệt và thay bằng mã trước khi gửi đi.</p>
+      <h1 data-en="Use AI on your documents without exposing ID numbers, salaries or medical records.">Gửi tài liệu cho AI mà không lộ CCCD, lương hay bệnh án.</h1>
+      <p class="lead" data-en="VeilGuard finds sensitive information right in your browser and replaces it with codes before anything is sent.">VeilGuard tìm thông tin nhạy cảm ngay trong trình duyệt và thay bằng mã trước khi gửi đi.</p>
       <p class="cta">
-        <a class="btn primary" href="anonymize.html">Ẩn danh tài liệu</a>
-        <a class="btn" href="chat.html">Chạy thử với chatbot</a>
+        <a class="btn primary" href="anonymize.html" data-en="Anonymize a document">Ẩn danh tài liệu</a>
+        <a class="btn" href="chat.html" data-en="Try it with a chatbot">Chạy thử với chatbot</a>
       </p>
     </div>
     <figure class="demo" id="demo">
       <div class="bar">
-        <span class="file">ho_so.pdf</span>
+        <span class="file" data-en="record.pdf">ho_so.pdf</span>
         <fieldset>
-          <legend class="sr">Xem bản nào</legend>
-          <label><input type="radio" name="view" value="raw" checked><span>Bản gốc</span></label>
-          <label><input type="radio" name="view" value="sent"><span>Bản gửi cho AI</span></label>
+          <legend class="sr" data-en="Which version">Xem bản nào</legend>
+          <label><input type="radio" name="view" value="raw" checked><span data-en="Original">Bản gốc</span></label>
+          <label><input type="radio" name="view" value="sent"><span data-en="Sent to AI">Bản gửi cho AI</span></label>
         </fieldset>
       </div>
       <div class="paper">
-<div><strong>HỒ SƠ NHÂN SỰ</strong></div>
-<div>Họ tên: <mark class="v name" data-token="[TEN_1]">Trần Minh Khoa</mark></div>
-<div>CCCD: <mark class="v id" data-token="[CCCD_1]">079090012345</mark></div>
-<div>Điện thoại: <mark class="v phone" data-token="[SDT_1]">0912 345 678</mark></div>
-<div>Tài khoản: <mark class="v bank" data-token="[STK_1]">0123 4567 8910</mark></div>
-<div>Lương: <mark class="v income" data-token="[THU_NHAP_1]">28.500.000 đ</mark></div>
-<div>Sức khỏe: <mark class="v health" data-token="[BENH_AN_1]">hen suyễn mạn tính</mark></div>
-<div>Nhận xét: anh <mark class="v name" data-token="[TEN_1]">Khoa</mark> đạt yêu cầu.</div>
+<div><strong data-en="EMPLOYEE RECORD">HỒ SƠ NHÂN SỰ</strong></div>
+<div><span data-en="Full name: ">Họ tên: </span><mark class="v name" data-token="[TEN_1]" data-token-en="[NAME_1]">Trần Minh Khoa</mark></div>
+<div><span data-en="ID number: ">CCCD: </span><mark class="v id" data-token="[CCCD_1]" data-token-en="[ID_1]">079090012345</mark></div>
+<div><span data-en="Phone: ">Điện thoại: </span><mark class="v phone" data-token="[SDT_1]" data-token-en="[PHONE_1]">0912 345 678</mark></div>
+<div><span data-en="Bank account: ">Tài khoản: </span><mark class="v bank" data-token="[STK_1]" data-token-en="[ACCOUNT_1]">0123 4567 8910</mark></div>
+<div><span data-en="Salary: ">Lương: </span><mark class="v income" data-token="[THU_NHAP_1]" data-token-en="[INCOME_1]" data-raw-en="VND 28,500,000">28.500.000 đ</mark></div>
+<div><span data-en="Health: ">Sức khỏe: </span><mark class="v health" data-token="[BENH_AN_1]" data-token-en="[HEALTH_1]" data-raw-en="chronic asthma">hen suyễn mạn tính</mark></div>
+<div><span data-en="Review: Mr. ">Nhận xét: anh </span><mark class="v name" data-token="[TEN_1]" data-token-en="[NAME_1]">Khoa</mark><span data-en=" meets expectations."> đạt yêu cầu.</span></div>
       </div>
       <figcaption>
-        <span class="when-raw">Bản gốc nằm trên máy bạn. Dữ liệu trong ví dụ là giả.</span>
-        <span class="when-sent">Đây là toàn bộ nội dung được gửi đi. Mở F12 → Network để tự kiểm tra.</span>
+        <span class="when-raw" data-en="The original stays on your device. The data in this example is fake.">Bản gốc nằm trên máy bạn. Dữ liệu trong ví dụ là giả.</span>
+        <span class="when-sent" data-en="This is everything that gets sent. Open F12 → Network to check for yourself.">Đây là toàn bộ nội dung được gửi đi. Mở F12 → Network để tự kiểm tra.</span>
       </figcaption>
     </figure>
   </section>
 
-  <section class="facts" aria-label="Cam kết có thể kiểm chứng">
-    <div><h2>Chạy trong trình duyệt</h2><p>Đọc file (PDF, Word, Excel, bản scan…), nhận diện và thay mã đều làm trên máy bạn, không qua máy chủ nào.</p></div>
-    <div><h2>Không lưu nội dung</h2><p>Máy chủ chuyển tiếp chat chỉ ghi thời gian, nhà cung cấp và mã lỗi. Lịch sử chat nằm trong trình duyệt của bạn.</p></div>
-    <div><h2>Khôi phục giá trị thật trên máy bạn</h2><p>AI trả lời bằng mã. Bảng đối chiếu mã với giá trị thật không rời máy bạn.</p></div>
+  <section class="facts" aria-label="Cam kết có thể kiểm chứng" data-label-en="Claims you can verify">
+    <div><h2 data-en="Runs in your browser">Chạy trong trình duyệt</h2><p data-en="Reading files (PDF, Word, Excel, scans…), detection and replacement all happen on your device, with no server involved.">Đọc file (PDF, Word, Excel, bản scan…), nhận diện và thay mã đều làm trên máy bạn, không qua máy chủ nào.</p></div>
+    <div><h2 data-en="No content stored">Không lưu nội dung</h2><p data-en="The chat relay only logs timing, provider and error codes. Your chat history stays in your browser.">Máy chủ chuyển tiếp chat chỉ ghi thời gian, nhà cung cấp và mã lỗi. Lịch sử chat nằm trong trình duyệt của bạn.</p></div>
+    <div><h2 data-en="Real values restored on your device">Khôi phục giá trị thật trên máy bạn</h2><p data-en="The AI answers with codes. The table linking codes to real values never leaves your device.">AI trả lời bằng mã. Bảng đối chiếu mã với giá trị thật không rời máy bạn.</p></div>
   </section>
 
   <section class="labels">
-    <h2>Dữ liệu nào được nhận diện</h2>
+    <h2 data-en="What is detected">Dữ liệu nào được nhận diện</h2>
     <ul>
-      <li>Tên người</li>
-      <li>CCCD</li>
-      <li>Số điện thoại</li>
-      <li>Email</li>
-      <li>Số tài khoản</li>
-      <li>Mã số thuế</li>
-      <li>Địa chỉ</li>
-      <li>Ngày sinh</li>
-      <li>Bệnh án</li>
-      <li>Thu nhập</li>
+      <li data-en="Names">Tên người</li>
+      <li data-en="National ID (CCCD)">CCCD</li>
+      <li data-en="Phone numbers">Số điện thoại</li>
+      <li data-en="Email addresses">Email</li>
+      <li data-en="Bank accounts">Số tài khoản</li>
+      <li data-en="Tax codes">Mã số thuế</li>
+      <li data-en="Addresses">Địa chỉ</li>
+      <li data-en="Dates of birth">Ngày sinh</li>
+      <li data-en="Medical records">Bệnh án</li>
+      <li data-en="Income">Thu nhập</li>
     </ul>
-    <p>Bệnh án và thu nhập cần quét sâu, tức là trình duyệt dùng được GPU. Khi chưa quét sâu, VeilGuard cảnh báo trước lúc gửi. Phần nào bị sót, bạn bôi đen để tự che.</p>
+    <p data-en="Medical records and income need a deep scan, which requires a browser that can use the GPU. Without one, VeilGuard warns you before sending. Anything missed can be selected and masked by hand. Detection is built for Vietnamese documents.">Bệnh án và thu nhập cần quét sâu, tức là trình duyệt dùng được GPU. Khi chưa quét sâu, VeilGuard cảnh báo trước lúc gửi. Phần nào bị sót, bạn bôi đen để tự che.</p>
   </section>
 </main>
-<footer><span>Đội VeilGuard</span><span>MoMo Tech Contest 2026</span></footer>
+<footer><span data-en="Team VeilGuard">Đội VeilGuard</span><span>MoMo Tech Contest 2026</span></footer>
 </body>
 </html>
