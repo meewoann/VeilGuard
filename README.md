@@ -123,6 +123,7 @@ File mẫu (dữ liệu giả) nằm ở `backend/fixtures/`. Chạy `make fixtu
 2. **Vì sao cần AI.** Bấm tắt nút 🧠 LLM. Bệnh án và thu nhập chuyển sang đỏ, gắn nhãn **LỌT**, và cột "Bản AI sẽ nhận" hiện nguyên văn: đây là thứ sẽ bị gửi đi nếu không có lớp AI. Nút gửi bị khóa cho tới khi bật lại.
 3. **Người dùng vẫn kiểm soát.** Bấm vào một mục để bỏ che, hoặc bôi đen một đoạn để che thêm. Cột bên phải luôn là đúng văn bản AI sẽ nhận.
 4. **Vẫn nhờ AI được.** Bấm *Gửi bản đã ẩn danh*, rồi hỏi: "Tóm tắt hợp đồng, bên vay có rủi ro sức khỏe gì không?". AI chỉ thấy `[Customer_1]`, `[Health_1]`… Bấm 👁 để đổi các mã về giá trị thật, ngay trên máy bạn.
+   Khỏi gõ tay: bấm *Mở tài liệu* (trên chip file) hoặc *Tài liệu đã ẩn danh* để mở bản đã che cạnh bản gốc, rồi bấm vào từ đã ẩn ở cột nào cũng được. **Mã** của nó (không phải giá trị thật) vào ngay ô chat, bấm bao nhiêu lần cũng được. Các mã trong câu trả lời cũng bấm được. Sau khi tải lại trang cần đính kèm lại file.
 5. **Kiểm chứng.** Mở 🔍 *Payload gửi đi*: đúng JSON đã gửi ra ngoài, kèm kết quả đối chiếu "không có giá trị thật nào". Hỏi tiếp bằng tên thật, ví dụ "Nguyễn Văn Anh bị viêm gan B thì sao?": server vẫn tự che. Thử thêm `scan_giay_xac_nhan.pdf` (bản scan, đọc bằng OCR ngay trên máy) và `scan_khong_doc_duoc.pdf`: file bị chặn vì không đọc được nội dung.
 
 ## Kiến trúc

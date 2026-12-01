@@ -416,9 +416,10 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       const scan = used.llm && used.ner && (!att || att.mode === "deep") ? "deep" : used.ner && (!att || att.layers.includes("ner")) ? "fast" : "rules";
       if (message) {
         try {  // whatever layers are already loaded; a chat message never triggers a model download
-          const llm = used.llm ? await llmWorker.call("llm", { text: message, timeoutMs: DEEP_TIMEOUT_MS }) : null;
-          const { ents } = await call("detect", { text: message, useNer: used.ner, llm });
-          msgEnts = merge(ents.concat(vault.knownEntities(message)));
+          const seen = vault.hide(message);  // placeholders clicked into the message are not detected again
+          const llm = used.llm ? await llmWorker.call("llm", { text: seen, timeoutMs: DEEP_TIMEOUT_MS }) : null;
+          const { ents } = await call("detect", { text: seen, useNer: used.ner, llm });
+          msgEnts = vault.outside(message, merge(ents.concat(vault.knownEntities(message))));
         } catch (e) {  // fail closed: if we can't check the message, it doesn't go out
           throw new Error("Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn");
         }

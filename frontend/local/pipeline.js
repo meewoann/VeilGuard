@@ -433,6 +433,26 @@ export class Vault {
 
   unmask(text) { return text.replace(PLACEHOLDER, (m) => this.byPh.get(m) ?? m); }
 
+  /** The placeholders of this conversation blanked, same length: what the detectors see of a typed message. */
+  hide(text) { return text.replace(PLACEHOLDER, (m) => this.byPh.has(m) ? "…".repeat(m.length) : m); }
+
+  /** Entities with the placeholders of this conversation cut out: a token stays as it is, anything found around it is still masked. */
+  outside(text, entities) {
+    const spans = [...text.matchAll(PLACEHOLDER)].filter((m) => this.byPh.has(m[0])).map((m) => [m.index, m.index + m[0].length]);
+    const alnum = (c) => /[\p{L}\p{N}]/u.test(c);
+    return entities.flatMap((e) => {
+      const hits = spans.filter(([s, t]) => s < e.end && e.start < t);
+      if (!hits.length) return [e];
+      const from = [e.start, ...hits.map((h) => h[1])], to = [...hits.map((h) => h[0]), e.end];
+      return from.flatMap((a, i) => {
+        let b = to[i];
+        while (a < b && !alnum(text[a])) a++;
+        while (b > a && !alnum(text[b - 1])) b--;
+        return a < b ? [entity(e.label, text.slice(a, b), a, b, e.source, e.score, e.sources)] : [];
+      });
+    });
+  }
+
   knownEntities(text) {
     const out = [];
     for (const [ph, forms] of this.forms) {

@@ -237,12 +237,12 @@ async def chat(req: ChatIn):
         try:
             async with GPU_LOCK:
                 deadline = time.monotonic() + config.DEEP_TIMEOUT_S if llm else None
-                msg_ents, info = await run_in_threadpool(pii.detect, message, MODELS["ner"], llm, deadline)
+                msg_ents, info = await run_in_threadpool(pii.detect, vault.hide(message), MODELS["ner"], llm, deadline)
             mode = info["mode"]
         except Exception:  # fail closed: if we can't check the message, it doesn't go out
             log.exception("detection failed on chat message")
             raise HTTPException(503, "Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn")
-        msg_ents = pii.merge(msg_ents + vault.known_entities(message))
+        msg_ents = vault.outside(message, pii.merge(msg_ents + vault.known_entities(message)))
     masked_q = vault.mask(message, msg_ents) if message else "Hãy tóm tắt tài liệu này."
     content = (f"<tài liệu>\n{masked_doc}\n</tài liệu>\n\n{masked_q}" if att else masked_q)
 

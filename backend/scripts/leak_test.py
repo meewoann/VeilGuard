@@ -168,6 +168,20 @@ def main():
             found = [leaks(b, manual=True) for b in t.sent] + [leaks(o, manual=True) for o in t.other]
             assert not any(found), f"LEAK (NER + rules): {found}"
             print(f"NER + rules: {len(t.sent)} chat payloads and {len(t.other)} requests, 0 canary")
+            # 2a. masked words clicked into the message (document panel: masked side and original side), a real name typed next to them
+            p.click(".msg.user .open-doc")
+            for sel in (".m [data-ph^='[Customer_']", ".o mark[data-ph^='[IdentityNumber_']", ".o mark[data-ph^='[Customer_']"):
+                p.locator(f"#docView {sel}").first.click()
+            p.keyboard.type(f"có quen {NAMES[1]} không")
+            tokens = re.findall(r"\[\w+_\d+\]", p.input_value("#input"))
+            assert len(tokens) == 3, tokens
+            p.keyboard.press("Enter")
+            expect(p.locator(".msg.ai").last.locator(".reveal")).to_be_visible(timeout=30_000)
+            last = json.loads(t.sent[-1])["messages"][-1]["content"]
+            assert last.startswith(" ".join(tokens) + " có quen [Customer_"), last
+            assert not leaks(t.sent[-1], manual=True) and not any(leaks(o, manual=True) for o in t.other), "LEAK (clicked words)"
+            print("clicked words: placeholders only, 0 canary")
+            p.click("#closeDoc")
             # 2b. the same document as a scan: read by OCR here, no canary and no large part of a number leaves
             images_pdf(scan, [(scanned(DOC, angle=1.2), "JPEG", "")])
             n = len(t.sent)
@@ -206,7 +220,7 @@ def main():
             p.evaluate("window.landDeep()")
             expect(p.locator("#reviewDlg")).to_be_hidden()
             expect(p.locator("#attachChip")).to_contain_text("Quét sâu")
-            p.click("#attachChip button")
+            p.click("#attachChip button[aria-label]")
             # 4. out of messages: clear error, text and nothing else lost
             p.unroute("**/api/chat")
             p.route("**/api/chat", lambda r: r.fulfill(status=429, headers={"retry-after": "600"}, json={"error": "rate_limited", "message": "Đã hết lượt chat trong giờ này, hãy thử lại sau"}))
@@ -226,7 +240,7 @@ def main():
             expect(t.page.locator(".msg.ai").last).to_contain_text("NER")
             expect(t.page.locator("#attachChip")).to_contain_text("đã ẩn")  # the file is back in the composer
             assert not t.sent, "a document without NER must not leave"
-            t.page.click("#attachChip button")
+            t.page.click("#attachChip button[aria-label]")
             t.ask(f"CCCD {NUMBERS['CCCD']}, gọi {NUMBERS['SĐT']}", code=CODE)
             assert json.loads(t.sent[0])["scan"] == "rules"
             found = [leaks(b) for b in t.sent] + [leaks(o) for o in t.other]

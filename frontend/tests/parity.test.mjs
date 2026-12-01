@@ -44,6 +44,17 @@ test("llm output parsing", () => {
   for (const { raw, parsed } of parse) assert.deepEqual(P.parse(raw), parsed, raw);
 });
 
+test("clicked placeholders stay, text around them is masked", () => {
+  const v = new P.Vault();
+  v.placeholder("Customer", "Nguyễn Văn Anh");
+  const text = "Hỏi [Customer_1] và [Customer_9], bà Trần Thị Bình.", hidden = v.hide(text), s = text.indexOf("[Customer_1]");
+  assert.ok(hidden.length === text.length && !hidden.includes("[Customer_1]") && hidden.includes("[Customer_9]"));
+  const out = v.outside(text, [P.entity("Customer", "Customer_1", s + 1, s + 11, "llm"), P.entity("Customer", text.slice(s), s, text.length, "ner")]);
+  assert.deepEqual(out.map((e) => e.text), ["và [Customer_9], bà Trần Thị Bình"]);
+  const masked = v.mask(text, out);
+  assert.ok(masked.includes("[Customer_1]") && !masked.includes("Trần Thị Bình"));
+});
+
 test("bad override is rejected", () => {
   assert.throws(() => P.applyOverrides("abc", [], { added: [{ label: "Nope", start: 0, end: 1 }] }));
   assert.throws(() => P.applyOverrides("abc", [], { added: [{ label: "Sensitive", start: 2, end: 9 }] }));

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -124,3 +125,11 @@ def test_scan_deep_timeout_returns_fast_with_warning(monkeypatch):
     assert body["blocked"] is False and body["mode"] == "fast"
     assert any("quá thời gian" in w for w in body["warnings"])
     assert "001090012345" not in body["masked_preview"]
+
+
+def test_clicked_placeholder_reaches_the_ai_as_it_is():
+    d = upload("hop_dong_tin_dung.pdf").json()
+    r = client.post("/api/chat", json={"conversation_id": d["conversation_id"], "attachment_id": d["attachment_id"],
+                                       "message": "CCCD [IdentityNumber_1] và [IdentityNumber_1] của ai, gọi 0987 654 321?"})
+    meta = json.loads(r.text.splitlines()[0])
+    assert meta["masked_message"].startswith("CCCD [IdentityNumber_1] và [IdentityNumber_1] của ai, gọi [Phone_")
