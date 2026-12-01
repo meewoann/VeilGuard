@@ -74,12 +74,22 @@ PDF / tin nhắn ─▶ NER + LLM + rules ─▶ bản ẩn danh ─▶ POST /ap
 
 Chạy trên máy: `cp .dev.vars.example .dev.vars`, điền key, mã và `ALLOW_LOCALHOST=1`, rồi `make web-serve`. `.dev.vars` không vào git.
 
+### Đăng nhập
+
+Chat với AI cần tài khoản (server kiểm tra ở mỗi tin nhắn); trang Ẩn danh thì không, vì không tốn token. Không có tự đăng ký: nút *Đăng ký* chỉ báo liên hệ dev team 3T.
+
+- Tài khoản nằm trong bảng `users` của D1, lần chạy đầu được nạp từ `proxy/accounts.json` (chỉ có muối và mã băm, không có mật khẩu).
+- Thêm hoặc đổi mật khẩu: `node proxy/accounts.mjs <tên> <mật khẩu>` in ra lệnh `wrangler d1 execute …` để chạy trên D1 thật. Xoá: `DELETE FROM users WHERE username = '…'` (phiên của tài khoản đó hết hiệu lực ngay).
+- Phiên là cookie HttpOnly, 7 ngày; D1 chỉ giữ mã băm của cookie. Sai quá `BAD_CODES_PER_HOUR` lần mỗi giờ mỗi IP thì bị chặn.
+- Lịch sử chat trong trình duyệt tách theo tài khoản. `make dev` dùng cùng danh sách tài khoản, phiên nằm trong RAM. `backend/scripts/login_check.py` kiểm tra cả luồng.
+
 ### Chỉnh
 
 | Muốn đổi | Sửa trong `wrangler.toml` `[vars]`, rồi `make deploy` |
 |---|---|
 | Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "openrouter,gemini,nemotron,groq,cerebras"` |
 | Chat có hỏi mã truy cập hay không | `REQUIRE_ACCESS_CODE` (`"0"` = mở cho mọi người, đang dùng; `"1"` = hỏi `DEMO_ACCESS_CODE`). Trang `/dpo` luôn cần mã |
+| Chat có cần đăng nhập hay không | `REQUIRE_LOGIN` (`"1"` = cần, đang dùng; `"0"` = không) |
 | Lượt mỗi IP mỗi giờ (cả lớp sau một NAT dùng chung) | `RATE_LIMIT_PER_HOUR` (30) |
 | Độ dài input / output | `MAX_INPUT_CHARS` (24000) · `MAX_OUTPUT_TOKENS` (2048) |
 | Model hoặc endpoint | `GROQ_MODEL`, `GROQ_BASE_URL` (tương tự `OPENROUTER_`, `NEMOTRON_`, `CEREBRAS_`, `GEMINI_`); mặc định ở `proxy/config.js` |
@@ -97,7 +107,7 @@ Số lần gửi khi chưa quét sâu: mở `/dpo`, nhập mã truy cập demo.
 
 ### Câu cho hướng dẫn A4
 
-Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): chỉ cần in link https://veilguard.pages.dev/chat. Khi bật lại mã, dùng câu:
+Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): in link https://veilguard.pages.dev/chat kèm tài khoản được cấp. Khi bật lại mã, dùng câu:
 
 > Mở https://veilguard.pages.dev/chat, gửi tin nhắn đầu tiên. Khi hiện ô **“Mã truy cập demo”**, nhập mã: `____________` (mã do người tổ chức điền; chỉ cần nhập một lần cho mỗi tab).
 
