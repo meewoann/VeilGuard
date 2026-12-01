@@ -29,6 +29,12 @@ def main():
             p.keyboard.press("Enter")
 
         def chat_open(name):
+            """After logging in: the landing page greets, the chat is one click away."""
+            p.wait_for_url(URL)
+            expect(p.locator("[data-account]")).to_contain_text(f"Hello, {name}")
+            expect(p.locator("[data-account] a")).to_have_count(0)
+            p.screenshot(path=SHOTS / "14-hello.png")
+            p.click(".cta a >> nth=1")
             p.wait_for_url(re.compile(r"/chat$"))
             expect(p.locator("#account")).to_contain_text(name)
 
@@ -39,15 +45,15 @@ def main():
         expect(p.locator("#registerDlg")).to_contain_text("liên hệ dev team 3T để lấy account")
         p.screenshot(path=SHOTS / "14-register.png")
         p.click("#registerDlg button")
-        p.get_by_text("ENG", exact=True).click()
+        p.locator("header").get_by_text("ENG", exact=True).click()
         p.click("#registerBtn")
         expect(p.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
         p.click("#registerDlg button")
-        p.get_by_text("VIE", exact=True).click()
+        p.locator("header").get_by_text("VIE", exact=True).click()
 
         # the chat sends visitors to the login page; anonymizing stays open
         p.goto(URL + "chat")
-        p.wait_for_url(re.compile(r"/login\?next=chat$"))
+        p.wait_for_url(re.compile(r"/login$"))
         log_in("admin1", "sai")
         expect(p.locator("#loginError")).to_have_text("Sai tên đăng nhập hoặc mật khẩu.")
         p.screenshot(path=SHOTS / "14-login.png")
@@ -65,11 +71,15 @@ def main():
         p.reload()
         expect(p.locator("#convList")).to_contain_text("bí mật của admin1")
         p.goto(URL + "login")
-        p.wait_for_url(re.compile(r"/chat$"))  # already in
-        p.click("#logoutBtn")
-        p.wait_for_url(re.compile(r"/login$"))
+        p.wait_for_url(URL)  # already in
+        p.goto(URL + "anonymize")
+        expect(p.locator("[data-account]")).to_contain_text("Hello, admin1")
         p.goto(URL + "chat")
-        p.wait_for_url(re.compile(r"/login\?next=chat$"))  # really out
+        p.click("#logoutBtn")
+        p.wait_for_url(URL)
+        expect(p.locator("[data-account]")).to_contain_text("Đăng nhập")
+        p.goto(URL + "chat")
+        p.wait_for_url(re.compile(r"/login$"))  # really out
         log_in("admin2", "admintest2")
         chat_open("admin2")
         assert "bí mật của admin1" not in p.content(), "another account's conversation is shown"
@@ -81,8 +91,11 @@ def main():
         p.keyboard.press("Enter")
         expect(p.locator(".msg.ai").last.locator("a")).to_have_attribute("href", "login", timeout=60_000)
         expect(p.locator("#input")).to_have_value("câu hỏi dở")
-        p.click("#logoutBtn")
-        p.wait_for_url(re.compile(r"/login$"))
+        p.goto(URL)
+        p.click("[data-account] button")  # log out from the landing page
+        expect(p.locator("[data-account]")).to_contain_text("Đăng ký")
+        p.reload()
+        expect(p.locator("[data-account]")).to_contain_text("Đăng ký")
         for width in (390, 320):
             p.set_viewport_size({"width": width, "height": 800})
             for path in ("login", ""):
