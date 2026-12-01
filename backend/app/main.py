@@ -254,7 +254,7 @@ async def proxy_chat(messages: list[dict[str, str]]):
     if not ok or messages[-1]["role"] != "user":
         raise HTTPException(400, "messages không hợp lệ")
     llm = MODELS["llm"]
-    payload = {"system": assistant.SYSTEM_PROMPT, "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
+    payload = {"system": assistant.system_prompt(messages), "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
 
     async def stream():
         def line(**ev):
@@ -312,7 +312,8 @@ async def chat(req: ChatIn, vg_session: str | None = Cookie(None)):
     content = (f"<tài liệu>\n{masked_doc}\n</tài liệu>\n\n{masked_q}" if att else masked_q)
 
     history = HISTORY.setdefault(cid, [])
-    payload = {"system": assistant.SYSTEM_PROMPT, "messages": history + [{"role": "user", "content": content}]}
+    messages = history + [{"role": "user", "content": content}]
+    payload = {"system": assistant.system_prompt(messages), "messages": messages}
     leaked = vault.leaks("\n".join(m["content"] for m in payload["messages"]))
     if leaked:  # defense in depth: should never happen, and if it does nothing leaves
         log.error("leak guard blocked chat: labels=%s", leaked)

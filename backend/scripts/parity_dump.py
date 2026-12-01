@@ -115,7 +115,7 @@ def main():
             files.append({"file": f.name, "pages": readers.extract(f.name, f.read_bytes())})
         except PdfError as e:
             files.append({"file": f.name, "error": str(e)})
-    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT, "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
+    OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT, "prompts": [[t, assistant.system_prompt([{"role": "user", "content": t}])] for t in ("Xin chào", "[Customer_1] là ai?", "[x] [A_b]")], "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
     print(f"wrote {OUT} ({len(docs)} docs)")
 
 

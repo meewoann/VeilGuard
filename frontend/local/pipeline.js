@@ -504,11 +504,16 @@ export function applyOverrides(text, entities, overrides) {
 }
 
 // ------------------------------------------------------------------------------------------------ assistant.py
-export const ASSISTANT_PROMPT = `Bạn là trợ lý AI. Văn bản người dùng gửi đã được ẩn danh hóa: thông tin nhạy cảm được thay bằng token dạng [Nhãn_Số], ví dụ [Customer_1], [IdentityNumber_2], [Health_1].
+const ASSISTANT_PROMPT = `Bạn là trợ lý AI. Trong văn bản người dùng gửi, thông tin nhạy cảm (nếu có) đã được thay bằng token dạng [Nhãn_Số].
+- Viết thư, biểu mẫu thì điền token của người, số liệu trong tài liệu, ví dụ người nhận thư. Thông tin không có token thì để trong ngoặc tròn: (địa chỉ). Không tự tạo token mới.
+- Người đang chat không phải người trong tài liệu: không dùng token để chào họ.
 - Giữ nguyên các token khi nhắc đến (không dịch, không sửa, không đoán giá trị thật).
 - Cùng một token luôn chỉ cùng một đối tượng.
 - Không yêu cầu người dùng cung cấp giá trị thật.
 Trả lời ngắn gọn bằng tiếng Việt.`;
+const PLAIN_PROMPT = "Bạn là trợ lý AI. Trả lời ngắn gọn bằng tiếng Việt.";
+/** Placeholders are only explained when there are some: a model told about them greets people with [Customer_1]. */
+export const assistantPrompt = (messages) => messages.some((m) => m.content.search(PLACEHOLDER) >= 0) ? ASSISTANT_PROMPT : PLAIN_PROMPT;
 const DOC = /<tài liệu>\n([\s\S]*?)\n<\/tài liệu>/;
 
 export function echoReply(payload) {

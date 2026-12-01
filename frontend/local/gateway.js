@@ -5,7 +5,7 @@ import { extract } from "./docs.js";
 import { ocrPool } from "./ocr-pool.js";
 import { clean, PdfError } from "./pdf.js";
 import {
-  ASSISTANT_PROMPT, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
+  assistantPrompt, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
 } from "./pipeline.js";
 import { NER_MODEL } from "./ner.js";
 
@@ -439,7 +439,8 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       const content = att ? `<tài liệu>\n${maskedDoc}\n</tài liệu>\n\n${maskedQ}` : maskedQ;
       if (!HISTORY.has(cid)) HISTORY.set(cid, []);
       const history = HISTORY.get(cid);
-      const payload = { system: ASSISTANT_PROMPT, messages: [...history, { role: "user", content }] };
+      const messages = [...history, { role: "user", content }];
+      const payload = { system: assistantPrompt(messages), messages };
       const leaked = vault.leaks(payload.messages.map((m) => m.content).join("\n"));
       if (leaked.length) throw new Error(`VeilGuard chặn tin nhắn: còn dữ liệu thật chưa được che (${leaked.join(", ")})`);
       history.push(payload.messages[payload.messages.length - 1]);

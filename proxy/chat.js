@@ -1,6 +1,6 @@
 // POST /api/chat: masked messages in, answer out as NDJSON ({type: provider | delta | done | error}).
 // Bodies are never logged: only timings, the provider used and error codes.
-import { ASSISTANT_PROMPT } from "../frontend/local/pipeline.js";
+import { assistantPrompt } from "../frontend/local/pipeline.js";
 import { checkLogin } from "./auth.js";
 import { settings } from "./config.js";
 import { NO_STORE, Refusal, checkCode, checkOrigin, checkRate, countSend } from "./guard.js";
@@ -55,7 +55,7 @@ async function firstAnswer(cfg, messages, attempts) {
         method: "POST", signal: ctl.signal,
         headers: { "content-type": "application/json", authorization: `Bearer ${provider.key}` },
         body: JSON.stringify({ model: provider.model, stream: true, [provider.tokensParam || "max_completion_tokens"]: cfg.maxOutputTokens, ...provider.extra,
-          messages: [{ role: "system", content: ASSISTANT_PROMPT }, ...messages] }),
+          messages: [{ role: "system", content: assistantPrompt(messages) }, ...messages] }),
       });
       if (res.ok && res.body) {
         const events = sse(res.body), first = await nextText(events);
