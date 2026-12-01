@@ -3,6 +3,9 @@ const MESSAGES = {
   bad_origin: [403, "Nguồn gọi không được phép"],
   bad_code: [401, "Mã truy cập demo không đúng"],
   too_many_attempts: [429, "Nhập sai mã quá nhiều lần, hãy thử lại sau"],
+  bad_login: [401, "Sai tên đăng nhập hoặc mật khẩu"],
+  login_required: [401, "Bạn cần đăng nhập để chat"],
+  too_many_logins: [429, "Đăng nhập sai quá nhiều lần, hãy thử lại sau"],
   rate_limited: [429, "Đã hết lượt chat trong giờ này, hãy thử lại sau"],
   too_large: [413, "Nội dung quá dài. Hãy mở cuộc trò chuyện mới hoặc dùng tài liệu ngắn hơn"],
   bad_request: [400, "Yêu cầu không hợp lệ"],
@@ -18,9 +21,9 @@ export class Refusal extends Error {
 }
 export const NO_STORE = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
-const sha256 = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
+export const sha256 = async (s) => new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)));
 /** Compare digests, so the time taken says nothing about how much of the code matched. */
-async function sameSecret(a, b) {
+export async function sameSecret(a, b) {
   const [x, y] = await Promise.all([sha256(a), sha256(b)]);
   return x.reduce((d, v, i) => d | (v ^ y[i]), 0) === 0;
 }
@@ -40,7 +43,7 @@ function schema(db) {
     db.prepare("CREATE TABLE IF NOT EXISTS stats (day TEXT, provider TEXT, scan TEXT, n INTEGER, PRIMARY KEY (day, provider, scan))"),
   ]).catch((e) => { schemaReady = null; throw e; }));
 }
-async function bump(db, k, win) {  // atomic
+export async function bump(db, k, win) {  // atomic
   const [, r] = await db.batch([
     db.prepare("DELETE FROM rate WHERE win < ?").bind(win),
     db.prepare("INSERT INTO rate (k, win, n) VALUES (?, ?, 1) ON CONFLICT (k, win) DO UPDATE SET n = n + 1 RETURNING n").bind(k, win),

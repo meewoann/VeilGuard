@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, test } from "node:test";
 import { handleChat } from "../chat.js";
+import { hashPassword } from "../accounts.mjs";
 import { ipBucket } from "../guard.js";
 
 const CODE = "demo-code-123", OK_ORIGIN = "https://veilguard.pages.dev", SECRET_TEXT = "NOIDUNG-KHONG-DUOC-LOG";
@@ -36,7 +37,7 @@ const mock = createServer(async (req, res) => {
 
 async function startProxy(port, extra = {}) {
   const mockUrl = `http://127.0.0.1:${mock.address().port}`;
-  const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0", REQUIRE_ACCESS_CODE: "1", OPENROUTER_API_KEY: "", CHAT_PROVIDERS: "groq,cerebras,gemini",
+  const vars = { DEMO_ACCESS_CODE: CODE, GROQ_API_KEY: "k-groq", CEREBRAS_API_KEY: "k-cerebras", GEMINI_API_KEY: "k-gemini", ALLOW_LOCALHOST: "0", REQUIRE_ACCESS_CODE: "1", REQUIRE_LOGIN: "0", OPENROUTER_API_KEY: "", CHAT_PROVIDERS: "groq,cerebras,gemini",
     GROQ_BASE_URL: `${mockUrl}/groq`, CEREBRAS_BASE_URL: `${mockUrl}/cerebras`, GEMINI_BASE_URL: `${mockUrl}/gemini`,
     RATE_LIMIT_PER_HOUR: "1000", PROVIDER_TIMEOUT_MS: "1500", ...extra };
   const p = spawn("npx", ["wrangler", "pages", "dev", "dist", "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", String(port + 100), "--persist-to", join(tmp, String(port)),
@@ -57,12 +58,13 @@ const events = async (r) => (await r.text()).trim().split("\n").map((l) => JSON.
 const text = (evs) => evs.filter((e) => e.type === "delta").map((e) => e.text).join("");
 const refused = async (r, statusCode, error) => { assert.equal(r.status, statusCode); assert.equal((await r.json()).error, error); };
 
-let main, tight, router, open;
+let main, tight, router, open, login;
 before(async () => {
   await new Promise((r) => mock.listen(0, "127.0.0.1", r));
   main = await startProxy(8791);  // one after the other: two wranglers starting together can pick the same free port
   tight = await startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" });
   open = await startProxy(8797, { REQUIRE_ACCESS_CODE: "0", RATE_LIMIT_PER_HOUR: "2" });
+  login = await startProxy(8798, { REQUIRE_ACCESS_CODE: "0", REQUIRE_LOGIN: "1", BAD_CODES_PER_HOUR: "4" });
   router = await startProxy(8796, { CHAT_PROVIDERS: "openrouter,nemotron,groq", OPENROUTER_API_KEY: "k-or",
     OPENROUTER_BASE_URL: `http://127.0.0.1:${mock.address().port}/openrouter`, NEMOTRON_BASE_URL: `http://127.0.0.1:${mock.address().port}/nemotron` });
 });
@@ -169,6 +171,53 @@ test("REQUIRE_ACCESS_CODE=0: chat is open, still limited per IP and by origin; t
   await refused(await ask(open, { code: null }), 429, "rate_limited");
   await refused(await ask(open, { code: null, path: "/api/stats" }), 401, "bad_code");
   assert.equal((await ask(open, { path: "/api/stats" })).status, 200);
+});
+
+const signIn = (s, username, password, origin = OK_ORIGIN) => fetch(`${s.url}/api/login`, { method: "POST", headers: { "content-type": "application/json", ...(origin && { origin }) }, body: JSON.stringify({ username, password }) });
+const me = async (s, cookie = "") => (await fetch(`${s.url}/api/me`, { headers: { cookie } })).json();
+const chatAs = (s, cookie = "") => fetch(`${s.url}/api/chat`, { method: "POST", headers: { "content-type": "application/json", origin: OK_ORIGIN, cookie }, body: JSON.stringify({ scan: "fast", messages: [{ role: "user", content: "a" }] }) });
+
+test("login: the five accounts, chat only with a session, logout ends it", async () => {
+  await refused(await chatAs(login), 401, "login_required");
+  await refused(await chatAs(login, `vg_session=${"0".repeat(64)}`), 401, "login_required");
+  assert.equal(seen.length, 0);
+  assert.deepEqual(await me(login), { required: true, username: null });
+  const cookies = [];
+  for (let i = 1; i <= 5; i++) {
+    const r = await signIn(login, i === 2 ? " ADMIN2 " : `admin${i}`, `admintest${i}`);
+    assert.equal(r.status, 200);
+    const set = r.headers.get("set-cookie");
+    for (const part of ["HttpOnly", "SameSite=Strict", "Path=/api", "Max-Age="]) assert.ok(set.includes(part), set);
+    cookies.push(set.split(";")[0]);
+  }
+  assert.equal(new Set(cookies).size, 5);
+  assert.equal((await me(login, cookies[1])).username, "admin2");
+  assert.equal((await chatAs(login, cookies[0])).status, 200);
+  await fetch(`${login.url}/api/logout`, { method: "POST", headers: { origin: OK_ORIGIN, cookie: cookies[0] } });
+  await refused(await chatAs(login, cookies[0]), 401, "login_required");
+  assert.equal((await chatAs(login, cookies[1])).status, 200);  // the others stay logged in
+});
+
+test("login: wrong passwords, unknown names, injections and other sites are refused; guessing stops working", async () => {
+  await refused(await signIn(login, "admin1", "admintest1", "https://evil.example"), 403, "bad_origin");
+  for (const body of ["nope", "{}", '{"username":1,"password":"x"}']) {
+    await refused(await fetch(`${login.url}/api/login`, { method: "POST", headers: { origin: OK_ORIGIN }, body }), 400, "bad_request");
+  }
+  await refused(await signIn(login, "admin1", "admintest2"), 401, "bad_login");
+  await refused(await signIn(login, "admin1' OR '1'='1", "x"), 401, "bad_login");
+  assert.equal((await signIn(login, "admin1", "admintest1")).status, 200);  // a right password is not counted as a guess
+  await Promise.all([1, 2].map(() => signIn(login, "nobody", "x")));
+  await refused(await signIn(login, "admin1", "admintest1"), 429, "too_many_logins");  // sent after 4 wrong ones
+  assert.ok(!login.log.includes("admintest"));
+});
+
+test("login: no database -> refused, and passwords are not stored as text", async () => {
+  const request = new Request("https://veilguard.pages.dev/api/chat", { method: "POST", body: "{}", headers: { origin: OK_ORIGIN, "content-length": "2" } });
+  await refused(await handleChat({ request, env: {}, waitUntil() {} }), 503, "not_configured");
+  const { default: accounts } = await import("../accounts.json", { with: { type: "json" } });
+  assert.equal(accounts.length, 5);
+  assert.ok(!JSON.stringify(accounts).includes("admintest"));
+  assert.equal(await hashPassword("admintest3", accounts[2].salt), accounts[2].hash);
 });
 
 test("sending no code is not counted as a wrong guess", async () => {
