@@ -144,3 +144,15 @@ def test_browser_chat_works_on_the_dev_server():
     assert "[Customer_1]" in "".join(e["text"] for e in events if e["type"] == "delta")
     for bad in ([], [{"role": "system", "content": "x"}], [{"role": "assistant", "content": "x"}]):
         assert client.post("/api/chat", json={"messages": bad}).status_code == 400
+
+
+def test_deleted_conversation_is_forgotten():
+    import app.main as m
+    d, other = upload("hop_dong_tin_dung.pdf").json(), upload("hop_dong_tin_dung.pdf").json()
+    cid = d["conversation_id"]
+    client.post("/api/chat", json={"conversation_id": cid, "attachment_id": d["attachment_id"], "message": "Tóm tắt"})
+    assert client.delete(f"/api/conversations/{cid}").status_code == 204
+    assert cid not in m.VAULTS and cid not in m.HISTORY and d["attachment_id"] not in m.ATTACHMENTS
+    assert client.post("/api/preview", json={"attachment_id": d["attachment_id"]}).status_code == 404
+    assert client.post("/api/preview", json={"attachment_id": other["attachment_id"]}).status_code == 200  # only that one
+    assert client.delete("/api/conversations/unknown").status_code == 204

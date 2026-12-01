@@ -247,6 +247,29 @@ def main():
         people = set(re.findall(r"\[Customer_\d+\]", page.locator("#payloadView").inner_text()))
         assert people == {"[Customer_1]", "[Customer_2]", "[Customer_3]"}, people  # borrower, guarantor, officer
 
+        # 5b. deleting a conversation: asks first, then nothing of it is left in the browser or the gateway
+        conv = page.evaluate("() => ({id: current.id, key: current.key, doc: sentDocs.get(current.key)[0].attachment_id})")
+        page.once("dialog", lambda d: d.dismiss())
+        page.click("#convList .conv:has([aria-current=true]) .del")
+        assert page.evaluate("(k) => convs.some((c) => c.key === k)", conv["key"]), "cancel must keep it"
+        page.screenshot(path=SHOTS / "9-delete.png")
+        page.click("#newChat")  # delete one that is not open
+        page.once("dialog", lambda d: d.accept())
+        page.hover(f'#convList [data-key="{conv["key"]}"]')
+        page.click(f'#convList [data-del="{conv["key"]}"]')
+        expect(page.locator(f'#convList [data-key="{conv["key"]}"]')).to_have_count(0)
+        left = page.evaluate("() => localStorage.getItem('veilguard.convs')")
+        assert conv["key"] not in left and "001090012345" not in left, "left in localStorage"
+        gone = page.evaluate("(id) => api.preview({attachment_id: id}).then(() => false, () => true)", conv["doc"])
+        assert gone, "the gateway still has the document"
+        while page.locator("#convList .conv").count() > 1:
+            page.once("dialog", lambda d: d.accept())
+            page.click("#convList .conv:has([aria-current=true]) .del")
+        page.once("dialog", lambda d: d.accept())
+        page.click("#convList .del")  # the last one: an empty conversation takes its place
+        expect(page.locator("#convList .conv")).to_have_count(1)
+        expect(page.locator(".welcome")).to_be_visible()
+
         # 6. anonymize page, reached from the landing page: sample -> review -> masked text, nothing is sent
         if not SERVER:
             site = URL.split("?")[0].rsplit("/", 1)[0] + "/"

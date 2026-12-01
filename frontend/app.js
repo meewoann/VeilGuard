@@ -29,6 +29,7 @@ const serverApi = {
     if (!r.ok) throw new Error(p.detail || "Lỗi");
     return p;
   },
+  async forget(id) { await fetch(`${API}/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" }); },
   async chat(body, onEvent) {
     const r = await fetch(`${API}/api/chat`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
@@ -84,6 +85,7 @@ const store = {
 };
 let convs = store.load();
 let current = null;
+let answering = null;        // conversation the AI is answering in
 let cfg = {};
 let review = null;           // document in the review dialog
 let pending = null;          // reviewed attachment waiting to be sent with the next message
@@ -100,9 +102,27 @@ function save() { if (CHAT) { store.save(convs); renderConvList(); } }
 // ---------------------------------------------------------------- sidebar + status
 function renderConvList() {
   $("#convList").innerHTML = convs.map((c) =>
-    `<button type="button" data-key="${esc(c.key)}" aria-current="${c === current}">${esc(c.title)}</button>`).join("");
+    `<div class="conv"><button type="button" data-key="${esc(c.key)}" aria-current="${c === current}">${esc(c.title)}</button>
+      <button type="button" class="del" data-del="${esc(c.key)}" title="Xóa cuộc trò chuyện" aria-label="Xóa cuộc trò chuyện ${esc(c.title)}">${icon("trash-2")}</button></div>`).join("");
+}
+/** Gone for good: the messages in this browser, and the document, values and placeholders the gateway holds for it. */
+function deleteConv(c) {
+  if (c === answering) return alert("AI đang trả lời cuộc trò chuyện này, hãy đợi xong rồi xóa.");
+  if (!confirm(`Xóa cuộc trò chuyện “${c.title}”? Tin nhắn và tài liệu trong đó sẽ mất, không lấy lại được.`)) return;
+  if (c === current) { pending = null; input.value = ""; autoGrow(); }
+  convs = convs.filter((x) => x !== c);
+  sentDocs.delete(c.key);
+  knownRaw.delete(c.key);
+  if (c === current) { review = null; switchTo(convs[0] ?? newConv()); }
+  save();
+  if (c.id) apiReady.then((a) => a.forget(c.id)).catch((err) => console.warn("forget failed", err.name));
 }
 on("#convList", "click", (e) => {
+  const del = e.target.closest("button[data-del]");
+  if (del) {
+    deleteConv(convs.find((c) => c.key === del.dataset.del));
+    return $("#convList button[aria-current=true]")?.focus();
+  }
   const b = e.target.closest("button[data-key]");
   if (!b) return;
   switchTo(convs.find((c) => c.key === b.dataset.key));
@@ -112,6 +132,7 @@ on("#newChat", "click", () => { switchTo(newConv()); save(); });
 on("#menuBtn", "click", () => $("#sidebar").classList.toggle("open"));
 
 function switchTo(c) {
+  if (CHAT && current && c !== current) job?.controller.abort();  // a file still being read belongs to the other conversation
   if (CHAT && current && c !== current) { input.value = input.value.replace(PLACEHOLDER, ""); closeDoc(); }  // they mean nothing in another conversation
   current = c;
   pending = null;
@@ -585,15 +606,17 @@ on("#composer", "submit", async (e) => {
   const box = $("#messages");
   const userEl = box.children[box.children.length - 2], aiEl = box.lastElementChild;
   $("#sendBtn").disabled = true;
+  const conv = answering = current;  // the user may look at another conversation meanwhile
   let draw = 0;
-  const giveBack = () => {  // not answered: text and file go back to the composer, ready to send again
+  const giveBack = () => {
+    if (conv !== current) return;  // not answered: text and file go back to the composer, ready to send again
     if (!input.value) { input.value = text; autoGrow(); }
     if (att && !pending) { pending = att; renderChip(); }
   };
   try {
     await apiReady;
     await api.chat({ conversation_id: current.id, message: text, attachment_id: att?.attachment_id, overrides: att?.overrides }, (ev) => {
-      if (ev.type === "meta") { current.id = ev.conversation_id; userMsg.masked = ev.masked_message; updateMessageEl(userEl, userMsg); }
+      if (ev.type === "meta") { conv.id = ev.conversation_id; userMsg.masked = ev.masked_message; updateMessageEl(userEl, userMsg); }
       else if (ev.type === "provider") { aiMsg.provider = `${ev.name} · ${ev.model}`; updateMessageEl(aiEl, aiMsg); }
       else if (ev.type === "delta") {
         aiMsg.masked += ev.text;
@@ -603,7 +626,7 @@ on("#composer", "submit", async (e) => {
           box.scrollTop = box.scrollHeight;
         });
       }
-      else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); lastPayload = ev.payload; renderInspector(); }
+      else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); if (conv === current) { lastPayload = ev.payload; renderInspector(); } }
       else if (ev.type === "error") {
         aiMsg.error = ev.message;
         if (ev.retry) giveBack();
@@ -614,7 +637,9 @@ on("#composer", "submit", async (e) => {
     giveBack();
   } finally {
     aiMsg.streaming = false;
+    answering = null;
     updateMessageEl(aiEl, aiMsg);
+    if (conv === current && !aiEl.isConnected) renderMessages();  // they left and came back while it was answering
     $("#sendBtn").disabled = false;
     save();
   }

@@ -397,6 +397,13 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
         spans: [...ents].sort((a, b) => a.start - b.start).map((e) => [e.start, e.end, vault.placeholder(e.label, e.text, e.ref)]) };
     },
 
+    /** The conversation was deleted: drop everything kept for it. */
+    async forget(cid) {
+      VAULTS.delete(cid);
+      HISTORY.delete(cid);
+      for (const [id, a] of ATTACHMENTS) if (a.conversation_id === cid) ATTACHMENTS.delete(id);
+    },
+
     /** Same flow as POST /api/chat; events: meta -> delta* -> done (or error). */
     async chat({ conversation_id, message = "", attachment_id = null, overrides = null }, onEvent) {
       message = clean(message).trim();
