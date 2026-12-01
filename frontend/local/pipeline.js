@@ -398,6 +398,34 @@ export const PLACEHOLDER = /\[([A-Za-z]+)_(\d+)\]/g;
 const NUMERIC = new Set(["Phone", "IdentityNumber", "BankAccount", "TaxCode"]);
 const normalize = (label, value) => NUMERIC.has(label) ? value.replace(/[\s.\-]/g, "") : words(value).join(" ").toLowerCase();
 
+/** Entities without the parts that lie in spans (ascending); what is left of them stays. */
+function cutOut(text, entities, spans) {
+  const alnum = (c) => /[\p{L}\p{N}]/u.test(c);
+  return entities.flatMap((e) => {
+    const hits = spans.filter(([s, t]) => s < e.end && e.start < t);
+    if (!hits.length) return [e];
+    const from = [e.start, ...hits.map((h) => h[1])], to = [...hits.map((h) => h[0]), e.end];
+    return from.flatMap((a, i) => {
+      let b = to[i];
+      while (a < b && !alnum(text[a])) a++;
+      while (b > a && !alnum(text[b - 1])) b--;
+      return a < b ? [entity(e.label, text.slice(a, b), a, b, e.source, e.score, e.sources)] : [];
+    });
+  });
+}
+
+/** The user's own words (settings), always masked: entities (merged) plus every place a word occurs that they do not cover. */
+export function maskWords(text, entities, words) {
+  let spans = words.flatMap((w) => [...text.matchAll(new RegExp(`${NOT_AFTER_W}${escapeRe(w)}${NOT_BEFORE_W}`, "giu"))].map((m) => [m.index, m.index + m[0].length]))
+    .filter(([s, t]) => !entities.some((e) => e.start <= s && t <= e.end)).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  spans = spans.reduce((out, [s, t]) => {  // words that overlap each other are one
+    const last = out.at(-1);
+    if (last && s < last[1]) last[1] = Math.max(last[1], t); else out.push([s, t]);
+    return out;
+  }, []);
+  return [...cutOut(text, entities, spans), ...spans.map(([s, t]) => entity("Sensitive", text.slice(s, t), s, t, "user", 1.0, ["user"]))].sort((a, b) => a.start - b.start);
+}
+
 export class Vault {
   constructor() { this.byKey = new Map(); this.byPh = new Map(); this.forms = new Map(); this.counters = new Map(); }
 
@@ -441,19 +469,7 @@ export class Vault {
 
   /** Entities with the placeholders of this conversation cut out: a token stays as it is, anything found around it is still masked. */
   outside(text, entities) {
-    const spans = [...text.matchAll(PLACEHOLDER)].filter((m) => this.byPh.has(m[0])).map((m) => [m.index, m.index + m[0].length]);
-    const alnum = (c) => /[\p{L}\p{N}]/u.test(c);
-    return entities.flatMap((e) => {
-      const hits = spans.filter(([s, t]) => s < e.end && e.start < t);
-      if (!hits.length) return [e];
-      const from = [e.start, ...hits.map((h) => h[1])], to = [...hits.map((h) => h[0]), e.end];
-      return from.flatMap((a, i) => {
-        let b = to[i];
-        while (a < b && !alnum(text[a])) a++;
-        while (b > a && !alnum(text[b - 1])) b--;
-        return a < b ? [entity(e.label, text.slice(a, b), a, b, e.source, e.score, e.sources)] : [];
-      });
-    });
+    return cutOut(text, entities, [...text.matchAll(PLACEHOLDER)].filter((m) => this.byPh.has(m[0])).map((m) => [m.index, m.index + m[0].length]));
   }
 
   knownEntities(text) {
@@ -509,11 +525,13 @@ const ASSISTANT_PROMPT = `Bạn là trợ lý AI. Trong văn bản người dùn
 - Người đang chat không phải người trong tài liệu: không dùng token để chào họ.
 - Giữ nguyên các token khi nhắc đến (không dịch, không sửa, không đoán giá trị thật).
 - Cùng một token luôn chỉ cùng một đối tượng.
-- Không yêu cầu người dùng cung cấp giá trị thật.
-Trả lời ngắn gọn bằng tiếng Việt.`;
-const PLAIN_PROMPT = "Bạn là trợ lý AI. Trả lời ngắn gọn bằng tiếng Việt.";
+- Không yêu cầu người dùng cung cấp giá trị thật.`;
+const PLAIN_PROMPT = "Bạn là trợ lý AI.";
+const ANSWER_LANG = { vi: "tiếng Việt", en: "tiếng Anh", auto: "ngôn ngữ của câu hỏi cuối cùng" };
 /** Placeholders are only explained when there are some: a model told about them greets people with [Customer_1]. */
-export const assistantPrompt = (messages) => messages.some((m) => m.content.search(PLACEHOLDER) >= 0) ? ASSISTANT_PROMPT : PLAIN_PROMPT;
+export const assistantPrompt = (messages, { lang = "vi", length = "short" } = {}) =>
+  (messages.some((m) => m.content.search(PLACEHOLDER) >= 0) ? `${ASSISTANT_PROMPT}\n` : `${PLAIN_PROMPT} `) +
+  `Trả lời ${length === "detailed" ? "chi tiết, đầy đủ" : "ngắn gọn"} bằng ${ANSWER_LANG[lang]}.`;
 const DOC = /<tài liệu>\n([\s\S]*?)\n<\/tài liệu>/;
 
 export function echoReply(payload) {

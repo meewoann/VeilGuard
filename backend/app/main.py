@@ -20,7 +20,7 @@ from pydantic import BaseModel, Field
 
 from app import ai_llm, ai_ner, assistant, auth, config, docs, pii
 from app.entity import Entity
-from app.mask import VAULTS, Vault, apply_overrides
+from app.mask import VAULTS, Vault, apply_overrides, mask_words
 from app.pdf import PdfError, clean
 
 log = logging.getLogger("veilguard")
@@ -118,7 +118,7 @@ HISTORY: dict[str, list[dict]] = {}  # conversation_id -> masked messages exactl
 
 
 @app.post("/api/scan")
-async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode: str = "fast"):
+async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode: str = "fast", words: list[str] = Form([])):
     data = await file.read(config.MAX_UPLOAD_BYTES + 1)
     if len(data) > config.MAX_UPLOAD_BYTES:
         return {"blocked": True, "reason": f"File quá lớn (> {config.MAX_UPLOAD_BYTES // 2**20} MB)"}
@@ -139,6 +139,7 @@ async def scan(file: UploadFile, conversation_id: str | None = Form(None), mode:
         async with GPU_LOCK:  # the deadline starts once we hold the GPU, not while queueing
             deadline = time.monotonic() + config.DEEP_TIMEOUT_S if llm else None
             ents, info = await run_in_threadpool(pii.detect, text, MODELS["ner"], llm, deadline)
+        ents = mask_words(text, ents, words)
     except Exception:  # fail closed: a detection error must never let the file through
         log.exception("detection failed")
         return {"blocked": True, "reason": "Lỗi khi nhận diện dữ liệu nhạy cảm, file bị chặn để an toàn"}
@@ -213,6 +214,15 @@ def forget(conversation_id: str):
         ATTACHMENTS.pop(aid, None)
 
 
+# the developer's server never calls a cloud provider, the user's own included
+OWN_DEV = JSONResponse({"error": "own_dev", "message": "Bản make dev chỉ dùng AI trên máy. Muốn dùng API của bạn, hãy chạy make web-serve hoặc mở trang thật"}, 501)
+
+
+@app.post("/api/models")
+def models():
+    return OWN_DEV
+
+
 class LoginIn(BaseModel):
     username: str = Field(max_length=200)
     password: str = Field(max_length=200)
@@ -220,7 +230,10 @@ class LoginIn(BaseModel):
 
 @app.get("/api/me")
 def me(vg_session: str | None = Cookie(None)):
-    return {"required": True, "username": auth.SESSIONS.get(vg_session)}
+    user = auth.SESSIONS.get(vg_session)
+    llm = MODELS["llm"]
+    more = {"providers": [{"id": "dev", "name": "AI trên máy (make dev)", "model": llm.name if llm else "giả lập"}]} if user else {}
+    return {"required": True, "username": user, **more}
 
 
 @app.post("/api/login")
@@ -245,16 +258,23 @@ class ChatIn(BaseModel):
     message: str = ""
     attachment_id: str | None = None
     overrides: dict | None = None
+    words: list[str] = []  # always masked (settings)
+    style: dict[str, str] = {}
+    own: dict | None = None
     messages: list[dict[str, str]] | None = None  # what the browser build sends to the chat proxy: already masked
 
 
-async def proxy_chat(messages: list[dict[str, str]]):
+async def proxy_chat(messages: list[dict[str, str]], style: dict[str, str]):
     """`make dev` stands in for the Cloudflare chat proxy (same NDJSON), answered on this machine: no key, nothing leaves."""
     ok = messages and all(m.get("role") in ("user", "assistant") and m.get("content") for m in messages)
     if not ok or messages[-1]["role"] != "user":
         raise HTTPException(400, "messages không hợp lệ")
     llm = MODELS["llm"]
-    payload = {"system": assistant.system_prompt(messages), "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
+    try:
+        system = assistant.system_prompt(messages, **{k: style[k] for k in ("lang", "length") if k in style})
+    except KeyError:
+        raise HTTPException(400, "style không hợp lệ")
+    payload = {"system": system, "messages": [{"role": m["role"], "content": m["content"]} for m in messages]}
 
     async def stream():
         def line(**ev):
@@ -279,7 +299,9 @@ async def chat(req: ChatIn, vg_session: str | None = Cookie(None)):
     if req.messages is not None:
         if vg_session not in auth.SESSIONS:
             return JSONResponse({"error": "login_required", "message": "Bạn cần đăng nhập để chat"}, 401)
-        return await proxy_chat(req.messages)
+        if req.own:
+            return OWN_DEV
+        return await proxy_chat(req.messages, req.style)
     message = clean(req.message).strip()
     att, doc_ents = (None, [])
     if req.attachment_id:
@@ -307,7 +329,7 @@ async def chat(req: ChatIn, vg_session: str | None = Cookie(None)):
         except Exception:  # fail closed: if we can't check the message, it doesn't go out
             log.exception("detection failed on chat message")
             raise HTTPException(503, "Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn")
-        msg_ents = vault.outside(message, pii.merge(msg_ents + vault.known_entities(message)))
+        msg_ents = vault.outside(message, mask_words(message, pii.merge(msg_ents + vault.known_entities(message)), req.words))
     masked_q = vault.mask(message, msg_ents) if message else "Hãy tóm tắt tài liệu này."
     content = (f"<tài liệu>\n{masked_doc}\n</tài liệu>\n\n{masked_q}" if att else masked_q)
 

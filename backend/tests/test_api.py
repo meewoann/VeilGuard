@@ -146,7 +146,8 @@ def test_browser_chat_works_on_the_dev_server():
     assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "x"}]}).json()["error"] == "login_required"
     assert client.post("/api/login", json={"username": "admin1", "password": "sai"}).status_code == 401
     assert client.post("/api/login", json={"username": "Admin1", "password": "admintest1"}).json() == {"username": "admin1"}
-    assert client.get("/api/me").json() == {"required": True, "username": "admin1"}
+    assert client.get("/api/me").json()["username"] == "admin1" and client.get("/api/me").json()["providers"]
+    assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "x"}], "own": {"key": "k"}}).status_code == 501  # never a cloud call
     r = client.post("/api/chat", json={"scan": "fast", "messages": [{"role": "user", "content": "Hỏi về [Customer_1]"}]})
     events = [json.loads(x) for x in r.text.splitlines()]
     assert "ndjson" in r.headers["content-type"]

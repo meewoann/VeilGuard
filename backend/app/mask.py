@@ -15,6 +15,38 @@ def normalize(label: str, value: str) -> str:
     return " ".join(value.split()).casefold()
 
 
+def cut_out(text: str, entities: list[Entity], spans: list[tuple[int, int]]) -> list[Entity]:
+    """Entities without the parts that lie in spans (ascending); what is left of them stays."""
+    out = []
+    for e in entities:
+        hits = [(s, t) for s, t in spans if s < e.end and e.start < t]
+        if not hits:
+            out.append(e)
+            continue
+        for a, b in zip([e.start] + [t for _, t in hits], [s for s, _ in hits] + [e.end]):
+            while a < b and not text[a].isalnum():
+                a += 1
+            while b > a and not text[b - 1].isalnum():
+                b -= 1
+            if a < b:
+                out.append(Entity(e.label, text[a:b], a, b, e.source, e.score, e.sources))
+    return out
+
+
+def mask_words(text: str, entities: list[Entity], words: list[str]) -> list[Entity]:
+    """The user's own words (settings), always masked: entities (merged) plus every place a word occurs that they do not cover."""
+    found = [m.span() for w in words for m in re.finditer(rf"(?<!\w){re.escape(w)}(?!\w)", text, re.I)]
+    found = [(s, t) for s, t in found if not any(e.start <= s and t <= e.end for e in entities)]
+    spans: list[tuple[int, int]] = []
+    for s, t in sorted(found, key=lambda x: (x[0], -x[1])):  # words that overlap each other are one
+        if spans and s < spans[-1][1]:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], t))
+        else:
+            spans.append((s, t))
+    out = cut_out(text, entities, spans) + [Entity("Sensitive", text[s:t], s, t, "user", 1.0, ("user",)) for s, t in spans]
+    return sorted(out, key=lambda e: e.start)
+
+
 class Vault:
     def __init__(self):
         self.by_key: dict[tuple[str, str], str] = {}  # (label, normalized value) -> placeholder
@@ -51,21 +83,7 @@ class Vault:
 
     def outside(self, text: str, entities: list[Entity]) -> list[Entity]:
         """Entities with the placeholders of this conversation cut out: a token stays as it is, anything found around it is still masked."""
-        spans = [m.span() for m in PLACEHOLDER.finditer(text) if m.group() in self.by_ph]
-        out = []
-        for e in entities:
-            hits = [(s, t) for s, t in spans if s < e.end and e.start < t]
-            if not hits:
-                out.append(e)
-                continue
-            for a, b in zip([e.start] + [t for _, t in hits], [s for s, _ in hits] + [e.end]):
-                while a < b and not text[a].isalnum():
-                    a += 1
-                while b > a and not text[b - 1].isalnum():
-                    b -= 1
-                if a < b:
-                    out.append(Entity(e.label, text[a:b], a, b, e.source, e.score, e.sources))
-        return out
+        return cut_out(text, entities, [m.span() for m in PLACEHOLDER.finditer(text) if m.group() in self.by_ph])
 
     def known_entities(self, text: str) -> list[Entity]:
         """Values already in this conversation, found literally in new text even if detection misses them."""

@@ -5,7 +5,7 @@ import { extract } from "./docs.js";
 import { ocrPool } from "./ocr-pool.js";
 import { clean, PdfError } from "./pdf.js";
 import {
-  assistantPrompt, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
+  assistantPrompt, maskWords, echoPieces, echoReply, entId, joinPages, LLM_MODEL, merge, pageOf, UNCERTAIN, Vault, applyOverrides,
 } from "./pipeline.js";
 import { NER_MODEL } from "./ner.js";
 
@@ -159,8 +159,8 @@ const PROXY = new URL("../api/chat", import.meta.url);  // Cloudflare Pages Func
 const CHAT_IDLE_MS = 60_000;
 
 /** Send the masked payload to the chat proxy and stream the answer. Nothing but masked text goes in here. */
-async function askProxy(payload, scan, askCode, onEvent) {
-  const body = JSON.stringify({ messages: payload.messages, scan });
+async function askProxy(payload, scan, askCode, onEvent, { style, prefer, own }) {
+  const body = JSON.stringify({ messages: payload.messages, scan, style, prefer, own });  // undefined ones are left out
   let res, err = null;
   // first try with the saved code or none: the proxy says whether it wants one
   for (let code = askCode.saved(); ; ) {
@@ -207,7 +207,7 @@ async function askProxy(payload, scan, askCode, onEvent) {
 class ChatError extends Error {}  // message is safe to show
 
 /** assistant: "proxy" (cloud AI through the proxy, masked text only) | "echo" (simulated, offline) */
-export async function createGateway({ onStatus = () => {}, assistant = "proxy", askCode = null } = {}) {
+export async function createGateway({ onStatus = () => {}, assistant = "proxy", askCode = null, options = () => ({}) } = {}) {
   const hw = await detectHardware();
   const plan = makePlan(hw);
   let [storage, source] = await Promise.all([storageInfo(true), cacheSource(plan)]);
@@ -365,7 +365,10 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       const [text, starts] = joinPages(pages);
       const t0 = performance.now();
       let ents, info;
-      try { ({ ents, info } = await detect(text, mode === "deep", onStep)); }
+      try {
+        ({ ents, info } = await detect(text, mode === "deep", onStep));
+        ents = maskWords(text, ents, options().words ?? []);
+      }
       catch (e) {  // fail closed: a detection error must never let the file through
         console.error("detection failed", e.name);
         return { blocked: true, reason: "Lỗi khi nhận diện dữ liệu nhạy cảm, file bị chặn để an toàn" };
@@ -413,7 +416,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       else if (VAULTS.has(conversation_id)) cid = conversation_id;
       else { cid = uid(); VAULTS.set(cid, new Vault()); }
       if (!message && !att) throw new Error("Tin nhắn trống");
-      const vault = VAULTS.get(cid);
+      const vault = VAULTS.get(cid), opts = options();
       // a document only leaves for a real AI once the NER has read it: rules alone miss names (leak_test.py)
       if (assistant === "proxy" && att && !att.layers.includes("ner")) {
         throw new Error(status.ner === "unavailable" ? "Bộ nhận diện tên (NER) không chạy được trên máy này, VeilGuard không gửi tài liệu để an toàn"
@@ -425,12 +428,16 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       // what stood between the raw text and the AI for this send: deep (LLM too) | fast (NER + rules) | rules
       const used = { ner: status.ner === "ready", llm: status.llm === "ready" };
       const scan = used.llm && used.ner && (!att || att.mode === "deep") ? "deep" : used.ner && (!att || att.layers.includes("ner")) ? "fast" : "rules";
+      if (opts.deepOnly && assistant === "proxy" && scan !== "deep") {
+        throw new Error(status.llm === "unavailable" ? "Cài đặt của bạn chỉ cho gửi khi đã quét sâu, nhưng máy này không quét sâu được. Tắt mục này trong Cài đặt, Riêng tư để gửi"
+          : "Cài đặt của bạn chỉ cho gửi khi đã quét sâu. Hãy đợi AI quét sâu xong rồi gửi lại");
+      }
       if (message) {
         try {  // whatever layers are already loaded; a chat message never triggers a model download
           const seen = vault.hide(message);  // placeholders clicked into the message are not detected again
           const llm = used.llm ? await llmWorker.call("llm", { text: seen, timeoutMs: DEEP_TIMEOUT_MS }) : null;
           const { ents } = await call("detect", { text: seen, useNer: used.ner, llm });
-          msgEnts = vault.outside(message, merge(ents.concat(vault.knownEntities(message))));
+          msgEnts = vault.outside(message, maskWords(message, merge(ents.concat(vault.knownEntities(message))), opts.words ?? []));
         } catch (e) {  // fail closed: if we can't check the message, it doesn't go out
           throw new Error("Không kiểm tra được tin nhắn, VeilGuard đã chặn để an toàn");
         }
@@ -440,7 +447,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       if (!HISTORY.has(cid)) HISTORY.set(cid, []);
       const history = HISTORY.get(cid);
       const messages = [...history, { role: "user", content }];
-      const payload = { system: assistantPrompt(messages), messages };
+      const payload = { system: assistantPrompt(messages, opts.style), messages };
       const leaked = vault.leaks(payload.messages.map((m) => m.content).join("\n"));
       if (leaked.length) throw new Error(`VeilGuard chặn tin nhắn: còn dữ liệu thật chưa được che (${leaked.join(", ")})`);
       history.push(payload.messages[payload.messages.length - 1]);
@@ -449,7 +456,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       let masked = "";
       try {
         if (config().assistant === "proxy") {
-          masked = await askProxy(payload, scan, askCode, onEvent);
+          masked = await askProxy(payload, scan, askCode, onEvent, opts);
         } else {
           for (const piece of echoPieces(echoReply(payload))) {
             masked += piece;
