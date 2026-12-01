@@ -1,6 +1,7 @@
 // POST /api/chat: masked messages in, answer out as NDJSON ({type: provider | delta | done | error}).
 // Bodies are never logged: only timings, the provider used and error codes.
 import { ASSISTANT_PROMPT } from "../frontend/local/pipeline.js";
+import { checkLogin } from "./auth.js";
 import { settings } from "./config.js";
 import { NO_STORE, Refusal, checkCode, checkOrigin, checkRate, countSend } from "./guard.js";
 
@@ -16,6 +17,7 @@ export async function handleChat({ request, env, waitUntil }) {
     const bytes = Number(request.headers.get("content-length"));
     if (!bytes || bytes > cfg.maxInputChars * 4 + 20000) throw new Refusal("too_large");
     const caller = await checkCode(request, env, cfg, cfg.requireCode);
+    await checkLogin(request, env, cfg);
     const { messages, scan } = parseBody(await request.text(), cfg);
     if (!cfg.providers.length) throw new Refusal("not_configured");
     await checkRate(env, cfg, caller);

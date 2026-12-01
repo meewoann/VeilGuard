@@ -1,0 +1,7 @@
+[
+  {"username":"admin1","salt":"ec2cdf7f87f2d81693b20feb4a659b49","hash":"6348aa596dc9a206c08df66ded9e55bbe30fa03c394839c939bf5a5d3ed1c9fc"},
+  {"username":"admin2","salt":"c6941dfcc802a7f22766dd366760e4bb","hash":"d2e35544a641c6da8b3672871f4f3e56b068b785f9431220f0828dc52735b5d5"},
+  {"username":"admin3","salt":"a3717025256f53ad89644a421007b470","hash":"aa6893dfe7d20e15f8067244fe6aa374514ad4ba15c73c47a670477db8252f20"},
+  {"username":"admin4","salt":"8e1736c7d9c89f67439cc14d92e8f2a1","hash":"caeffdaa93c87829add92b2af84b2a5caf55dae5ef14a20800134271666e90f3"},
+  {"username":"admin5","salt":"014b38e362c4ca41e585181340bf61ea","hash":"cb281eb82a9fafe93bb2b89f9ea4f3c4aa1639264591c6bfa48b0c1124528a1f"}
+]

@@ -73,6 +73,9 @@ a { color: var(--accent); text-decoration: none; }
 .conv:hover .del, .conv:focus-within .del, .conv [aria-current="true"] + .del { opacity: 1; }
 .conv .del:hover, .conv .del:focus-visible { color: var(--danger); }
 @media (hover: none) { .conv .del { opacity: 1; } .conv [data-key] { padding-right: 38px !important; } }
+.account { display: flex; align-items: center; gap: 8px; font-size: .85rem; }
+.account span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account .ghost-btn { padding: 4px 10px; font-size: .8rem; }
 .status { font-size: .8rem; }
 .status-pill { position: relative; overflow: hidden; width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px;
   border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--fg); }

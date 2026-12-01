@@ -1,0 +1,97 @@
+"""Log in / register in a real Chrome: the chat is closed without an account, conversations are kept per account.
+
+Run: .venv/bin/python backend/scripts/login_check.py [URL]   (make web-serve, or http://127.0.0.1:8000/ under make dev). No AI is called.
+"""
+import re
+import sys
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
+URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8080/"
+SHOTS = Path(__file__).resolve().parents[2] / "logs" / "ui"
+NDJSON = '{"type":"provider","name":"Test","model":"m"}\n{"type":"delta","text":"xin chào"}\n{"type":"done","truncated":false}\n'
+
+
+def main():
+    SHOTS.mkdir(parents=True, exist_ok=True)
+    with sync_playwright() as pw:
+        ctx = pw.chromium.launch(channel="chrome", args=["--disable-gpu"]).new_context(viewport={"width": 1440, "height": 900})
+        p, errors = ctx.new_page(), []
+        p.on("pageerror", lambda e: errors.append(str(e)))
+        p.on("dialog", lambda d: d.accept())
+        ctx.add_init_script("try { localStorage.setItem('veilguard-gpu-guide-hide', '1'); } catch {}")  # the GPU guide would cover the page
+        ctx.route("**/api/chat", lambda r: r.fulfill(content_type="application/x-ndjson", body=NDJSON))
+
+        def log_in(name, password):
+            p.fill("#username", name)
+            p.fill("#password", password)
+            p.keyboard.press("Enter")
+
+        def chat_open(name):
+            p.wait_for_url(re.compile(r"/chat$"))
+            expect(p.locator("#account")).to_contain_text(name)
+
+        # landing -> register: only says whom to ask, in both languages
+        p.goto(URL)
+        p.click("nav a >> nth=1")
+        expect(p.locator("#registerDlg")).to_be_visible()
+        expect(p.locator("#registerDlg")).to_contain_text("liên hệ dev team 3T để lấy account")
+        p.screenshot(path=SHOTS / "14-register.png")
+        p.click("#registerDlg button")
+        p.get_by_text("ENG", exact=True).click()
+        p.click("#registerBtn")
+        expect(p.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
+        p.click("#registerDlg button")
+        p.get_by_text("VIE", exact=True).click()
+
+        # the chat sends visitors to the login page; anonymizing stays open
+        p.goto(URL + "chat")
+        p.wait_for_url(re.compile(r"/login\?next=chat$"))
+        log_in("admin1", "sai")
+        expect(p.locator("#loginError")).to_have_text("Sai tên đăng nhập hoặc mật khẩu.")
+        p.screenshot(path=SHOTS / "14-login.png")
+        p.goto(URL + "anonymize")
+        expect(p.locator("#attachBtn")).to_be_visible()
+
+        # each account has its own conversations in this browser
+        p.goto(URL + "login?next=https://evil.example")
+        log_in("admin1", "admintest1")
+        chat_open("admin1")
+        p.fill("#input", "bí mật của admin1")
+        p.keyboard.press("Enter")
+        expect(p.locator(".msg.ai").last).to_contain_text("xin chào")
+        p.screenshot(path=SHOTS / "14-chat-account.png")
+        p.reload()
+        expect(p.locator("#convList")).to_contain_text("bí mật của admin1")
+        p.goto(URL + "login")
+        p.wait_for_url(re.compile(r"/chat$"))  # already in
+        p.click("#logoutBtn")
+        p.wait_for_url(re.compile(r"/login$"))
+        p.goto(URL + "chat")
+        p.wait_for_url(re.compile(r"/login\?next=chat$"))  # really out
+        log_in("admin2", "admintest2")
+        chat_open("admin2")
+        assert "bí mật của admin1" not in p.content(), "another account's conversation is shown"
+
+        # the session ends while chatting: nothing typed is lost, the way back is one click away
+        ctx.unroute("**/api/chat")
+        ctx.route("**/api/chat", lambda r: r.fulfill(status=401, json={"error": "login_required", "message": "x"}))
+        p.fill("#input", "câu hỏi dở")
+        p.keyboard.press("Enter")
+        expect(p.locator(".msg.ai").last.locator("a")).to_have_attribute("href", "login")
+        expect(p.locator("#input")).to_have_value("câu hỏi dở")
+        p.click("#logoutBtn")
+        p.wait_for_url(re.compile(r"/login$"))
+        for width in (390, 320):
+            p.set_viewport_size({"width": width, "height": 800})
+            for path in ("login", ""):
+                p.goto(URL + path)
+                assert p.evaluate("() => document.documentElement.scrollWidth <= innerWidth"), (width, path)
+                p.screenshot(path=SHOTS / f"14-{path or 'landing'}-{width}.png")
+        assert not errors, errors
+    print("login check passed")
+
+
+if __name__ == "__main__":
+    main()

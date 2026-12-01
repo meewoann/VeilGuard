@@ -23,7 +23,7 @@ FX = ROOT / "backend" / "fixtures"
 PROFILE = ROOT / ".tools" / "cache-check-profile"
 OUT = ROOT / "logs" / "perf" / "cache_check.json"
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
-URL = ARGS[0] if ARGS else "http://127.0.0.1:8080/chat"
+URL = ARGS[0] if ARGS else "http://127.0.0.1:8080/chat?assistant=echo"  # no login
 GPU_FLAGS = ["--enable-unsafe-webgpu", "--enable-features=Vulkan", "--window-position=-3000,0"]
 READY = "deep: NER + Qwen3-0.6B + rules"
 LIMIT_S = 15

@@ -29,6 +29,7 @@ export function settings(env) {
       }).filter((p) => p.key),
     accessCode: env.DEMO_ACCESS_CODE || "",
     requireCode: env.REQUIRE_ACCESS_CODE !== "0",  // chat only; the DPO page always needs the code
+    requireLogin: env.REQUIRE_LOGIN !== "0",      // chat only
     origins: (env.ALLOWED_ORIGINS || "https://veilguard.pages.dev").split(",").map((s) => s.trim()),
     allowLocalhost: env.ALLOW_LOCALHOST === "1",  // .dev.vars only
     ratePerHour: num(env.RATE_LIMIT_PER_HOUR, 30),

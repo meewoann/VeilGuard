@@ -6,6 +6,7 @@ compatibility_date = "2026-06-01"
 [vars]
 CHAT_PROVIDERS = "openrouter,gemini,nemotron,groq,cerebras"  # order in which providers are tried
 REQUIRE_ACCESS_CODE = "0"                         # "1": chat asks for DEMO_ACCESS_CODE ("0" = open to anyone)
+REQUIRE_LOGIN = "1"                              # "1": chat needs an account (proxy/accounts.json seeds the users table)
 RATE_LIMIT_PER_HOUR = "30"                       # messages per IP per hour (a class behind one NAT shares it)
 MAX_INPUT_CHARS = "24000"
 MAX_OUTPUT_TOKENS = "2048"

@@ -11,14 +11,14 @@ from datetime import datetime
 from pathlib import Path
 
 import torch
-from fastapi import FastAPI, Form, HTTPException, UploadFile
+from fastapi import Cookie, FastAPI, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app import ai_llm, ai_ner, assistant, config, docs, pii
+from app import ai_llm, ai_ner, assistant, auth, config, docs, pii
 from app.entity import Entity
 from app.mask import VAULTS, Vault, apply_overrides
 from app.pdf import PdfError, clean
@@ -213,6 +213,33 @@ def forget(conversation_id: str):
         ATTACHMENTS.pop(aid, None)
 
 
+class LoginIn(BaseModel):
+    username: str = Field(max_length=200)
+    password: str = Field(max_length=200)
+
+
+@app.get("/api/me")
+def me(vg_session: str | None = Cookie(None)):
+    return {"required": True, "username": auth.SESSIONS.get(vg_session)}
+
+
+@app.post("/api/login")
+def login(req: LoginIn):
+    if (found := auth.login(req.username, req.password)) is None:
+        return JSONResponse({"error": "bad_login", "message": "Sai tên đăng nhập hoặc mật khẩu"}, 401)
+    r = JSONResponse({"username": found[0]})
+    r.set_cookie(auth.COOKIE, found[1], max_age=auth.DAYS * 86400, path="/api", httponly=True, samesite="strict")
+    return r
+
+
+@app.post("/api/logout")
+def logout(vg_session: str | None = Cookie(None)):
+    auth.SESSIONS.pop(vg_session, None)
+    r = JSONResponse({"username": None})
+    r.delete_cookie(auth.COOKIE, path="/api")
+    return r
+
+
 class ChatIn(BaseModel):
     conversation_id: str | None = None
     message: str = ""
@@ -246,10 +273,12 @@ async def proxy_chat(messages: list[dict[str, str]]):
 
 
 @app.post("/api/chat")
-async def chat(req: ChatIn):
+async def chat(req: ChatIn, vg_session: str | None = Cookie(None)):
     """Mask everything server-side (document + typed text), verify nothing known leaks, then stream the simulated
     AI's reply as NDJSON: meta -> delta* -> done{masked, display, payload} (or error)."""
     if req.messages is not None:
+        if vg_session not in auth.SESSIONS:
+            return JSONResponse({"error": "login_required", "message": "Bạn cần đăng nhập để chat"}, 401)
         return await proxy_chat(req.messages)
     message = clean(req.message).strip()
     att, doc_ents = (None, [])

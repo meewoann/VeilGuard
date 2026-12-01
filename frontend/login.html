@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title data-en="Log in · VeilGuard">Đăng nhập · VeilGuard</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.ico">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
+  <link rel="stylesheet" href="landing.css">
+  <script src="lang.js" defer></script>
+  <script src="login.js" defer></script>
+</head>
+<body>
+<header><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28">VeilGuard</a>
+  <fieldset class="lang">
+    <legend class="sr">Ngôn ngữ / Language</legend>
+    <label lang="vi" title="Tiếng Việt"><input type="radio" name="lang" value="vi" checked><span>VIE</span></label>
+    <label lang="en" title="English"><input type="radio" name="lang" value="en"><span>ENG</span></label>
+  </fieldset>
+</header>
+<main class="login">
+  <form id="loginForm" method="post">
+    <h1 data-en="Log in">Đăng nhập</h1>
+    <p data-en="Chatting with the AI needs an account. Anonymizing documents does not.">Chat với AI cần tài khoản. Ẩn danh tài liệu thì không.</p>
+    <label><span data-en="Username">Tên đăng nhập</span><input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus></label>
+    <label><span data-en="Password">Mật khẩu</span><input id="password" type="password" autocomplete="current-password" maxlength="200" required></label>
+    <p id="loginError" class="error" role="alert" hidden></p>
+    <button class="btn primary" id="loginBtn" data-en="Log in">Đăng nhập</button>
+    <button class="btn" type="button" id="registerBtn" data-en="Register">Đăng ký</button>
+    <a class="plain" href="anonymize" data-en="Anonymize a document without logging in">Ẩn danh tài liệu, không cần đăng nhập</a>
+  </form>
+  <dialog id="registerDlg" aria-labelledby="registerTitle">
+    <h2 id="registerTitle" data-en="Register">Đăng ký</h2>
+    <p data-en="Due to limited tokens, please contact dev team 3T to get an account.">Do số lượng token có hạn (limited token), vui lòng liên hệ dev team 3T để lấy account.</p>
+    <form method="dialog"><button class="btn primary" data-en="OK">Đã hiểu</button></form>
+  </dialog>
+</main>
+</body>
+</html>
