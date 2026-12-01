@@ -45,6 +45,9 @@
     <header class="topbar">
       <button id="menuBtn" class="icon-btn only-mobile" type="button" aria-label="Danh sách trò chuyện"><svg class="ic" aria-hidden="true"><use href="#menu"/></svg></button>
       <h1 id="convTitle">Cuộc trò chuyện mới</h1>
+      <button id="docBtn" class="ghost-btn" type="button" aria-expanded="false" aria-controls="docPanel" hidden>
+        <svg class="ic" aria-hidden="true"><use href="#file-text"/></svg> Tài liệu đã ẩn danh
+      </button>
       <button id="inspectorBtn" class="ghost-btn" type="button" aria-expanded="false" aria-controls="inspector">
         <svg class="ic" aria-hidden="true"><use href="#search"/></svg> Xem dữ liệu gửi đi
       </button>
@@ -65,9 +68,21 @@
                   aria-label="Tin nhắn"></textarea>
         <button type="submit" id="sendBtn" class="send-btn" aria-label="Gửi"><svg class="ic" aria-hidden="true"><use href="#send-horizontal"/></svg></button>
       </div>
+      <span id="tokenSay" class="sr-only" role="status"></span>
       <p class="composer-note">Mọi tin nhắn và file đều đi qua VeilGuard: dữ liệu nhạy cảm được thay bằng mã trước khi tới AI.</p>
     </form>
   </main>
+
+  <aside id="docPanel" class="doc-panel" hidden aria-label="Tài liệu đã ẩn danh">
+    <header>
+      <h2 id="docName"></h2>
+      <button id="docCompare" class="ghost-btn" type="button" aria-pressed="true">So với bản gốc</button>
+      <button id="closeDoc" class="icon-btn" type="button" aria-label="Đóng"><svg class="ic" aria-hidden="true"><use href="#x"/></svg></button>
+    </header>
+    <p class="muted">Bấm vào từ đã ẩn để đưa mã của nó vào khung chat, bao nhiêu lần cũng được. Bản gốc chỉ hiện trên máy bạn.</p>
+    <div class="row doc-head"><h3 class="m">Bản AI nhận</h3><h3 class="o">Bản gốc</h3></div>
+    <div id="docView" class="doc"></div>
+  </aside>
 
   <aside id="inspector" class="inspector" hidden aria-label="Dữ liệu gửi cho AI">
     <header>

@@ -52,12 +52,14 @@ const PLACEHOLDER = /\[([A-Za-z]+)_(\d+)\]/g;
 
 // Every string from the server, the PDF or the AI goes through esc() before touching innerHTML.
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const pills = (html) => html.replace(PLACEHOLDER, (m, label) => `<span class="pill lb-${label}" title="${label}">${m}</span>`);
+/** insert: a click puts the placeholder in the message box (see insertToken). */
+const tokenAttrs = (ph, label) => `data-ph="${ph}" role="button" tabindex="0" title="${label} · bấm để đưa vào khung chat"`;
+const pills = (html, insert = false) => html.replace(PLACEHOLDER, (m, label) => `<span class="pill lb-${label}" ${insert ? tokenAttrs(m, label) : `title="${label}"`}>${m}</span>`);
 
 /** Escape, then a tiny markdown subset: **bold**, `code`, whole-line _italic_, "- " lists, paragraphs. */
-function md(text, withPills = true) {
+function md(text, withPills = true, insert = false) {
   let h = esc(text).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
-  if (withPills) h = pills(h);
+  if (withPills) h = pills(h, insert);
   const out = [];
   let list = null, para = [];
   const flushPara = () => { if (para.length) out.push(`<p>${para.join("<br>")}</p>`); para = []; };
@@ -106,6 +108,7 @@ on("#newChat", "click", () => { switchTo(newConv()); save(); });
 on("#menuBtn", "click", () => $("#sidebar").classList.toggle("open"));
 
 function switchTo(c) {
+  if (CHAT && current && c !== current) { input.value = input.value.replace(PLACEHOLDER, ""); closeDoc(); }  // they mean nothing in another conversation
   current = c;
   pending = null;
   lastPayload = null;
@@ -114,6 +117,7 @@ function switchTo(c) {
   renderMessages();
   renderInspector();
   renderConvList();
+  renderDocBtn();
 }
 
 async function loadConfig() {
@@ -357,16 +361,17 @@ function messageEl(m) {
 
 function updateMessageEl(el, m) {
   if (m.role === "user") {
-    const chip = m.chip ? `<div class="file-chip">${icon("file-text")} ${esc(m.chip.filename)} · ${icon("shield-check")} ${m.chip.count} đã ẩn${m.chip.mode ? ` · ${modeText(m.chip.mode)}` : ""}</div>` : "";
-    const text = m.text ? `<div class="bubble">${esc(m.text)}</div>` : "";
-    const sent = m.masked ? `<details class="sent-as"><summary>AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked))}</details>` : "";
+    const open = m.chip && docOf(m.chip.doc);
+    const chip = m.chip ? `<div class="file-chip">${icon("file-text")} ${esc(m.chip.filename)} · ${icon("shield-check")} ${m.chip.count} đã ẩn${m.chip.mode ? ` · ${modeText(m.chip.mode)}` : ""}${open ? ` <button type="button" class="open-doc" data-doc="${esc(m.chip.doc)}">Mở tài liệu</button>` : ""}</div>` : "";
+    const text = m.text ? `<div class="bubble">${pills(esc(m.text), live.has(m))}</div>` : "";
+    const sent = m.masked ? `<details class="sent-as"><summary>AI nhận được câu hỏi dạng</summary>${pills(esc(m.masked), live.has(m))}</details>` : "";
     el.innerHTML = chip + text + sent;
     return;
   }
   const real = m.showReal && m.display != null;
   const body = m.error ? `<p class="err">${icon("triangle-alert")} ${esc(m.error)}</p>`
     : real ? `<div class="real-note">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
-    : md(m.masked || "");
+    : md(m.masked || "", true, live.has(m));
   el.innerHTML = `<div class="who">${icon("bot")} ${esc(m.provider || (m.proxy ? "AI" : "AI giả lập"))}</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
     (m.display != null ? `<div class="actions"><button type="button" class="reveal" aria-pressed="${!!m.showReal}">${icon(real ? "eye-off" : "eye")} ${real ? "Ẩn dữ liệu thật" : "Hiện dữ liệu thật"}</button></div>` : "");
   const btn = el.querySelector(".reveal");
@@ -441,14 +446,116 @@ on("#saveResult", "click", async () => {
 
 function renderChip() {
   if (!CHAT) return renderResult();
+  renderDocBtn();
   renderScanWarn();
   const box = $("#attachChip");
   box.hidden = !pending;
   if (!pending) return;
   box.innerHTML = `<span class="file-chip">${pendingInfo()}
+    <button type="button" class="open-doc" data-doc="${esc(pending.attachment_id)}">Mở tài liệu</button>
     <button type="button" aria-label="Bỏ file">${icon("x")}</button></span>`;
-  box.querySelector("button").onclick = () => { pending = null; renderChip(); };
+  box.querySelector("button[aria-label]").onclick = () => { retoken(pending, []); if (shownDoc === pending) closeDoc(); pending = null; renderChip(); };
 }
+
+// ---------------------------------------------------------------- masked words -> message box
+// A click on a masked word puts its placeholder in the message, as often as needed. The placeholder, never the value: the AI knows it
+// from the document, and nothing real has to travel with the question. The document stays open beside the chat, masked next to original.
+const live = new WeakSet();   // messages of this session: their placeholders are still the ones the gateway knows
+const sentDocs = new Map();   // conversation key -> documents sent in this session (kept in memory only)
+let shownDoc = null, docSeq = 0;
+const docOf = (id) => [...(sentDocs.get(current?.key) ?? []), pending].find((d) => d && d.attachment_id === id);
+
+function insertToken(ph) {
+  const { selectionStart: a, selectionEnd: b, value: v } = input;
+  const lead = a && !/[\s("“]/.test(v[a - 1]) ? " " : "", tail = b < v.length && /[\s.,;:?!)"”]/.test(v[b]) ? "" : " ";
+  input.setRangeText(lead + ph + tail, a, b, "end");
+  input.dispatchEvent(new Event("input"));
+  if (matchMedia("(pointer: fine)").matches) input.focus();  // on a phone this would bring up the keyboard over the document
+  const row = document.querySelector(".composer-row");
+  row.classList.remove("popped");
+  void row.offsetWidth;  // restart the animation
+  row.classList.add("popped");
+  $("#tokenSay").textContent = `Đã thêm ${ph} vào khung chat`;
+}
+
+/** The numbers of a document not sent yet can change (a re-scan finds more) or go (file removed): keep the message box in step. */
+function retoken(att, spans) {
+  if (!CHAT || !att?.spans) return;
+  const at = new Map(att.spans.map(([s, , ph]) => [ph, s]));
+  const now = (ph) => spans.find(([s, e]) => s <= at.get(ph) && at.get(ph) < e)?.[2] ?? "";
+  input.value = input.value.replace(PLACEHOLDER, (ph) => at.has(ph) ? now(ph) : ph);
+  autoGrow();
+}
+
+function renderDocBtn() { if (CHAT) $("#docBtn").hidden = !pending && !sentDocs.get(current.key)?.length; }
+function closeDoc() { shownDoc = null; docSeq++; $("#docPanel").hidden = true; $("#docBtn").setAttribute("aria-expanded", "false"); }
+
+/** The document as the AI gets it, line by line next to the original. */
+async function openDoc(att) {
+  toggleInspector(false);
+  if (shownDoc !== att) $("#docView").textContent = "";
+  shownDoc = att;
+  const seq = ++docSeq;
+  $("#docPanel").hidden = false;
+  $("#docBtn").setAttribute("aria-expanded", "true");
+  $("#docName").textContent = att.filename;
+  try {
+    const p = await api.preview({ attachment_id: att.attachment_id, overrides: att.overrides });
+    if (seq !== docSeq) return;
+    att.spans = p.spans;
+    $("#docView").innerHTML = compareHtml(att.pages.join("\n\n"), p.spans, new Set(att.starts.slice(1)));
+  } catch (err) {
+    if (seq === docSeq) $("#docView").innerHTML = `<p class="err">${esc(err.message)}</p>`;
+  }
+}
+function compareHtml(text, spans, pageStarts) {
+  let html = "", masked = "", orig = "", page = 1, start = 0, pos = 0;
+  const flush = () => {
+    if (pageStarts.has(start)) html += `<span class="page-break" data-page="${++page}"></span>`;
+    html += `<div class="row"><div class="m">${masked || "&#8203;"}</div><div class="o">${orig || "&#8203;"}</div></div>`;
+    masked = orig = "";
+  };
+  const plain = (s, e) => {
+    text.slice(s, e).split("\n").forEach((part, i) => {
+      if (i) { flush(); start = pos = pos + 1; }
+      masked += esc(part);
+      orig += esc(part);
+      pos += part.length;
+    });
+  };
+  for (const [s, e, ph] of spans) {
+    plain(pos, s);
+    const label = ph.slice(1, ph.lastIndexOf("_"));
+    masked += pills(ph, true);
+    orig += `<mark class="ent lb-${label}" ${tokenAttrs(ph, label)}>${esc(text.slice(s, e))}</mark>`;
+    pos = e;
+  }
+  plain(pos, text.length);
+  flush();
+  return html;
+}
+
+function onToken(e) {
+  if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+  const el = e.target.closest("[data-ph]");
+  if (!el || (e.type === "click" && !getSelection().isCollapsed)) return;  // selecting text to copy is not a click
+  e.preventDefault();
+  insertToken(el.dataset.ph);
+}
+for (const sel of ["#messages", "#docView"]) { on(sel, "click", onToken); on(sel, "keydown", onToken); }
+for (const sel of ["#messages", "#attachChip"]) {
+  on(sel, "click", (e) => {
+    const att = docOf(e.target.closest(".open-doc")?.dataset.doc);
+    if (att) openDoc(att);
+  });
+}
+on("#docBtn", "click", () => shownDoc ? closeDoc() : openDoc(pending ?? sentDocs.get(current.key).at(-1)));
+on("#closeDoc", "click", closeDoc);
+on("#docCompare", "click", () => {
+  const compare = $("#docCompare").getAttribute("aria-pressed") !== "true";
+  $("#docCompare").setAttribute("aria-pressed", String(compare));
+  $("#docView").classList.toggle("only-masked", !compare);
+});
 
 on("#composer", "submit", async (e) => {
   e.preventDefault();
@@ -461,8 +568,14 @@ on("#composer", "submit", async (e) => {
   input.value = "";
   autoGrow();
   if (current.title === "Cuộc trò chuyện mới") current.title = (text || att.filename).slice(0, 48);
-  const userMsg = { role: "user", text, chip: att && { filename: att.filename, count: att.count, mode: att.mode } };
+  if (att) {
+    const sent = sentDocs.get(current.key) ?? [];
+    if (!sent.includes(att)) sentDocs.set(current.key, [...sent, att]);
+    renderDocBtn();
+  }
+  const userMsg = { role: "user", text, chip: att && { filename: att.filename, count: att.count, mode: att.mode, doc: att.attachment_id } };
   const aiMsg = { role: "ai", masked: "", display: null, streaming: true, proxy: cfg.assistant === "proxy" };
+  live.add(userMsg).add(aiMsg);
   current.messages.push(userMsg, aiMsg);
   renderMessages();
   const box = $("#messages");
@@ -579,6 +692,7 @@ async function readNdjson(response, onEvent) {
 on("#inspectorBtn", "click", () => toggleInspector());
 on("#closeInspector", "click", () => toggleInspector(false));
 function toggleInspector(show = $("#inspector").hidden) {
+  if (show) closeDoc();
   $("#inspector").hidden = !show;
   $("#inspectorBtn").setAttribute("aria-expanded", String(show));
 }
@@ -939,8 +1053,10 @@ function rescanOpen() {
         if (d.blocked) return;
         const p = await api.preview({ attachment_id: d.attachment_id, overrides: att.overrides });
         if (pending !== att) return;  // sent or removed meanwhile
-        Object.assign(att, { attachment_id: d.attachment_id, count: p.count, mode: d.mode, layers: d.layers, fastOnly: false, rescanned: true });
+        retoken(att, p.spans);
+        Object.assign(att, { spans: p.spans, attachment_id: d.attachment_id, count: p.count, mode: d.mode, layers: d.layers, fastOnly: false, rescanned: true });
         rememberRaw(d);
+        if (shownDoc === att) openDoc(att);
       } catch (err) {
         console.warn("re-scan of the pending attachment failed", err.name);  // the fast result stays in place
       } finally {
@@ -1018,10 +1134,12 @@ $("#reviewDlg").addEventListener("close", () => {
   if (review?.controller) review.controller.abort();
 });
 $("#confirmReview").addEventListener("click", () => {
+  retoken(pending, []);
+  if (shownDoc && shownDoc === pending) closeDoc();
   pending = {
     attachment_id: review.data.attachment_id, overrides: overrides(false), filename: review.file.name,
     count: effectiveEntities().filter(isMasked).length, fastOnly: !!review.controller,
-    file: review.file, pages: review.data.pages, mode: review.data.mode, layers: review.data.layers,
+    file: review.file, pages: review.data.pages, starts: review.data.page_starts, mode: review.data.mode, layers: review.data.layers,
   };
   $("#reviewDlg").close();
   renderChip();
