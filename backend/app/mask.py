@@ -44,6 +44,28 @@ class Vault:
     def unmask(self, text: str) -> str:
         return PLACEHOLDER.sub(lambda m: self.by_ph.get(m.group(0), m.group(0)), text)
 
+    def hide(self, text: str) -> str:
+        """The placeholders of this conversation blanked, same length: what the detectors see of a typed message."""
+        return PLACEHOLDER.sub(lambda m: "…" * len(m.group()) if m.group() in self.by_ph else m.group(), text)
+
+    def outside(self, text: str, entities: list[Entity]) -> list[Entity]:
+        """Entities with the placeholders of this conversation cut out: a token stays as it is, anything found around it is still masked."""
+        spans = [m.span() for m in PLACEHOLDER.finditer(text) if m.group() in self.by_ph]
+        out = []
+        for e in entities:
+            hits = [(s, t) for s, t in spans if s < e.end and e.start < t]
+            if not hits:
+                out.append(e)
+                continue
+            for a, b in zip([e.start] + [t for _, t in hits], [s for s, _ in hits] + [e.end]):
+                while a < b and not text[a].isalnum():
+                    a += 1
+                while b > a and not text[b - 1].isalnum():
+                    b -= 1
+                if a < b:
+                    out.append(Entity(e.label, text[a:b], a, b, e.source, e.score, e.sources))
+        return out
+
     def known_entities(self, text: str) -> list[Entity]:
         """Values already in this conversation, found literally in new text even if detection misses them."""
         out = []

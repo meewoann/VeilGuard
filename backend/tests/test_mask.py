@@ -95,3 +95,18 @@ def test_no_gold_value_leaks_in_deep_mode(docs, deep_results):
         masked = Vault().mask(text, ents)
         for g in gold:
             assert g["text"] not in masked, (name, g)
+
+
+def test_clicked_placeholders_stay_and_text_around_them_is_masked():
+    v = Vault()
+    v.placeholder("Customer", "Nguyễn Văn Anh")
+    text = "Hỏi [Customer_1] và [Customer_9], bà Trần Thị Bình."
+    hidden = v.hide(text)
+    assert len(hidden) == len(text) and "[Customer_1]" not in hidden and "[Customer_9]" in hidden  # only known ones are blanked
+    s = text.index("[Customer_1]")
+    wide = Entity("Customer", text[s:], s, len(text), "ner")  # a detector that swallowed the token
+    inside = Entity("Customer", "Customer_1", s + 1, s + 11, "llm")
+    out = v.outside(text, [inside, wide])
+    assert [e.text for e in out] == ["và [Customer_9], bà Trần Thị Bình"]
+    masked = v.mask(text, out)
+    assert "[Customer_1]" in masked and "Trần Thị Bình" not in masked
