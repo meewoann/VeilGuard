@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title data-en="Log in · VeilGuard">Đăng nhập · VeilGuard</title>
   <meta name="robots" content="noindex">
@@ -13,16 +13,13 @@
   <meta name="theme-color" content="#ffffff">
   <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
   <link rel="stylesheet" href="landing.css">
-  <script src="lang.js" defer></script>
+  <link rel="stylesheet" href="prefs.css">
+  <script src="prefs.js"></script>
   <script src="login.js" defer></script>
 </head>
 <body>
 <header><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28">VeilGuard</a>
-  <fieldset class="lang">
-    <legend class="sr">Ngôn ngữ / Language</legend>
-    <label lang="vi" title="Tiếng Việt"><input type="radio" name="lang" value="vi" checked><span>VIE</span></label>
-    <label lang="en" title="English"><input type="radio" name="lang" value="en"><span>ENG</span></label>
-  </fieldset>
+  <div class="tools" data-tools></div>
 </header>
 <main class="login">
   <form id="loginForm" method="post">

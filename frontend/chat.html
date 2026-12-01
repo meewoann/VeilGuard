@@ -27,6 +27,9 @@
   <link rel="preload" href="icons/lucide.svg" as="fetch" crossorigin>
   <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="prefs.css">
+  <script src="en.js"></script>
+  <script src="prefs.js"></script>
 </head>
 <body>
 <div class="app">
@@ -35,7 +38,8 @@
     <button id="newChat" class="btn-new" type="button"><svg class="ic" aria-hidden="true"><use href="#plus"/></svg> Cuộc trò chuyện mới</button>
     <nav id="convList" class="conv-list" aria-label="Các cuộc trò chuyện"></nav>
     <button id="installBtn" class="ghost-btn" type="button" hidden title="Cài như một ứng dụng: mở nhanh, chạy offline, trình duyệt giữ model lâu dài"><svg class="ic" aria-hidden="true"><use href="#download"/></svg> Cài ứng dụng</button>
-    <div id="account" class="account" hidden><span></span><button type="button" id="logoutBtn" class="ghost-btn">Đăng xuất</button></div>
+    <div class="tools" data-tools></div>
+    <div id="account" class="account" hidden><span translate="no"></span><button type="button" id="logoutBtn" class="ghost-btn">Đăng xuất</button></div>
     <div id="status" class="status">
       <button type="button" id="statusPill" class="status-pill" popovertarget="statusPop" title="Xem chi tiết trạng thái"><span class="dot"></span><span class="label" aria-live="polite">Đang kết nối…</span><svg class="ic" aria-hidden="true"><use href="#chevron-up"/></svg></button>
       <div id="statusPop" class="status-pop" popover></div>
@@ -76,13 +80,13 @@
 
   <aside id="docPanel" class="doc-panel" hidden aria-label="Tài liệu đã ẩn danh">
     <header>
-      <h2 id="docName"></h2>
+      <h2 id="docName" translate="no"></h2>
       <button id="docCompare" class="ghost-btn" type="button" aria-pressed="true">So với bản gốc</button>
       <button id="closeDoc" class="icon-btn" type="button" aria-label="Đóng"><svg class="ic" aria-hidden="true"><use href="#x"/></svg></button>
     </header>
     <p class="muted">Bấm vào từ đã ẩn để đưa mã của nó vào khung chat, bao nhiêu lần cũng được. Bản gốc chỉ hiện trên máy bạn.</p>
     <div class="row doc-head"><h3 class="m">Bản AI nhận</h3><h3 class="o">Bản gốc</h3></div>
-    <div id="docView" class="doc"></div>
+    <div id="docView" class="doc" translate="no"></div>
   </aside>
 
   <aside id="inspector" class="inspector" hidden aria-label="Dữ liệu gửi cho AI">
@@ -92,7 +96,7 @@
     </header>
     <p class="muted">Đúng nội dung gateway đã gửi ra ngoài ở lượt gần nhất.</p>
     <div id="leakBanner" class="banner" hidden></div>
-    <pre id="payloadView" class="payload">Chưa gửi tin nhắn nào.</pre>
+    <pre id="payloadView" class="payload" translate="no"><span translate="yes">Chưa gửi tin nhắn nào.</span></pre>
   </aside>
 </div>
 

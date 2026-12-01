@@ -1,0 +1,25 @@
+/* Language switch and settings, on every page. Uses the names of style.css; landing.css defines the same ones. */
+.tools { display: flex; align-items: center; gap: 8px; min-height: 42px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.seg label { cursor: pointer; position: relative; }
+.seg input { position: absolute; opacity: 0; inset: 0; margin: 0; pointer-events: none; }
+.seg span { display: block; padding: 4px 11px; border-radius: 5px; font-size: .9rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.seg input:checked + span { background: var(--accent); color: var(--accent-fg); }
+.seg input:focus-visible + span, .gear:focus-visible, .plain-btn:focus-visible, .danger-btn:focus-visible, .done-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.gear { border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--fg); width: 38px; height: 38px; display: inline-grid; place-items: center; cursor: pointer; }
+.gear:hover { background: var(--bg-soft); }
+.gear .ic { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.settings { width: min(540px, calc(100vw - 32px)); max-width: none; border: 1px solid var(--line); border-radius: 14px; padding: 24px; background: var(--bg); color: var(--fg); }
+.settings::backdrop { background: rgb(0 0 0 / .45); }
+.settings h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.set-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.set-row[hidden] { display: none; }
+.set-foot { display: flex; align-items: center; justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--line); }
+.set-foot form { margin: 0; }
+.plain-btn, .danger-btn, .done-btn { font: inherit; font-size: .95rem; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
+.plain-btn { border: 0; background: none; color: var(--accent); padding-inline: 4px; }
+.danger-btn { border: 1px solid var(--danger); background: none; color: var(--danger); }
+.done-btn { border: 0; background: var(--accent); color: var(--accent-fg); font-weight: 600; }
+[data-account] { display: flex; align-items: center; gap: 16px; font-weight: 600; font-size: .94rem; }
+.hello { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation: none !important; transition: none !important; }

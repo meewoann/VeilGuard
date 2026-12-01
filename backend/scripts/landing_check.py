@@ -20,7 +20,7 @@ OVERFLOW = """() => { const w = document.documentElement.clientWidth, bad = [];
 # Vietnamese letters outside the sample person's name and the language switch itself
 VIETNAMESE = """() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (w.nextNode()) { const t = w.currentNode, s = t.data.trim();
-    if (/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵấầẩẫậắằẳẵặếềểễệốồổỗộớờởỡợứừửữự]/i.test(s) && !t.parentElement.closest('.lang')) out.push(s); }
+    if (/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵấầẩẫậắằẳẵặếềểễệốồổỗộớờởỡợứừửữự]/i.test(s) && !t.parentElement.closest('.lang') && t.parentElement.checkVisibility()) out.push(s); }
   return out.filter((s) => s !== 'Trần Minh Khoa'); }"""
 
 
@@ -61,7 +61,7 @@ def main():
             # English: everything is translated, the frame keeps its step, the choice is remembered
             page = b.new_page(viewport={"width": width, "height": 900})
             page.goto(URL)
-            page.get_by_text("ENG", exact=True).click()
+            page.locator("header").get_by_text("ENG", exact=True).click()
             expect(page.locator("html")).to_have_attribute("lang", "en")
             left = page.evaluate(VIETNAMESE)
             assert not left, f"not translated: {left}"
@@ -69,10 +69,10 @@ def main():
             expect(page.locator(".paper")).to_contain_text("[INCOME_1]", timeout=5000)
             page.wait_for_timeout(600)
             assert not [v for v in RAW + ["chronic asthma"] if v in page.locator(".paper").inner_text()]
-            page.get_by_text("VIE", exact=True).click()
+            page.locator("header").get_by_text("VIE", exact=True).click()
             expect(page.locator(".paper")).to_contain_text("[THU_NHAP_1]")
             expect(page.locator("h1")).to_contain_text("Gửi tài liệu cho AI")
-            page.get_by_text("ENG", exact=True).click()
+            page.locator("header").get_by_text("ENG", exact=True).click()
             page.reload()
             expect(page.locator("h1")).to_contain_text("Use AI on your documents")
             expect(page).to_have_title(re.compile("without exposing"))

@@ -7,7 +7,7 @@
 const BUILD = "dev";
 const SHELL = `veilguard-shell-${BUILD}`;
 const RUNTIME_CACHE = "veilguard-runtime";  // survives a new build: the big runtime files are not downloaded again
-const SHELL_FILES = ["./", "landing.css", "landing.js", "lang.js", "login.html", "login.js", "chat.html", "anonymize.html", "app.js", "dialogs.js", "style.css", "manifest.webmanifest",
+const SHELL_FILES = ["./", "landing.css", "landing.js", "prefs.js", "prefs.css", "en.js", "login.html", "login.js", "chat.html", "anonymize.html", "app.js", "dialogs.js", "style.css", "manifest.webmanifest",
   "icons/lucide.svg", "assets/favicon.ico", "assets/logo.webp", "assets/fonts/be-vietnam-pro.css", "assets/fonts/jetbrains-mono.css",
   "local/gateway.js", "local/worker.js", "local/pipeline.js", "local/ner.js", "local/pdf.js", "local/docs.js", "local/ocr.js", "local/ocr-pool.js", "local/ocr-worker.js", "local/export.js"];
 const SCOPE = new URL(self.registration.scope);
