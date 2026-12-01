@@ -143,6 +143,10 @@ def test_clicked_placeholder_reaches_the_ai_as_it_is():
 
 def test_browser_chat_works_on_the_dev_server():
     """Same NDJSON as the Cloudflare proxy, so the default page chats under `make dev`."""
+    assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "x"}]}).json()["error"] == "login_required"
+    assert client.post("/api/login", json={"username": "admin1", "password": "sai"}).status_code == 401
+    assert client.post("/api/login", json={"username": "Admin1", "password": "admintest1"}).json() == {"username": "admin1"}
+    assert client.get("/api/me").json() == {"required": True, "username": "admin1"}
     r = client.post("/api/chat", json={"scan": "fast", "messages": [{"role": "user", "content": "Hỏi về [Customer_1]"}]})
     events = [json.loads(x) for x in r.text.splitlines()]
     assert "ndjson" in r.headers["content-type"]
@@ -150,6 +154,8 @@ def test_browser_chat_works_on_the_dev_server():
     assert "[Customer_1]" in "".join(e["text"] for e in events if e["type"] == "delta")
     for bad in ([], [{"role": "system", "content": "x"}], [{"role": "assistant", "content": "x"}]):
         assert client.post("/api/chat", json={"messages": bad}).status_code == 400
+    client.post("/api/logout")
+    assert client.get("/api/me").json()["username"] is None
 
 
 def test_deleted_conversation_is_forgotten():
