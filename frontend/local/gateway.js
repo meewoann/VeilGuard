@@ -165,7 +165,10 @@ async function askProxy(payload, scan, askCode, onEvent) {
   // first try with the saved code or none: the proxy says whether it wants one
   for (let code = askCode.saved(); ; ) {
     try { res = await fetch(PROXY, { method: "POST", headers: { "Content-Type": "application/json", ...(code && { "X-Access-Code": code }) }, body }); }
-    catch { throw new ChatError("Không kết nối được máy chủ chat, hãy kiểm tra mạng rồi thử lại"); }
+    catch {  // on a developer's machine the page itself still opens from the service worker when the server is off
+      throw new ChatError(/^(localhost|127\.)/.test(location.hostname) ? `Máy chủ ${location.host} đang tắt: chạy lại make dev (hoặc make web-serve) rồi gửi lại`
+        : "Không kết nối được máy chủ chat, hãy kiểm tra mạng rồi thử lại");
+    }
     err = res.ok ? null : await res.json().catch(() => ({}));
     if (err?.error !== "bad_code") { if (res.ok && code) askCode.accepted(code); break; }
     code = await askCode(!!code);  // null = the user closed the dialog
