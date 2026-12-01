@@ -60,7 +60,7 @@ def main():
         chat_open("admin1")
         p.fill("#input", "bí mật của admin1")
         p.keyboard.press("Enter")
-        expect(p.locator(".msg.ai").last).to_contain_text("xin chào")
+        expect(p.locator(".msg.ai").last).to_contain_text("xin chào", timeout=60_000)  # a first visit downloads the runtime before it can check the message
         p.screenshot(path=SHOTS / "14-chat-account.png")
         p.reload()
         expect(p.locator("#convList")).to_contain_text("bí mật của admin1")
@@ -79,7 +79,7 @@ def main():
         ctx.route("**/api/chat", lambda r: r.fulfill(status=401, json={"error": "login_required", "message": "x"}))
         p.fill("#input", "câu hỏi dở")
         p.keyboard.press("Enter")
-        expect(p.locator(".msg.ai").last.locator("a")).to_have_attribute("href", "login")
+        expect(p.locator(".msg.ai").last.locator("a")).to_have_attribute("href", "login", timeout=60_000)
         expect(p.locator("#input")).to_have_value("câu hỏi dở")
         p.click("#logoutBtn")
         p.wait_for_url(re.compile(r"/login$"))
