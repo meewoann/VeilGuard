@@ -4,7 +4,7 @@
   "short_name": "VeilGuard",
   "description": "Chặn tài liệu chứa dữ liệu nhạy cảm: AI chạy ngay trên máy bạn tìm và che thông tin trước khi gửi cho AI.",
   "lang": "vi",
-  "start_url": "chat.html",
+  "start_url": "chat",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",

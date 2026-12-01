@@ -313,5 +313,12 @@ async def chat(req: ChatIn):
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
 
+class Pages(StaticFiles):
+    """/chat serves chat.html, as on Cloudflare Pages."""
+    def lookup_path(self, path: str):
+        found = super().lookup_path(path)
+        return found if found[1] or Path(path).suffix else super().lookup_path(f"{path}.html")
+
+
 if config.FRONTEND_DIR and Path(config.FRONTEND_DIR).is_dir():
-    app.mount("/", StaticFiles(directory=config.FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", Pages(directory=config.FRONTEND_DIR, html=True), name="frontend")

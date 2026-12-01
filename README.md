@@ -12,7 +12,7 @@ Cần Linux, Python 3.10, GPU NVIDIA khoảng 9 GB VRAM. Không có GPU vẫn ch
 make setup      # tạo .venv + cài thư viện (torch CUDA 13)
 make setup-gguf # tùy chọn: backend llama.cpp cho deep scan ~2,8 s (không có thì tự dùng hf-fast ~4 s)
 make models     # tải model một lần: NER tiếng Việt + Qwen3-4B (fp16 + GGUF Q8)
-make dev        # http://127.0.0.1:8000/chat.html (chat: Qwen trên máy trả lời; chat với AI thật: make web-serve)
+make dev        # http://127.0.0.1:8000/chat (chat: Qwen trên máy trả lời; chat với AI thật: make web-serve)
 make serve      # cho người khác trong mạng truy cập: http://<IP máy>:8000
 ```
 

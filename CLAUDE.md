@@ -2,7 +2,7 @@
 
 Gateway dùng AI chạy trên máy để chặn tài liệu (PDF, Word, Excel, PowerPoint, văn bản) chứa dữ liệu nhạy cảm trước khi gửi lên AI: NER + LLM local (lõi) + rules (lưới an toàn) → thay bằng `[Label_N]` → gửi bản ẩn danh cho AI giả lập → khôi phục trong câu trả lời. Kèm UI chat mô phỏng để demo.
 
-Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Transformers.js WebGPU/WASM, Cloudflare Pages); backend Python là baseline (`chat.html?api=server`). Logic trong `frontend/local/pipeline.js` là port 1:1 của `backend/app`: sửa một bên thì sửa cả bên kia, `make test-web` phải xanh.
+Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Transformers.js WebGPU/WASM, Cloudflare Pages); backend Python là baseline (`/chat?api=server`). Logic trong `frontend/local/pipeline.js` là port 1:1 của `backend/app`: sửa một bên thì sửa cả bên kia, `make test-web` phải xanh.
 
 - Kế hoạch + tiến độ: `docs/README.md`. Mỗi ngày làm 1 step (`docs/step-N-*.md`) qua skill `veilguard-daily-step`.
 - Trả lời người dùng bằng tiếng Việt.
