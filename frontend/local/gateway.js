@@ -170,6 +170,7 @@ async function askProxy(payload, scan, askCode, onEvent) {
         : "Không kết nối được máy chủ chat, hãy kiểm tra mạng rồi thử lại");
     }
     err = res.ok ? null : await res.json().catch(() => ({}));
+    if (err?.error === "login_required") throw Object.assign(new ChatError("Phiên đăng nhập đã hết hạn."), { login: true });
     if (err?.error !== "bad_code") { if (res.ok && code) askCode.accepted(code); break; }
     code = await askCode(!!code);  // null = the user closed the dialog
     if (!code) throw new ChatError("Cần mã truy cập demo để chat");
@@ -458,7 +459,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       } catch (e) {
         console.error("assistant failed", e.name);
         history.pop();  // unanswered: the next message must not re-send it
-        onEvent({ type: "error", message: e instanceof ChatError ? e.message : "AI gặp lỗi, hãy thử lại", retry: true });
+        onEvent({ type: "error", message: e instanceof ChatError ? e.message : "AI gặp lỗi, hãy thử lại", retry: true, login: !!e.login });
         return;
       }
       history.push({ role: "assistant", content: masked });

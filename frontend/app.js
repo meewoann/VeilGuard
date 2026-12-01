@@ -79,11 +79,14 @@ function md(text, withPills = true, insert = false) {
 }
 
 // ---------------------------------------------------------------- persisted conversations (this browser only)
+// One list per account: they hold real values, the next person to log in on this machine must not find them.
+let user = null;
 const store = {
-  load() { try { return JSON.parse(localStorage.getItem("veilguard.convs") || "[]"); } catch { return []; } },
-  save(convs) { try { localStorage.setItem("veilguard.convs", JSON.stringify(convs.slice(0, 30))); } catch { /* private mode */ } },
+  key: () => user ? `veilguard.convs.${user}` : "veilguard.convs",
+  load() { try { return JSON.parse(localStorage.getItem(store.key()) || "[]"); } catch { return []; } },
+  save(convs) { try { localStorage.setItem(store.key(), JSON.stringify(convs.slice(0, 30))); } catch { /* private mode */ } },
 };
-let convs = store.load();
+let convs = [];
 let current = null;
 let answering = null;        // conversation the AI is answering in
 let cfg = {};
@@ -394,7 +397,7 @@ function updateMessageEl(el, m) {
     return;
   }
   const real = m.showReal && m.display != null;
-  const body = m.error ? `<p class="err">${icon("triangle-alert")} ${esc(m.error)}</p>`
+  const body = m.error ? `<p class="err">${icon("triangle-alert")} ${esc(m.error)}${m.login ? ` <a href="login" target="_blank" rel="noopener">Đăng nhập lại ở tab mới</a>, rồi quay lại đây gửi lại.` : ""}</p>`
     : real ? `<div class="real-note">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
     : md(m.masked || "", true, live.has(m));
   el.innerHTML = `<div class="who">${icon("bot")} ${esc(m.provider || (m.proxy ? "AI" : "AI giả lập"))}</div><div class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
@@ -629,6 +632,7 @@ on("#composer", "submit", async (e) => {
       else if (ev.type === "done") { Object.assign(aiMsg, { masked: ev.masked, display: ev.display }); if (conv === current) { lastPayload = ev.payload; renderInspector(); } }
       else if (ev.type === "error") {
         aiMsg.error = ev.message;
+        aiMsg.login = ev.login;
         if (ev.retry) giveBack();
       }
     });
@@ -1199,6 +1203,35 @@ addEventListener("appinstalled", () => { if ($("#installBtn")) $("#installBtn").
 
 // ---------------------------------------------------------------- boot
 if (!CHAT) { $("#confirmReview").textContent = "Tạo bản ẩn danh"; $("#previewTitle").textContent = "Bản đã ẩn danh"; }
-current = (CHAT && convs[0]) || newConv();
-switchTo(current);
-loadConfig();
+/** Chat with the real AI needs an account (the proxy checks it again on every message). Not asked for: ?assistant=echo, ?api=server. */
+async function whoAmI() {
+  if (!CHAT || MODE !== "local" || new URLSearchParams(location.search).get("assistant") === "echo") return true;
+  const LAST = "veilguard.user";
+  const last = { get() { try { return localStorage.getItem(LAST); } catch { return null; } }, set(u) { try { u ? localStorage.setItem(LAST, u) : localStorage.removeItem(LAST); } catch { /* blocked storage */ } } };
+  try {
+    const r = await fetch("api/me");
+    if (!r.ok) throw new Error(r.status);
+    const me = await r.json();
+    if (me.required && !me.username) { last.set(null); location.replace("login?next=chat"); return false; }
+    user = me.username;
+    last.set(user);
+  } catch { user = last.get(); }  // offline: the conversations of whoever was logged in stay readable, sending needs the server anyway
+  try {  // conversations from before there were accounts go to the first one used in this browser
+    const old = localStorage.getItem("veilguard.convs");
+    if (user && old && !localStorage.getItem(store.key())) { localStorage.setItem(store.key(), old); localStorage.removeItem("veilguard.convs"); }
+  } catch { /* blocked or full storage: they stay where they are */ }
+  $("#account").hidden = !user;
+  $("#account span").textContent = user ?? "";
+  $("#logoutBtn").onclick = async () => {
+    try { await fetch("api/logout", { method: "POST" }); } catch { return alert("Không kết nối được máy chủ nên chưa đăng xuất được."); }
+    last.set(null);
+    location.replace("login");
+  };
+  return true;
+}
+whoAmI().then((ok) => {
+  if (!ok) return;
+  convs = CHAT ? store.load() : [];
+  switchTo((CHAT && convs[0]) || newConv());
+  loadConfig();
+});

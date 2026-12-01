@@ -34,20 +34,7 @@ if (!still) {
   }, { threshold: 0.6 }).observe(demo);
 }
 
-// Vietnamese is in the page, English in data-en: no second page to keep in step. The choice is remembered on this device.
-const texts = [...document.querySelectorAll("[data-en]")].map((el) => ({ el, vi: el.textContent, en: el.dataset.en }));
-const labels = [...document.querySelectorAll("[data-label-en]")].map((el) => ({ el, vi: el.getAttribute("aria-label"), en: el.dataset.labelEn }));
-function setLang(to) {
-  lang = document.documentElement.lang = to;
-  for (const t of texts) t.el.textContent = t[to];
-  for (const l of labels) l.el.setAttribute("aria-label", l[to]);
-  for (const v of values) v.el.textContent = v[to][Number(v.el.classList.contains("token"))];  // the frame stays at the step it is at
-  document.querySelector(`.lang input[value=${to}]`).checked = true;
-}
-for (const input of document.querySelectorAll(".lang input")) {
-  input.addEventListener("change", () => {
-    setLang(input.value);
-    try { localStorage.setItem("veilguard.lang", input.value); } catch { /* blocked storage: Vietnamese next time */ }
-  });
-}
-try { setLang(localStorage.getItem("veilguard.lang") === "en" ? "en" : "vi"); } catch { /* blocked storage */ }
+document.addEventListener("langchange", ({ detail }) => {
+  lang = detail;
+  for (const v of values) v.el.textContent = v[lang][Number(v.el.classList.contains("token"))];  // the frame stays at the step it is at
+});
