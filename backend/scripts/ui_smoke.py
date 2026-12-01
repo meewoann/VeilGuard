@@ -194,13 +194,13 @@ def main():
             expect(ai).to_contain_text("viêm gan B")
         page.screenshot(path=SHOTS / "6-chat-revealed.png")
 
-        # 4. payload inspector is clean; a scanned PDF is blocked
+        # 4. payload inspector is clean; a scan nobody can read is blocked
         page.click("#inspectorBtn")
         expect(page.locator("#leakBanner")).to_contain_text("Không có giá trị thật nào")
         expect(page.locator("#payloadView")).not_to_contain_text("001090012345")
         page.screenshot(path=SHOTS / "7-inspector.png")
-        page.set_input_files("#fileInput", FX / "scan_gia_lap.pdf")
-        expect(page.locator("#blockedDlg")).to_be_visible(timeout=10_000)
+        page.set_input_files("#fileInput", FX / "scan_khong_doc_duoc.pdf")
+        expect(page.locator("#blockedDlg")).to_be_visible(timeout=60_000)
         expect(page.locator("#blockedReason")).to_contain_text("scan")
         page.screenshot(path=SHOTS / "8-blocked.png")
         page.click("#blockedDlg button")
@@ -246,6 +246,30 @@ def main():
                 expect(anon.locator("#resultInfo")).to_contain_text(name)
                 expect(anon.locator("#saveFormat option").first).to_have_attribute("value", name.rsplit(".")[-1])
                 check_exports(anon, secrets_, formats)
+            # 8. scans and photos are read here (OCR): every picture coding scanners use, then a phone photo
+            for name, seen in (("scan_giay_xac_nhan.pdf", ["001192004417", "0912 887 340", "036088001123", "0987 110 254"]), ("anh_chup.jpg", ["001192004417", "0912 887 340"])):
+                anon.evaluate("() => { stages.length = 0; }")
+                t0 = time.time()
+                anon.set_input_files("#fileInput", FX / name)
+                expect(anon.locator("#reviewDlg")).to_be_visible(timeout=60_000)
+                print(f"  {name}: read and reviewed in {time.time() - t0:.1f} s")
+                assert any("OCR" in s for s in anon.evaluate("() => stages")), f"no OCR progress for {name}"
+                expect(anon.locator("#warnBox")).to_contain_text("OCR")
+                expect(anon.locator("#previewView")).to_contain_text("[IdentityNumber_")
+                for v in seen:
+                    expect(anon.locator("#origView")).to_contain_text(v)
+                    expect(anon.locator("#previewView")).not_to_contain_text(v)
+                anon.screenshot(path=SHOTS / f"13-ocr-{name}.png")
+                anon.click("#confirmReview")
+                check_exports(anon, seen, {"pdf", "docx", "txt", "md"})
+            # cancelled while it reads: the OCR workers end with it
+            anon.set_input_files("#fileInput", FX / "scan_giay_xac_nhan.pdf")
+            expect(anon.locator("#scanJob .stage")).to_contain_text("OCR", timeout=20_000)
+            anon.click("#scanJob button")
+            expect(anon.locator("#scanJob")).to_be_hidden()
+            expect(anon.locator("#blockedDlg")).to_be_hidden()
+            anon.wait_for_timeout(4000)  # Chrome lets a busy worker run 2 s before it is killed
+            assert not [w for w in anon.workers if "ocr-worker" in w.url], "OCR workers left running"
             # a file that takes time shows how far it is and can be cancelled
             anon.evaluate("""() => { window.realScan = api.scan; api.scan = (f, m, c, signal, step) => { step({layer: 'text', done: 3, total: 10}); return new Promise(() => {}); }; }""")
             anon.set_input_files("#fileInput", FX / "hop_dong_tin_dung.pdf")
