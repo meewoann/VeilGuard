@@ -179,6 +179,27 @@ def main():
         # 3. send the masked version + a question; reveal real values locally
         page.click("#confirmReview")
         expect(page.locator("#attachChip")).to_contain_text("đã ẩn")
+        # 3a. open the masked document beside the chat: clicking a masked word puts its placeholder in the message, again and again
+        box = page.locator("#input")
+        page.click("#attachChip .open-doc")
+        expect(page.locator("#docView .m").first).to_be_visible()
+        expect(page.locator("#docView")).to_contain_text("NGUYỄN VĂN ANH")  # next to the original, on this machine
+        page.locator('#docView .m [data-ph="[Customer_1]"]').first.click()
+        expect(box).to_have_value("[Customer_1] ")
+        page.keyboard.type("có số ")
+        page.locator('#docView .o mark[data-ph="[IdentityNumber_1]"]').first.click()
+        page.locator('#docView .m [data-ph="[Customer_1]"]').first.focus()
+        page.keyboard.press("Enter")
+        expect(box).to_have_value("[Customer_1] có số [IdentityNumber_1] [Customer_1] ")
+        page.screenshot(path=SHOTS / "5a-doc-panel.png")
+        page.click("#docCompare")
+        expect(page.locator("#docView .o").first).to_be_hidden()
+        page.click("#docCompare")
+        page.evaluate("() => { input.value = 'ab'; input.setSelectionRange(1, 1); }")  # in the middle of what is typed
+        page.locator('#docView .m [data-ph="[Customer_1]"]').first.click()
+        expect(box).to_have_value("a [Customer_1] b")
+        page.click("#closeDoc")
+        expect(page.locator("#docPanel")).to_be_hidden()
         page.fill("#input", "Tóm tắt hợp đồng, bên vay có rủi ro sức khỏe gì không?")
         page.keyboard.press("Enter")
         ai = page.locator(".msg.ai").last
@@ -193,6 +214,23 @@ def main():
         if not NO_GPU:
             expect(ai).to_contain_text("viêm gan B")
         page.screenshot(path=SHOTS / "6-chat-revealed.png")
+
+        # 3b. the sent document opens again; a placeholder in the answer is clickable too, and reaches the AI as it is
+        ai.locator(".reveal").click()
+        ai.locator('[data-ph="[Customer_1]"]').first.click()
+        page.locator(".msg.user .open-doc").first.click()
+        page.locator('#docView .m [data-ph="[Phone_1]"]').first.click()
+        expect(box).to_have_value("[Customer_1] [Phone_1] ")
+        page.keyboard.press("Enter")
+        expect(page.locator(".msg.user").last.locator('.sent-as [data-ph="[Phone_1]"]')).to_have_count(1, timeout=60_000)
+        expect(page.locator(".msg.user").last.locator(".sent-as")).to_contain_text("[Customer_1] [Phone_1]")
+        expect(page.locator(".msg.ai").last.locator(".reveal")).to_be_visible(timeout=60_000)
+        page.set_viewport_size({"width": 420, "height": 800})
+        page.wait_for_timeout(400)  # the sidebar slides out
+        expect(page.locator("#input")).to_be_in_viewport()  # the message box stays in sight under the document
+        page.screenshot(path=SHOTS / "5b-doc-panel-mobile.png")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.click("#closeDoc")
 
         # 4. payload inspector is clean; a scan nobody can read is blocked
         page.click("#inspectorBtn")
