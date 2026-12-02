@@ -334,6 +334,19 @@ export function parse(raw) {
 // A model may merge several values into one item; if the whole item isn't verbatim, each verbatim part counts.
 const LIST_SEP = new RegExp(`\\s*(?:[,;]|${NOT_AFTER_W}và${NOT_BEFORE_W})\\s*`, "u");
 
+// Health and Income only the LLM can see (ai_llm.py plausible): a health item needs a medical word close by, an income item a number or
+// a money word. The small model loops on text it was not trained on (an English CV) and calls "AI models" health.
+const CONTEXT = 160;
+const MEDICAL_VI = "bệnh|viện|khám|chẩn đoán|điều trị|chữa|thuốc|viêm|ung thư|khối u|bướu|u|đau|sốt|mổ|phẫu thuật|sức khỏe|sức khoẻ|bác sĩ|y tế|bhyt|tiền sử|triệu chứng|hội chứng|khuyết tật|thương tật|mang thai|thai|sinh con|dự sinh|sảy thai|tâm lý|trầm cảm|tâm thần|lo âu|nghiện|ma túy|cai nghiện|hiv|xét nghiệm|dị ứng|huyết áp|tiểu đường|đái tháo đường|gãy|chấn thương|tai nạn|liệt|mù|khiếm thị|khiếm thính|điếc|câm|suy|phổi|gan|thận|máu|não|rối loạn|hen|lao|đột quỵ|phục hồi chức năng|ốm|giám định|thị lực|tự tử|tự làm đau|nhịp tim|ăn uống|béo phì|say rượu|nghỉ ốm|nằm viện|nhập viện|ra viện|xuất viện";
+const MEDICAL_EN = "hospital|clinic|doctor|physician|diagnos|treatment|treated|disease|illness|sick|medical|medicine|medication|surger|injur|fractur|cancer|tumou?r|diabet|blood|pregnan|disabilit|therap|symptom|patient|mental health|depress|anxiety|allerg|hiv|asthma|infect|wheelchair|pain|chronic|inpatient|outpatient";
+const MEDICAL = new RegExp(`${NOT_AFTER_W}(?:(?:${MEDICAL_VI})${NOT_BEFORE_W}|(?:${MEDICAL_EN}))`, "iu");
+const MONEY = /\d|triệu|tỷ|nghìn|ngàn|đồng|vnd|usd|\$|củ|lương|thu nhập|salary|income|wage|per month|\/tháng|mỗi tháng|một tháng/iu;
+export function plausible(chunk, start, end, label) {
+  if (label === "Income") return MONEY.test(chunk.slice(start, end));
+  if (label === "Health") return MEDICAL.test(chunk.slice(Math.max(0, start - CONTEXT), end + CONTEXT));
+  return true;
+}
+
 export function validate(chunk, offset, items) {
   const out = [];
   for (let [label, item] of items) {
@@ -348,7 +361,7 @@ export function validate(chunk, offset, items) {
         if (!FORMAT[lb].test(probe)) lb = "Sensitive";
       }
       for (let i = chunk.indexOf(text); i !== -1; i = chunk.indexOf(text, i + text.length)) {
-        out.push(entity(lb, text, offset + i, offset + i + text.length, "llm", 0.9));
+        if (plausible(chunk, i, i + text.length, lb)) out.push(entity(lb, text, offset + i, offset + i + text.length, "llm", 0.9));
       }
     }
   }
