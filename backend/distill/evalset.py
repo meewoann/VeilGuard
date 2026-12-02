@@ -199,6 +199,48 @@ Cần kiểm soát huyết áp, đường huyết và bỏ thuốc lá.""",
 MARK = re.compile(r"\{\{(\w+)\|(.*?)\}\}", re.S)
 
 
+# Third set: English. CVs and technical texts where words like "model", "health check" or "income statement" are not personal data,
+# plus English texts where health and income are. Written after users reported AI and degree names masked as Health in an English CV.
+ENGLISH = {
+"cv_ai_engineer": """{{Customer|Tran Bao Ngoc}}
+AI Engineer Intern | Ho Chi Minh City, Vietnam | {{Phone|+84 912 446 018}} | {{Email|ngoc.tran.ai@vidu.dev}} | github.com/ngoctranai | Available from 10 Jan 2027
+Summary
+Final-year Robotics and AI Engineering student who turns AI models into working software. Has taken models through the whole cycle: annotating data,
+training and evaluating detectors, optimising and deploying them on edge hardware, and building the Python backend and web tools around them.
+Education
+University of Technology (HCMUT) — B.Eng., Robot and Artificial Intelligence | Expected June 2027
+Relevant coursework: machine learning, computer vision, deep learning, data structures, embedded systems.
+Experience
+Computer Vision Intern, Sao Viet Robotics (Jun 2026 – Sep 2026)
+Built a defect detector with YOLOv8, reached 0.91 mAP; quantised it to INT8 and ran it at 42 FPS on a Jetson Orin Nano.
+Wrote a FastAPI service with health checks, Prometheus metrics and Docker deployment.
+Projects
+Model health dashboard: tracks data drift and accuracy decay of models in production.
+Skills: Python, PyTorch, ONNX, TensorRT, OpenCV, FastAPI, Docker, Git, Linux. Languages: Vietnamese (native), English (IELTS 7.0).""",
+"cv_accountant": """CURRICULUM VITAE
+Name: {{Customer|Lam Hoai Phuong}}    Date of birth: {{DateOfBirth|14/02/1998}}    Phone: {{Phone|0938 552 107}}
+Objective: Senior accountant role in a manufacturing company.
+Experience: Prepared monthly income statements, balance sheets and cash-flow reports for a company with revenue of 1,200 billion VND.
+Reduced closing time from 10 to 6 working days. Managed accounts payable, VAT returns and corporate income tax filings.
+Education: Bachelor of Accounting, University of Economics, GPA 3.6/4.0. Certificates: ACCA (F1–F9), Excel for Finance.""",
+"tech_spec": """Service health and model monitoring — design note
+The /health endpoint returns 200 when the model server, the queue and the database are reachable. Health checks run every 10 seconds.
+The model registry keeps each model version with its training data hash and evaluation report. A model is promoted when its F1 score beats the current one.
+Income forecasting module: the regression model predicts monthly store income from footfall and weather; error is reported as MAPE.
+Owner: platform team. Review: every sprint.""",
+"medical_leave_en": """Dear HR team,
+I am {{Customer|Nguyen Thi Thu Ha}}, software engineer in the payments team. My doctor diagnosed me with {{Health|type 2 diabetes}} and {{Health|high blood pressure}} last week,
+so I need two weeks of sick leave from 3 March. My current salary is {{Income|38,000,000 VND per month}}; I understand the leave is paid at 75%.
+Please contact my husband, {{Customer|Pham Quoc Dat}}, at {{Phone|0903 118 562}} if you cannot reach me.""",
+"insurance_claim_en": """INSURANCE CLAIM FORM
+Insured person: {{Customer|Ly Minh Khoa}}, ID number {{IdentityNumber|079094003318}}
+Diagnosis: {{Health|fractured left wrist}} after a traffic accident; treated at Cho Ray Hospital, 5 days inpatient.
+Monthly income before the accident: {{Income|22,500,000 VND}}. Bank account for payment: {{BankAccount|0071 0029 4410}} at Vietcombank.""",
+}
+# the same CV as text read from a PDF: lines cut where the page column ends
+ENGLISH["cv_ai_engineer_pdf"] = "\n".join(line if "{{" in line else __import__("textwrap").fill(line, 52) for line in ENGLISH["cv_ai_engineer"].split("\n"))
+
+
 def load(docs: dict = DOCS) -> list[tuple[str, str, list[dict]]]:
     """[(name, text, [{"label", "text"}])] in the format eval_layers.score expects."""
     out = []
