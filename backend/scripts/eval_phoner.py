@@ -5,6 +5,7 @@ are reported, with the citation. Truong, Dao, Nguyen. "COVID-19 Named Entity Rec
   curl -L -o data/phoner/test_syllable.json https://raw.githubusercontent.com/VinAIResearch/PhoNER_COVID19/main/data/syllable/test_syllable.json
 Run: .venv/bin/python backend/scripts/eval_phoner.py web               the browser build in Chrome (make web-serve, desktop session)
      .venv/bin/python backend/scripts/eval_phoner.py data/distill/soup  a fine-tuned model in Python (GPU), whole deep pipeline
+     add --dev to score the dev split (for choosing between models; the test split is scored once at the end)
 Scores: NAME -> Customer and SYMPTOM_AND_DISEASE -> Health recall (masked by any label = not leaked), and how often a LOCATION,
 ORGANIZATION or DATE span is masked as a person or a disease (over-masking).
 """
@@ -16,7 +17,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "backend"), str(ROOT / "backend/scripts")]
-DATA = ROOT / "data/phoner/test_syllable.json"
+SPLIT = "dev" if "--dev" in sys.argv else "test"  # pick models on dev, report test once
+DATA = ROOT / f"data/phoner/{SPLIT}_syllable.json"
 GOLD = {"NAME": "Customer", "SYMPTOM_AND_DISEASE": "Health"}
 OTHER = ("LOCATION", "ORGANIZATION", "DATE")
 PER_DOC = 20  # sentences put together into one document
@@ -109,12 +111,12 @@ def in_python(docs, path):
 def main():
     which = [a for a in sys.argv[1:] if not a.startswith("-")][0]
     docs = documents()
-    print(f"PhoNER_COVID19 test: {len(docs)} documents of {PER_DOC} sentences, {sum(len(t) for t, _ in docs)} characters")
+    print(f"PhoNER_COVID19 {SPLIT}: {len(docs)} documents of {PER_DOC} sentences, {sum(len(t) for t, _ in docs)} characters")
     found = in_chrome(docs) if which == "web" else in_python(docs, which)
     res = score(docs, found)
     out = ROOT / "logs/perf"
     out.mkdir(parents=True, exist_ok=True)
-    (out / f"phoner_{Path(which).name}.json").write_text(json.dumps(res, indent=1))
+    (out / f"phoner_{SPLIT}_{Path(which).name}.json").write_text(json.dumps(res, indent=1))
 
 
 if __name__ == "__main__":
