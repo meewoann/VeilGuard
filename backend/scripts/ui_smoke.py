@@ -87,12 +87,13 @@ def main():
                 profile, channel="chrome", headless=NO_GPU, viewport={"width": 1440, "height": 900},
                 args=["--disable-gpu"] if NO_GPU else GPU_FLAGS)
         ctx.on("request", lambda r: requests.append((r.method, r.url, r.post_data_buffer)))
-        ctx.add_init_script("try { localStorage.removeItem('veilguard.prefs'); } catch {}")  # the profile is reused: start from the default settings (Vietnamese)
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(f"pageerror: {e}"))
         page.on("console", lambda m: m.type == "error" and errors.append(f"console: {m.text}"))
         page.goto(URL)
-        if not SERVER:
+        if not SERVER:  # the profile is reused (models stay cached): start from default settings and no conversations
+            page.evaluate("() => Object.keys(localStorage).filter((k) => /^veilguard\\.(prefs|convs|lang)/.test(k)).forEach((k) => localStorage.removeItem(k))")
+            page.reload()
             latest_build(page)
         if SERVER:
             expect(page.locator("#status")).to_contain_text("deep: NER + Qwen3-4B + rules", timeout=10_000)
