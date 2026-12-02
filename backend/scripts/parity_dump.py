@@ -62,6 +62,15 @@ def ocr_cases():
 WORDS = ["Dự án Sao Mai", "sao mai", "ACME", "Hà Nội", "a+b (c)"]
 
 
+def plausible_cases():
+    texts = ["Bệnh nhân bị viêm gan B, điều trị tại Bệnh viện Bạch Mai.", "Turns AI models into working software; B.Eng., Robot and Artificial Intelligence.",
+             "My doctor diagnosed type 2 diabetes. Salary 38,000,000 VND per month.", "Lương 21.300.000 đ/tháng, thu nhập hơn 20 triệu.", "Ông Trần Văn Tim ở Ho Chi Minh City, optimising models.",
+             "Cô ấy MANG THAI tháng thứ 4.", "ĐAU lưng", "Gantt chart, organ donor list.", "CI/CD pipeline, Docker deployment."]
+    items = [("Health", "viêm gan B"), ("Health", "AI models"), ("Health", "B.Eng"), ("Health", "type 2 diabetes"), ("Income", "38,000,000 VND per month"), ("Income", "hơn 20 triệu"),
+             ("Income", "working software"), ("Health", "Tim"), ("Health", "tháng thứ 4"), ("Health", "lưng"), ("Health", "Gantt chart"), ("Health", "CI"), ("Health", "Docker deployment")]
+    return [{"text": t, "label": lb, "value": v, "keep": bool(ai_llm.validate(t, 0, [(lb, v)]))} for t in texts for lb, v in items if v in t]
+
+
 def words_cases():
     out = []
     for text, spans in [("dự án SAO MAI của ACME, gặp Sao Mai ở Hà Nội; a+b (c). ACMEX", []),
@@ -129,7 +138,7 @@ def main():
         except PdfError as e:
             files.append({"file": f.name, "error": str(e)})
     OUT.write_text(json.dumps({"docs": docs, "parse": parsed, "pdfs": pdfs, "files": files, "llm_prompt": LLM_PROMPT, "prompts": [[t, assistant.system_prompt([{"role": "user", "content": t}])] for t in ("Xin chào", "[Customer_1] là ai?", "[x] [A_b]")],
-        "styles": [[lang, n, assistant.system_prompt([{"role": "user", "content": "a"}], lang, n)] for lang in ("vi", "en", "auto") for n in ("short", "detailed")], "words": words_cases(), "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
+        "styles": [[lang, n, assistant.system_prompt([{"role": "user", "content": "a"}], lang, n)] for lang in ("vi", "en", "auto") for n in ("short", "detailed")], "words": words_cases(), "plausible": plausible_cases(), "ocr": ocr_cases()}, ensure_ascii=False, indent=1))
     print(f"wrote {OUT} ({len(docs)} docs)")
 
 

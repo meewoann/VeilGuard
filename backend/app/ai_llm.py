@@ -111,6 +111,24 @@ def validate(chunk: str, offset: int, items: list[tuple[str, str]]) -> list[Enti
     return out
 
 
+# Health and Income only the LLM can see, so nothing checks them but this: on text it was not trained on (an English CV) the small
+# browser model loops and calls "AI models" or "B.Eng" health. A health item needs a medical word within CONTEXT characters, an income
+# item a number or a money word. On every hand-written eval text no real item is dropped (backend/distill/evalset.py, ENGLISH set).
+CONTEXT = 160
+MEDICAL_VI = "bệnh|viện|khám|chẩn đoán|điều trị|chữa|thuốc|viêm|ung thư|khối u|bướu|u|đau|sốt|mổ|phẫu thuật|sức khỏe|sức khoẻ|bác sĩ|y tế|bhyt|tiền sử|triệu chứng|hội chứng|khuyết tật|thương tật|mang thai|thai|sinh con|dự sinh|sảy thai|tâm lý|trầm cảm|tâm thần|lo âu|nghiện|ma túy|cai nghiện|hiv|xét nghiệm|dị ứng|huyết áp|tiểu đường|đái tháo đường|gãy|chấn thương|tai nạn|liệt|mù|khiếm thị|khiếm thính|điếc|câm|suy|phổi|gan|thận|máu|não|rối loạn|hen|lao|đột quỵ|phục hồi chức năng|ốm|giám định|thị lực|tự tử|tự làm đau|nhịp tim|ăn uống|béo phì|say rượu|nghỉ ốm|nằm viện|nhập viện|ra viện|xuất viện"
+MEDICAL_EN = "hospital|clinic|doctor|physician|diagnos|treatment|treated|disease|illness|sick|medical|medicine|medication|surger|injur|fractur|cancer|tumou?r|diabet|blood|pregnan|disabilit|therap|symptom|patient|mental health|depress|anxiety|allerg|hiv|asthma|infect|wheelchair|pain|chronic|inpatient|outpatient"
+MEDICAL = re.compile(rf"(?i)(?<!\w)(?:(?:{MEDICAL_VI})(?!\w)|(?:{MEDICAL_EN}))")
+MONEY = re.compile(r"(?i)\d|triệu|tỷ|nghìn|ngàn|đồng|vnd|usd|\$|củ|lương|thu nhập|salary|income|wage|per month|/tháng|mỗi tháng|một tháng")
+
+
+def plausible(chunk: str, start: int, end: int, label: str) -> bool:
+    if label == "Income":
+        return bool(MONEY.search(chunk[start:end]))
+    if label == "Health":
+        return bool(MEDICAL.search(chunk[max(0, start - CONTEXT):end + CONTEXT]))
+    return True
+
+
 def _validated(chunk: str, offset: int, label: str, text: str) -> list[Entity]:
     if len(text) < 2 or text not in chunk:
         return []  # invented or paraphrased -> dropped
@@ -120,7 +138,8 @@ def _validated(chunk: str, offset: int, label: str, text: str) -> list[Entity]:
         probe = re.sub(r"[\s.\-]", "", text) if label in COMPACT else text
         if not FORMAT[label].search(probe):
             label = "Sensitive"  # still masked (recall first), but not trusted as that type
-    return [Entity(label, text, offset + m.start(), offset + m.end(), "llm", 0.9) for m in re.finditer(re.escape(text), chunk)]
+    return [Entity(label, text, offset + m.start(), offset + m.end(), "llm", 0.9) for m in re.finditer(re.escape(text), chunk)
+            if plausible(chunk, m.start(), m.end(), label)]
 
 
 def chunks(text: str) -> list[tuple[int, str]]:

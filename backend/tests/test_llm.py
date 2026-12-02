@@ -74,3 +74,13 @@ def test_unknown_profile_rejected():
     import pytest
     with pytest.raises(ValueError):
         ai_llm.apply_profile("turbo")
+
+
+def test_health_and_income_need_context():
+    """The small model loops on an English CV and calls degree and skill names health: a medical word must be close by."""
+    cv = "Turns AI models into working software. B.Eng., Robot and Artificial Intelligence. CI/CD with Docker deployment."
+    assert ai_llm.validate(cv, 0, [("Health", "AI models"), ("Health", "B.Eng"), ("Health", "Docker deployment"), ("Income", "working software")]) == []
+    note = "My doctor diagnosed type 2 diabetes. Salary: 38,000,000 VND per month. Bác sĩ kết luận em bị rối loạn ăn uống."
+    kept = {e.text for e in ai_llm.validate(note, 0, [("Health", "type 2 diabetes"), ("Income", "38,000,000 VND per month"), ("Health", "rối loạn ăn uống")])}
+    assert kept == {"type 2 diabetes", "38,000,000 VND per month", "rối loạn ăn uống"}
+    assert ai_llm.validate("Ông Tim ở Ho Chi Minh City, optimising models.", 0, [("Health", "optimising models")]) == []
