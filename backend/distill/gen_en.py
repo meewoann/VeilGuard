@@ -47,7 +47,7 @@ dengue fever; pregnancy at 20 weeks; a high-risk pregnancy; postpartum depressio
 partial blindness; a mobility impairment; uses a wheelchair; alcohol dependence; in recovery from opioid addiction; obesity; anemia; thalassemia; hemophilia; leukemia; chemotherapy; dialysis three times a week;
 a kidney transplant; open-heart surgery; concussion; burns on both arms; post-traumatic stress disorder; panic attacks; chronic fatigue syndrome; sleep apnea""".replace("\n", " ")
 HEALTH_EN = [h.strip() for h in HEALTH_EN.split(";") if h.strip()]
-VI_ONLY = False
+VI_ONLY = SENSITIVE_ONLY = False
 COMMON = set("the and van long man son tam ten thu may nam hoa lam hai an my linh ha".split())  # also English words, or too short to be sure
 # Vietnamese symptoms as case reports and people tell them: the first model knew disease names but missed most of these (PhoNER_COVID19)
 SYMPTOMS = """ho; ho khan; ho có đờm; đờm nhiều; sốt; sốt cao; sốt nhẹ; sốt kéo dài; ớn lạnh; rét run; đau họng; rát họng; khàn tiếng; sổ mũi; chảy nước mũi; nghẹt mũi; khó thở; khó thở nhẹ; thở nhanh;
@@ -55,7 +55,16 @@ tức ngực; đau ngực; mệt mỏi; mệt lả; cơ thể mệt mỏi; đau 
 đau bụng; chán ăn; sụt cân; phát ban; nổi mẩn đỏ; ngứa; phù chân; vàng da; tím tái; đầu chi tím; lơ mơ; hôn mê; co giật; ngất; tụt huyết áp; nhịp tim nhanh; suy hô hấp; viêm phổi; viêm phổi nặng; tổn thương phổi;
 khò khè; tiểu ít; xuất huyết dưới da; chảy máu cam; đau mắt đỏ; mờ mắt; ù tai; mất ngủ; hay quên; run tay; tê bì chân tay; yếu nửa người; méo miệng; nói khó; đau lưng; đau thắt lưng; đi tiểu buốt""".replace("\n", " ")
 SYMPTOMS = [x.strip() for x in SYMPTOMS.split(";") if x.strip()]
-KNOWN_ILLNESS = sorted({x for x in SYMPTOMS + HEALTH_EN + v.HEALTH if len(x) >= 3}, key=len, reverse=True)
+# mental health, disability, implants, procedures: what the symptom list lacks (none of these is a phrase from evalset.py)
+SENSITIVE = """ý định tự sát; hành vi tự hại; từng cố tự sát; rối loạn lưỡng cực; tâm thần phân liệt; rối loạn hoảng sợ; rối loạn stress sau sang chấn;
+rối loạn ám ảnh cưỡng chế; tăng động giảm chú ý; tự kỷ; nghiện ma túy đá; đang cai nghiện bằng methadone; hoang tưởng bị hại; ảo giác thính giác; chán ăn tâm thần;
+khiếm thị; khuyết tật trí tuệ; câm điếc bẩm sinh; liệt hai chân; cụt chân phải; mất 61% sức lao động; thương binh hạng 2/4; bại não; hội chứng Down; điếc tai phải;
+đặt stent mạch vành; ghép thận; thay khớp háng; mổ bắc cầu động mạch vành; cấy ốc tai điện tử; chạy thận nhân tạo; nạo phá thai; đang điều trị ARV; nhiễm HIV;
+giang mai; động kinh; Alzheimer giai đoạn đầu; Parkinson; đột quỵ cũ""".replace("\n", " ")
+SENSITIVE = [x.strip() for x in SENSITIVE.split(";") if x.strip()]
+SENSITIVE_KINDS = ["phiếu tham vấn tâm lý", "hồ sơ đề nghị trợ cấp khuyết tật", "giấy chuyển viện", "tờ khai bệnh sử khi mua bảo hiểm nhân thọ", "biên bản giám định y khoa",
+                   "tin nhắn tâm sự với bạn thân về người nhà", "báo cáo của nhân viên công tác xã hội", "đơn xin miễn giảm học phí của sinh viên", "ghi chú bàn giao của bác sĩ tâm thần"]
+KNOWN_ILLNESS = sorted({x for x in SYMPTOMS + SENSITIVE + HEALTH_EN + v.HEALTH if len(x) >= 3}, key=len, reverse=True)
 VI_CASE = ["bản tin về một ca bệnh truyền nhiễm, kể triệu chứng và lịch trình của bệnh nhân", "báo cáo dịch tễ của trạm y tế về một bệnh nhân", "tin nhắn kể với bạn về bệnh của người thân",
            "phiếu khám bệnh ghi triệu chứng", "nhật ký điều trị của điều dưỡng", "bài đăng mạng xã hội hỏi về triệu chứng của con", "email xin nghỉ học vì ốm gửi giáo viên chủ nhiệm",
            "biên bản bàn giao bệnh nhân giữa hai ca trực"]
@@ -102,17 +111,19 @@ def initials(p) -> str:
 
 
 def vi_case(r: random.Random) -> dict:
-    kind = r.choice(VI_CASE)
     p = v.person(r)
     who = r.choice([p["shown"], p["shown"], initials(p), f'{p["title"]} {p["given"]}'])
-    symptoms = r.sample(SYMPTOMS, r.choice([2, 3, 3, 4, 5]))
+    if SENSITIVE_ONLY:
+        kind, symptoms = r.choice(SENSITIVE_KINDS), r.sample(SENSITIVE, r.choice([1, 2, 2, 3])) + r.sample(SYMPTOMS, r.choice([0, 0, 1, 2]))
+    else:
+        kind, symptoms = r.choice(VI_CASE), r.sample(SYMPTOMS, r.choice([2, 3, 3, 4, 5]))
     values = [["Customer", who]] + [["Health", x] for x in symptoms]
-    sub = [f'tên "{who}"'] + [f'triệu chứng "{x}"' for x in symptoms]
+    sub = [f'tên "{who}"'] + [f'tình trạng sức khỏe "{x}"' for x in symptoms]
     if r.random() < .3:
         x = v.phone(r); values.append(["Phone", x]); sub.append(f'điện thoại "{x}"')
     return {"kind": kind, "neg": False, "values": values, "short": [], "prompt":
             f"Viết {kind} bằng tiếng Việt, khoảng {r.choice([80, 140, 220, 300])} từ. Dùng NGUYÊN VĂN từng ký tự mọi giá trị trong ngoặc kép (không in dấu ngoặc kép), "
-            "không thêm tên người, số điện thoại hay triệu chứng, bệnh nào khác. Có thể nêu tuổi, giới tính, nơi ở chung chung (tỉnh, huyện), ngày giờ, tên bệnh viện. "
+            "không thêm tên người, số điện thoại hay triệu chứng, bệnh, tình trạng sức khỏe nào khác. Có thể nêu tuổi, giới tính, nơi ở chung chung (tỉnh, huyện), ngày giờ, tên bệnh viện. "
             "Không chép lại danh sách:\n- " + "; ".join(sub) + "\nChỉ trả về nội dung văn bản, không markdown, không lời dẫn."}
 
 
@@ -231,9 +242,10 @@ def main():
     from distill.batch_llm import BatchLLM
     from huggingface_hub import hf_hub_download
     from app import ai_llm
-    global VI_ONLY
+    global VI_ONLY, SENSITIVE_ONLY
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
-    VI_ONLY = "vi-case" in sys.argv[2:]  # gen_en.py 2200 vi-case: add Vietnamese symptom documents up to 2200 in all
+    SENSITIVE_ONLY = "vi-sensitive" in sys.argv[2:]  # mental health, disability, implants
+    VI_ONLY = SENSITIVE_ONLY or "vi-case" in sys.argv[2:]  # gen_en.py 2200 vi-case: add Vietnamese symptom documents up to 2200 in all
     done = sum(1 for _ in open(OUT)) if OUT.exists() else 0
     r = random.Random(20261203 + done)
     llm = BatchLLM(hf_hub_download(ai_llm.PROFILES["fast"]["GGUF_REPO"], ai_llm.PROFILES["fast"]["GGUF_FILE"]), n_seq=20)
