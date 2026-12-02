@@ -213,7 +213,21 @@ def gold_of(s: dict, text: str) -> list:
     return sorted(([lb, x] for x, lb in gold.items()), key=lambda g: text.find(g[1]))
 
 
+def recheck():
+    """Apply the illness check to documents written before it existed: drop one that names a known illness it has no label for."""
+    rows = [json.loads(line) for line in open(OUT, encoding="utf-8")]
+    keep = []
+    for d in rows:
+        labelled = [x for lb, x in d["gold"] if lb == "Health"]
+        extra = [t for t in KNOWN_ILLNESS if not any(t in x for x in labelled) and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", d["text"], re.I)]
+        if d["neg"] or not extra: keep.append(d)
+    OUT.write_text("".join(json.dumps(d, ensure_ascii=False) + "\n" for d in keep), encoding="utf-8")
+    print(f"recheck: kept {len(keep)} of {len(rows)}")
+
+
 def main():
+    if sys.argv[1:2] == ["recheck"]:
+        return recheck()
     from distill.batch_llm import BatchLLM
     from huggingface_hub import hf_hub_download
     from app import ai_llm
