@@ -47,7 +47,18 @@ dengue fever; pregnancy at 20 weeks; a high-risk pregnancy; postpartum depressio
 partial blindness; a mobility impairment; uses a wheelchair; alcohol dependence; in recovery from opioid addiction; obesity; anemia; thalassemia; hemophilia; leukemia; chemotherapy; dialysis three times a week;
 a kidney transplant; open-heart surgery; concussion; burns on both arms; post-traumatic stress disorder; panic attacks; chronic fatigue syndrome; sleep apnea""".replace("\n", " ")
 HEALTH_EN = [h.strip() for h in HEALTH_EN.split(";") if h.strip()]
+VI_ONLY = False
 COMMON = set("the and van long man son tam ten thu may nam hoa lam hai an my linh ha".split())  # also English words, or too short to be sure
+# Vietnamese symptoms as case reports and people tell them: the first model knew disease names but missed most of these (PhoNER_COVID19)
+SYMPTOMS = """ho; ho khan; ho có đờm; đờm nhiều; sốt; sốt cao; sốt nhẹ; sốt kéo dài; ớn lạnh; rét run; đau họng; rát họng; khàn tiếng; sổ mũi; chảy nước mũi; nghẹt mũi; khó thở; khó thở nhẹ; thở nhanh;
+tức ngực; đau ngực; mệt mỏi; mệt lả; cơ thể mệt mỏi; đau đầu; nhức đầu; chóng mặt; đau mỏi cơ; đau nhức toàn thân; đau nhức xương khớp; mất vị giác; mất khứu giác; buồn nôn; nôn; nôn ói; tiêu chảy;
+đau bụng; chán ăn; sụt cân; phát ban; nổi mẩn đỏ; ngứa; phù chân; vàng da; tím tái; đầu chi tím; lơ mơ; hôn mê; co giật; ngất; tụt huyết áp; nhịp tim nhanh; suy hô hấp; viêm phổi; viêm phổi nặng; tổn thương phổi;
+khò khè; tiểu ít; xuất huyết dưới da; chảy máu cam; đau mắt đỏ; mờ mắt; ù tai; mất ngủ; hay quên; run tay; tê bì chân tay; yếu nửa người; méo miệng; nói khó; đau lưng; đau thắt lưng; đi tiểu buốt""".replace("\n", " ")
+SYMPTOMS = [x.strip() for x in SYMPTOMS.split(";") if x.strip()]
+KNOWN_ILLNESS = sorted({x for x in SYMPTOMS + HEALTH_EN + v.HEALTH if len(x) >= 3}, key=len, reverse=True)
+VI_CASE = ["bản tin về một ca bệnh truyền nhiễm, kể triệu chứng và lịch trình của bệnh nhân", "báo cáo dịch tễ của trạm y tế về một bệnh nhân", "tin nhắn kể với bạn về bệnh của người thân",
+           "phiếu khám bệnh ghi triệu chứng", "nhật ký điều trị của điều dưỡng", "bài đăng mạng xã hội hỏi về triệu chứng của con", "email xin nghỉ học vì ốm gửi giáo viên chủ nhiệm",
+           "biên bản bàn giao bệnh nhân giữa hai ca trực"]
 MONTHS = "January February March April May June July August September October November December".split()
 
 
@@ -85,7 +96,29 @@ FIELDS = {"DateOfBirth": ("date of birth", dob_en, .35), "IdentityNumber": ("ID 
           "Address": ("home address", address_en, .35), "BankAccount": ("bank account", v.bank, .12)}
 
 
+def initials(p) -> str:
+    """N.V.A, as the news writes a patient's name."""
+    return ".".join(w[0] for w in p["name"].split()).upper()
+
+
+def vi_case(r: random.Random) -> dict:
+    kind = r.choice(VI_CASE)
+    p = v.person(r)
+    who = r.choice([p["shown"], p["shown"], initials(p), f'{p["title"]} {p["given"]}'])
+    symptoms = r.sample(SYMPTOMS, r.choice([2, 3, 3, 4, 5]))
+    values = [["Customer", who]] + [["Health", x] for x in symptoms]
+    sub = [f'tên "{who}"'] + [f'triệu chứng "{x}"' for x in symptoms]
+    if r.random() < .3:
+        x = v.phone(r); values.append(["Phone", x]); sub.append(f'điện thoại "{x}"')
+    return {"kind": kind, "neg": False, "values": values, "short": [], "prompt":
+            f"Viết {kind} bằng tiếng Việt, khoảng {r.choice([80, 140, 220, 300])} từ. Dùng NGUYÊN VĂN từng ký tự mọi giá trị trong ngoặc kép (không in dấu ngoặc kép), "
+            "không thêm tên người, số điện thoại hay triệu chứng, bệnh nào khác. Có thể nêu tuổi, giới tính, nơi ở chung chung (tỉnh, huyện), ngày giờ, tên bệnh viện. "
+            "Không chép lại danh sách:\n- " + "; ".join(sub) + "\nChỉ trả về nội dung văn bản, không markdown, không lời dẫn."}
+
+
 def scenario(r: random.Random) -> dict:
+    if VI_ONLY:
+        return vi_case(r)
     k = r.random()
     if k < .12:
         kind = r.choice(NEG)
@@ -146,6 +179,9 @@ def usable(s: dict, text: str) -> bool:
         personal = re.compile(r"(?i)\b(?:diagnos\w*|suffer\w*|sick leave|my (?:illness|condition|disease|treatment))\b")
         if "Health" not in planted and (personal if DOCS.get(s["kind"], (1,))[0] == 0 else ai_llm.MEDICAL).search(text): return False
         if "Income" not in planted and re.search(r"(?i)\b(?:salary|wages?|income|earns?|earning|paid|per month|a month|per year|lương|thu nhập)\b|/month|/year", text): return False
+        given = {x for label, x in s["values"] if label == "Health"}
+        for term in KNOWN_ILLNESS:  # one the writer added on its own
+            if term not in given and not any(term in g for g in given) and re.search(rf"(?<!\w){re.escape(term)}(?!\w)", text, re.I): return False
     known = " ".join(n for label, x in s["values"] if label == "Customer" for n in variants(x)).lower()
     for m in re.finditer(r"\b(?:Dr|Mr|Mrs|Ms|Prof)\.?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?)", text):
         if m.group(1).lower() not in known: return False
@@ -181,7 +217,9 @@ def main():
     from distill.batch_llm import BatchLLM
     from huggingface_hub import hf_hub_download
     from app import ai_llm
+    global VI_ONLY
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 2000
+    VI_ONLY = "vi-case" in sys.argv[2:]  # gen_en.py 2200 vi-case: add Vietnamese symptom documents up to 2200 in all
     done = sum(1 for _ in open(OUT)) if OUT.exists() else 0
     r = random.Random(20261203 + done)
     llm = BatchLLM(hf_hub_download(ai_llm.PROFILES["fast"]["GGUF_REPO"], ai_llm.PROFILES["fast"]["GGUF_FILE"]), n_seq=20)
