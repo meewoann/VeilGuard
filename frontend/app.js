@@ -413,7 +413,7 @@ function updateMessageEl(el, m) {
     return;
   }
   const real = m.showReal && m.display != null;
-  const body = m.error ? `<p class="err" translate="yes">${icon("triangle-alert")} ${esc(m.error)}${m.login ? ` <a href="login" target="_blank" rel="noopener">Đăng nhập lại ở tab mới</a>, rồi quay lại đây gửi lại.` : ""}</p>`
+  const body = m.error ? `<p class="err" translate="yes">${icon("triangle-alert")} ${esc(m.error)}${m.login ? ` <a href="login" target="_blank" rel="noopener">Đăng nhập lại ở tab mới</a>, rồi quay lại đây gửi lại.` : ""}${m.settings ? ` <button type="button" class="open-settings plain-link" data-tab="${esc(m.settings)}">Mở Cài đặt</button>` : ""}</p>`
     : real ? `<div class="real-note" translate="yes">Đang hiện dữ liệu thật: chỉ trên máy bạn, AI không thấy</div>${md(m.display, false)}`
     : md(m.masked || "", true, live.has(m));
   el.innerHTML = `<div class="who">${icon("bot")} ${esc(m.provider || (m.proxy ? "AI" : "AI giả lập"))}</div><div translate="no" class="body ${m.streaming ? "typing" : ""}">${body}</div>` +
@@ -591,6 +591,7 @@ function onToken(e) {
   insertToken(el.dataset.ph);
 }
 for (const sel of ["#messages", "#docView"]) { on(sel, "click", onToken); on(sel, "keydown", onToken); }
+on("#messages", "click", (e) => { const b = e.target.closest(".open-settings"); if (b) VG.openSettings(b.dataset.tab); });
 for (const sel of ["#messages", "#attachChip"]) {
   on(sel, "click", (e) => {
     const att = docOf(e.target.closest(".open-doc")?.dataset.doc);
@@ -658,6 +659,7 @@ on("#composer", "submit", async (e) => {
     });
   } catch (err) {
     aiMsg.error = err.message;
+    aiMsg.settings = err.settings;
     giveBack();
   } finally {
     aiMsg.streaming = false;

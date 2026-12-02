@@ -115,7 +115,8 @@ const VG = (() => {
     `<label><input type="radio" name="${pref}-${seq}" data-pref="${pref}" value="${v}"><span${en ? ` data-en="${en}"` : ""}>${vi}</span></label>`).join("")}</div>`;
   let seq = 0;
   const langSeg = () => (seq++, seg("lang", ["Ngôn ngữ", "Language"], [["vi", "VIE"], ["en", "ENG"]]));
-  const tabs = [];  // [{id, vi, en, html, init(), open()}] added by settings.js on the pages of the app
+  const tabs = [];
+  let openSettings = () => {};  // set once the dialog exists  // [{id, vi, en, html, init(), open()}] added by settings.js on the pages of the app
   const row = (vi, en, control) => (`<div class="set-row"><span data-en="${en}">${vi}</span>${control}</div>`);
   function build() {
     for (const el of document.querySelectorAll("[data-tools]")) {
@@ -159,6 +160,7 @@ const VG = (() => {
     }
     for (const t of all) t.init?.();
     show(current);
+    openSettings = (id = current) => { dlg.showModal(); show(all.some((t) => t.id === id) ? id : current); };
     document.getElementById("resetPrefs").addEventListener("click", () => {
       const before = prefs.lang;
       Object.assign(prefs, DEFAULTS);
@@ -211,5 +213,5 @@ const VG = (() => {
     watchAccount();
     if (globalThis.VG_EN) watch.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
   });
-  return { prefs, set, tr, tabs, ui: { seg, row }, english, account, reducedMotion };
+  return { prefs, set, tr, tabs, openSettings: (id) => openSettings(id), ui: { seg, row }, english, account, reducedMotion };
 })();

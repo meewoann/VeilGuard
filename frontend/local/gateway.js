@@ -428,6 +428,7 @@ export async function createGateway({ onStatus = () => {}, assistant = "proxy", 
       // what stood between the raw text and the AI for this send: deep (LLM too) | fast (NER + rules) | rules
       const used = { ner: status.ner === "ready", llm: status.llm === "ready" };
       const scan = used.llm && used.ner && (!att || att.mode === "deep") ? "deep" : used.ner && (!att || att.layers.includes("ner")) ? "fast" : "rules";
+      if (opts.ownProblem && assistant === "proxy") throw Object.assign(new Error(opts.ownProblem), { settings: "ai" });  // nothing is sent
       if (opts.deepOnly && assistant === "proxy" && scan !== "deep") {
         throw new Error(status.llm === "unavailable" ? "Cài đặt của bạn chỉ cho gửi khi đã quét sâu, nhưng máy này không quét sâu được. Tắt mục này trong Cài đặt, Riêng tư để gửi"
           : "Cài đặt của bạn chỉ cho gửi khi đã quét sâu. Hãy đợi AI quét sâu xong rồi gửi lại");
