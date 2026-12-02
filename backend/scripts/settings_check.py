@@ -61,6 +61,33 @@ def main():
         assert set(ask("xin chào")) == {"messages", "scan"}
 
         # provider: one of the team's, then the user's own
+        # the user's own API chosen but incomplete: said before anything is sent, with the way to fix it
+        tab("ai")
+        p.select_option("#provider", "own")
+        done()
+        n = len(sent)
+        p.fill("#input", "chưa có key")
+        p.keyboard.press("Enter")
+        expect(p.locator(".msg.ai").last).to_contain_text("chưa nhập API key")
+        assert len(sent) == n
+        p.click(".msg.ai .open-settings")
+        expect(p.locator("#panel-ai")).to_be_visible()
+        p.fill("#ownKey", KEY)
+        done()
+        p.locator("#input").press("Enter")
+        expect(p.locator(".msg.ai").last).to_contain_text("chưa chọn model")
+        p.evaluate("() => { const k = Object.keys(sessionStorage).find((k) => k.startsWith('veilguard.ownkey.')); sessionStorage.removeItem(k); }")  # the tab was closed
+        p.locator("#input").press("Enter")
+        expect(p.locator(".msg.ai").last).to_contain_text("đã mất khi đóng tab")
+        assert len(sent) == n
+        p.evaluate("() => VG.set('lang', 'en')")
+        expect(p.locator(".msg.ai").last).to_contain_text("cleared when the tab closed")
+        expect(p.locator(".msg.ai .open-settings").last).to_have_text("Open Settings")
+        p.evaluate("() => VG.set('lang', 'vi')")
+        tab("ai")
+        p.select_option("#provider", "auto")
+        done()
+        p.fill("#input", "")
         tab("ai")
         expect(p.locator("#left")).to_have_text("27/30")
         expect(p.locator("#provider option")).to_have_count(4)

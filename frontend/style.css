@@ -160,6 +160,7 @@ a { color: var(--accent); text-decoration: none; }
 [data-ph] { cursor: pointer; }
 .pill[data-ph]:hover { background: color-mix(in srgb, var(--c) 38%, transparent); }
 [data-ph]:focus-visible { outline: 2px solid var(--accent); }
+.plain-link { border: 0; background: none; padding: 0 2px; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
 .open-doc { border: 0; background: none; color: var(--accent) !important; padding: 0 2px; }
 .composer-row.popped { animation: popped .5s; }
 @keyframes popped { 40% { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); } }

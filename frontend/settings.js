@@ -22,6 +22,16 @@
       write(c.remember ? sessionStorage : localStorage, k, null);
     },
   };
+  /** What is missing before a message can go to the user's own provider; null when nothing is. Said before sending, not after. */
+  function ownProblem(c) {
+    const saved = !!read(localStorage, `veilguard.own.${who()}`);
+    if (!c.key) return saved && !c.remember ? "API key của bạn đã mất khi đóng tab (chưa chọn Ghi nhớ). Nhập lại key trong Cài đặt, AI" : "Bạn đang chọn API của tôi nhưng chưa nhập API key";
+    if (!/^[\x21-\x7e]{8,500}$/.test(c.key)) return "API key không hợp lệ: có khoảng trắng, dấu tiếng Việt hoặc quá ngắn";
+    if (c.preset === "custom" && !/^https:\/\/[^\s/?#]+\.[^\s/?#]+(\/[^\s?#]*)?$/.test(c.baseUrl)) return "Địa chỉ API phải có dạng https://tên-miền/…";
+    if (!c.model) return "Bạn chưa chọn model cho API của mình";
+    if (!/^[\w.:/@+-]{1,200}$/.test(c.model)) return "Tên model không hợp lệ: không được có khoảng trắng";
+    return null;
+  }
   const request = ({ preset, baseUrl, model, key }) => ({ preset, model, key, ...(preset === "custom" && { baseUrl }) });
   const MAX_WORDS = 200;
   const words = {
@@ -39,6 +49,7 @@
       style: lang === "vi" && p.length === "short" ? undefined : { lang, length: p.length },
       prefer: p.provider === "auto" || p.provider === "own" ? undefined : p.provider,
       own: p.provider === "own" ? request(own.load()) : undefined,
+      ownProblem: p.provider === "own" ? ownProblem(own.load()) : null,
     };
   };
 
@@ -102,7 +113,8 @@
         $("#ownBox").addEventListener("input", () => { $("#ownUrlRow").hidden = $("#ownPreset").value !== "custom"; say("#ownSay", "", ""); own.save(readOwn()); });
         $("#ownPreset").addEventListener("change", () => { $("#ownKey").value = $("#ownModel").value = ""; $("#ownModels").replaceChildren(); own.save(readOwn()); });  // a key belongs to one provider
         $("#ownTest").addEventListener("click", async () => {
-          const c = readOwn();
+          const c = readOwn(), local = ownProblem({ ...c, model: c.model || "-" });  // what is wrong in the form itself; the model is checked against the list
+          if (local) return say("#ownSay", "bad", local);
           $("#ownTest").disabled = true;
           say("#ownSay", "", "Đang thử…");
           const r = await ownModels(c);
@@ -152,7 +164,7 @@
     ["Chạy khi mất mạng", () => MODE !== "local" ? null : navigator.serviceWorker?.controller ? ["ok", "đã sẵn sàng"] : ["warn", "chưa, tải lại trang một lần"]],
     ["Đăng nhập", () => !me ? ["bad", "không kết nối được máy chủ"] : me.username ? ["ok", me.username] : me.required ? ["warn", "chưa đăng nhập: chưa chat được"] : ["ok", "không cần"]],
     ["Máy chủ chat", () => !me?.providers ? null : me.providers.length ? [me.left === 0 ? "warn" : "ok", me.left != null ? `còn ${me.left}/${me.limit} lượt trong giờ` : me.providers.map((p) => p.name).join(", ")] : ["bad", "Chat chưa được cấu hình"]],
-    ["API của bạn", async () => { if (!chat || VG.prefs.provider !== "own") return null; const c = own.load(); return judge(c, await ownModels(c)); }],
+    ["API của bạn", async () => { if (!chat || VG.prefs.provider !== "own") return null; const c = own.load(), local = ownProblem({ ...c, model: c.model || "-" }); return local ? ["bad", local] : judge(c, await ownModels(c)); }],
   ];
   const MARK = { ok: "check", warn: "triangle-alert", bad: "x" };
   let checking = false, report = "";
