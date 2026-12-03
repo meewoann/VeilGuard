@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080" font-family="Be Vietnam Pro, Segoe UI, Arial, sans-serif">
+<defs>
+  <marker id="teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0b6577"/></marker>
+  <marker id="red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b3261e"/></marker>
+</defs>
+<rect width="1920" height="1080" fill="#fff"/>
+<text x="60" y="80" font-size="48" font-weight="800" fill="#0b6577" letter-spacing="-1">How the in-browser models were built</text>
+<text x="62" y="118" font-size="24" fill="#4f5a61">A small LLM distilled from Qwen3-4B on fake data, plus an off-the-shelf NER; both shipped as ONNX from our own site</text>
+<rect x="20" y="160" width="1570" height="385" rx="28" fill="#f8f5fd" stroke="#9b84d6" stroke-width="2.5" stroke-dasharray="12 9"/>
+<rect x="44" y="142" width="330" height="36" rx="18" fill="#9b84d6"/><text x="209.0" y="167" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" letter-spacing=".5">SMALL LLM · TRAINED BY US</text>
+<rect x="20" y="605" width="1570" height="200" rx="28" fill="#f3f9fd" stroke="#7fb3d8" stroke-width="2.5" stroke-dasharray="12 9"/>
+<rect x="44" y="587" width="250" height="36" rx="18" fill="#7fb3d8"/><text x="169.0" y="612" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" letter-spacing=".5">NER · REUSED AS IS</text>
+<rect x="1600" y="160" width="300" height="645" rx="28" fill="#f2f9f9" stroke="#6fb3bd" stroke-width="2.5" stroke-dasharray="12 9"/>
+<rect x="1624" y="142" width="100" height="36" rx="18" fill="#6fb3bd"/><text x="1674.0" y="167" text-anchor="middle" font-size="19" font-weight="700" fill="#fff" letter-spacing=".5">SHIP</text>
+<rect x="40" y="205" width="270" height="120" rx="22" fill="#fff" stroke="#cfe1e6" stroke-width="3"/>
+<text x="175.0" y="247.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Fake values</text>
+<text x="175.0" y="281.0" text-anchor="middle" font-size="21" fill="#4f5a61">names · IDs · diseases</text>
+<text x="175.0" y="308.0" text-anchor="middle" font-size="21" fill="#4f5a61">none from real people</text>
+<rect x="355" y="205" width="270" height="120" rx="22" fill="#efe9fb" stroke="#d3c6f2" stroke-width="3"/>
+<text x="490.0" y="247.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Teacher writes</text>
+<text x="490.0" y="281.0" text-anchor="middle" font-size="21" fill="#4f5a61">Qwen3-4B on our GPU</text>
+<text x="490.0" y="308.0" text-anchor="middle" font-size="21" fill="#4f5a61">VI · EN · mixed docs</text>
+<rect x="670" y="205" width="270" height="120" rx="22" fill="#efe9fb" stroke="#d3c6f2" stroke-width="3"/>
+<text x="805.0" y="247.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Filter</text>
+<text x="805.0" y="281.0" text-anchor="middle" font-size="21" fill="#4f5a61">keep 5,699 docs</text>
+<text x="805.0" y="308.0" text-anchor="middle" font-size="21" fill="#4f5a61">drop missing/invented</text>
+<rect x="355" y="395" width="270" height="120" rx="22" fill="#efe9fb" stroke="#d3c6f2" stroke-width="3"/>
+<text x="490.0" y="437.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Generated forms</text>
+<text x="490.0" y="471.0" text-anchor="middle" font-size="21" fill="#4f5a61">tables · CSV · chats</text>
+<text x="490.0" y="498.0" text-anchor="middle" font-size="21" fill="#4f5a61">~6,000 · exact labels</text>
+<rect x="985" y="290" width="270" height="130" rx="22" fill="#7c5cc4" stroke="#7c5cc4" stroke-width="3"/>
+<text x="1120.0" y="337.0" text-anchor="middle" font-size="31" font-weight="700" fill="#fff">Fine-tune</text>
+<text x="1120.0" y="371.0" text-anchor="middle" font-size="21" fill="#dcefee">Qwen3-0.6B · LoRA r=64</text>
+<text x="1120.0" y="398.0" text-anchor="middle" font-size="21" fill="#dcefee">1× RTX 3060 · ~2 h</text>
+<rect x="1300" y="205" width="270" height="120" rx="22" fill="#efe9fb" stroke="#d3c6f2" stroke-width="3"/>
+<text x="1435.0" y="247.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Average 2 runs</text>
+<text x="1435.0" y="281.0" text-anchor="middle" font-size="21" fill="#4f5a61">weight soup 50/50</text>
+<text x="1435.0" y="308.0" text-anchor="middle" font-size="21" fill="#4f5a61">picked on dev sets</text>
+<rect x="1300" y="395" width="270" height="120" rx="22" fill="#efe9fb" stroke="#d3c6f2" stroke-width="3"/>
+<text x="1435.0" y="437.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">4-bit ONNX</text>
+<text x="1435.0" y="471.0" text-anchor="middle" font-size="21" fill="#4f5a61">own quantizer</text>
+<text x="1435.0" y="498.0" text-anchor="middle" font-size="21" fill="#4f5a61">q4 · q4f16 · 359 MB</text>
+<rect x="40" y="650" width="270" height="120" rx="22" fill="#e6f3fb" stroke="#b9daf0" stroke-width="3"/>
+<text x="175.0" y="692.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">NER model</text>
+<text x="175.0" y="726.0" text-anchor="middle" font-size="21" fill="#4f5a61">NlpHUST Electra-base</text>
+<text x="175.0" y="753.0" text-anchor="middle" font-size="21" fill="#4f5a61">pretrained, as is</text>
+<rect x="355" y="650" width="270" height="120" rx="22" fill="#e6f3fb" stroke="#b9daf0" stroke-width="3"/>
+<text x="490.0" y="692.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">ONNX fp16</text>
+<text x="490.0" y="726.0" text-anchor="middle" font-size="21" fill="#4f5a61">int8 dropped:</text>
+<text x="490.0" y="753.0" text-anchor="middle" font-size="21" fill="#4f5a61">it cut names short</text>
+<rect x="670" y="650" width="270" height="120" rx="22" fill="#e6f3fb" stroke="#b9daf0" stroke-width="3"/>
+<text x="805.0" y="692.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Check</text>
+<text x="805.0" y="726.0" text-anchor="middle" font-size="21" fill="#4f5a61">same entities as</text>
+<text x="805.0" y="753.0" text-anchor="middle" font-size="21" fill="#4f5a61">PyTorch on fixtures</text>
+<rect x="1625" y="430" width="255" height="150" rx="22" fill="#dff1f4" stroke="#9fd0d8" stroke-width="3"/>
+<text x="1752.5" y="487.0" text-anchor="middle" font-size="31" font-weight="700" fill="#173c50">Split &amp; host</text>
+<text x="1752.5" y="521.0" text-anchor="middle" font-size="21" fill="#4f5a61">&lt; 25 MiB parts</text>
+<text x="1752.5" y="548.0" text-anchor="middle" font-size="21" fill="#4f5a61">veilguard.pages.dev</text>
+<rect x="1625" y="650" width="255" height="130" rx="22" fill="#0b6577" stroke="#0b6577" stroke-width="3"/>
+<text x="1752.5" y="697.0" text-anchor="middle" font-size="31" font-weight="700" fill="#fff">Your browser</text>
+<text x="1752.5" y="731.0" text-anchor="middle" font-size="21" fill="#dcefee">WebGPU · cached</text>
+<text x="1752.5" y="758.0" text-anchor="middle" font-size="21" fill="#dcefee">after first visit</text>
+<path d="M310,265 C332.5,265 332.5,265 355,265" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M625,265 C647.5,265 647.5,265 670,265" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M940,265 C962.5,265 962.5,340 985,340" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M625,455 C805.0,455 805.0,375 985,375" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M1255,355 C1277.5,355 1277.5,265 1300,265" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M1435.0,325 L1435.0,395" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M1570,455 C1597.5,455 1597.5,480 1625,480" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M310,710 C332.5,710 332.5,710 355,710" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M625,710 C647.5,710 647.5,710 670,710" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M940,710 C1282.5,710 1282.5,545 1625,545" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<path d="M1752,580 L1752,650" fill="none" stroke="#0b6577" stroke-width="4"  marker-end="url(#teal)"/>
+<rect x="40" y="860" width="445" height="180" rx="22" fill="#fff" stroke="#d5e8ec" stroke-width="2.5"/>
+<text x="70" y="930" font-size="44" font-weight="800" fill="#0b6577" letter-spacing="-1">3.7 GB → 359 MB</text>
+<text x="70" y="972" font-size="21" fill="#33505f">LLM to download: Qwen3-4B →</text>
+<text x="70" y="1000" font-size="21" fill="#33505f">our fine-tuned 0.6B, 4-bit</text>
+<rect x="505" y="860" width="445" height="180" rx="22" fill="#fff" stroke="#d5e8ec" stroke-width="2.5"/>
+<text x="535" y="930" font-size="44" font-weight="800" fill="#0b6577" letter-spacing="-1">28 s → 6.6 s</text>
+<text x="535" y="972" font-size="21" fill="#33505f">deep scan of a 2-page contract</text>
+<text x="535" y="1000" font-size="21" fill="#33505f">in Chrome (RTX 3060)</text>
+<rect x="970" y="860" width="445" height="180" rx="22" fill="#fff" stroke="#d5e8ec" stroke-width="2.5"/>
+<text x="1000" y="930" font-size="44" font-weight="800" fill="#0b6577" letter-spacing="-1">0.94 recall</text>
+<text x="1000" y="972" font-size="21" fill="#33505f">on held-out test documents,</text>
+<text x="1000" y="1000" font-size="21" fill="#33505f">same as Qwen3-4B</text>
+<rect x="1435" y="860" width="445" height="180" rx="22" fill="#fff" stroke="#d5e8ec" stroke-width="2.5"/>
+<text x="1465" y="930" font-size="44" font-weight="800" fill="#0b6577" letter-spacing="-1">0.95 · 0.72</text>
+<text x="1465" y="972" font-size="21" fill="#33505f">names · diseases found on</text>
+<text x="1465" y="1000" font-size="21" fill="#33505f">PhoNER_COVID19 (VinAI labels, test only)</text>
+</svg>
