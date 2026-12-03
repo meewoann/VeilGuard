@@ -13,6 +13,7 @@ import base64
 import json
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -33,7 +34,8 @@ def documents():
         text, spans = "", []
         for row in rows[i:i + PER_DOC]:
             starts, prev = [], None
-            for w in row["words"]:
+            words = [unicodedata.normalize("NFC", w) for w in row["words"]]  # like docs.py/docs.js: else browser offsets drift
+            for w in words:
                 if text and not text.endswith("\n") and w not in NO_SPACE_BEFORE and prev not in NO_SPACE_AFTER:
                     text += " "
                 starts.append(len(text))
@@ -42,7 +44,7 @@ def documents():
             cur = None
             for k, tag in enumerate(row["tags"] + ["O"]):
                 if cur and not tag.startswith("I-"):
-                    spans.append((cur[0], cur[1], starts[k - 1] + len(row["words"][k - 1])))
+                    spans.append((cur[0], cur[1], starts[k - 1] + len(words[k - 1])))
                     cur = None
                 if tag.startswith("B-"):
                     cur = (tag[2:], starts[k])
