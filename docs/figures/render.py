@@ -1,4 +1,4 @@
-"""Render docs/figures/*.html to PNG (3840x2160) for slides, and fail if any box overflows. Run: .venv/bin/python docs/figures/render.py"""
+"""Render docs/figures/*.html to PNG (3840x2160, without the order prefix) for slides, and fail if any box overflows. Run: .venv/bin/python docs/figures/render.py"""
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -14,9 +14,10 @@ with sync_playwright() as p:
     for html in sorted(HERE.glob("*.html")):
         page.goto(html.as_uri())
         page.evaluate("document.fonts.ready")
-        page.screenshot(path=html.with_suffix(".png"))
+        png = html.with_name(html.stem.split("-", 1)[1] + ".png")  # 2-pipeline.html -> pipeline.png
+        page.screenshot(path=png)
         if over := page.evaluate(OVERFLOW):
             bad[html.name] = over
-        print(html.with_suffix(".png").name)
+        print(png.name)
     browser.close()
 assert not bad, f"text overflows its box: {bad}"
