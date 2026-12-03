@@ -57,6 +57,10 @@ def main():
         for path, name in PAGES.items():
             p.goto(URL + path)
             p.wait_for_timeout(1500)
+            if name == "login":  # Login is always English; other pages keep the language preference.
+                expect(p.locator("html")).to_have_attribute("lang", "en")
+                assert not p.evaluate(LEFT), (name, p.evaluate(LEFT))
+                continue
             switch = p.locator("[data-tools] .lang").first
             switch.get_by_text("VIE", exact=True).click()
             p.wait_for_timeout(300)
@@ -142,6 +146,8 @@ def main():
             assert max(r, g, b) < 60, (name, r, g, b)
             assert not p.evaluate(CONTRAST), (name, p.evaluate(CONTRAST))
             p.screenshot(path=SHOTS / f"15-dark-{name}.png")
+            if name == "login":  # no settings button on the login page (Veily card, English only)
+                continue
             p.locator("[data-settings]").first.click()
             assert not p.evaluate(CONTRAST), (name, "settings", p.evaluate(CONTRAST))
             p.screenshot(path=SHOTS / f"15-settings-{name}.png")
