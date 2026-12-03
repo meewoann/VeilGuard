@@ -69,7 +69,8 @@ backend/                     FastAPI: API + serve frontend
   tests/      conftest.py (tự sinh fixture) · test_*.py
   fixtures/   make_fixtures.py → *.pdf + expected.json (dữ liệu GIẢ, không commit)
   scripts/    download_models.py · eval_layers.py
-  requirements.txt · pytest.ini
+  requirements-dev/gguf/distill.txt (tùy chọn) · pytest.ini
+requirements.txt             thư viện Python của backend (make setup cài)
 frontend/     index.html · app.js · style.css (HTML/JS thuần, không build) · _headers (CSP cho Pages)
   local/      gateway.js (port main.py) · worker.js (model, Web Worker) · pipeline.js (port rules/pii/mask) · ner.js · pdf.js
   tests/      *.test.mjs: pipeline JS == Python, NER ONNX == PyTorch, pdf.js == PyMuPDF (make test-web)
