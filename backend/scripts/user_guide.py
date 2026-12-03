@@ -1,18 +1,22 @@
-"""One-page user guide (Vietnamese PDF): screenshots of the real UI with the controls to use boxed in red.
+"""One-page user guide PDF (Vietnamese, or English with --en): screenshots of the real UI with the controls to use boxed in red.
 
 Needs `make dev` running (server mode: full detection, no GPU in Chrome). The account check is stubbed in this
-Chrome only, nothing logs in. Output: docs/huong-dan-su-dung.pdf (shots in logs/guide/).
-Run: .venv/bin/python backend/scripts/user_guide.py [SITE]
+Chrome only, nothing logs in. Output: docs/huong-dan-su-dung.pdf or docs/user-guide.pdf (shots in logs/guide/).
+Run: .venv/bin/python backend/scripts/user_guide.py [--en] [SITE]
 """
 import base64
+import re
 import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[2]
-SITE = (sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8000").rstrip("/")
-SHOTS, OUT = ROOT / "logs" / "guide", ROOT / "docs" / "huong-dan-su-dung.pdf"
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+LANG = "en" if "--en" in sys.argv else "vi"
+SITE = (ARGS[0] if ARGS else "http://127.0.0.1:8000").rstrip("/")
+SHOTS = ROOT / "logs" / "guide" / LANG
+DEEP_DONE = re.compile("Đã phân tích ngữ cảnh|Context read")
 FILE = ROOT / "backend" / "fixtures" / "hop_dong_tin_dung.pdf"
 
 BOX = """([sel, n, pad]) => {
@@ -46,17 +50,51 @@ def shot(page, name, boxes, clip=None):
     return base64.b64encode(path.read_bytes()).decode()
 
 
-STEPS = [
-    ("Đăng nhập", "Mở <b>veilguard.pages.dev</b>, nhập tài khoản được cấp <i>(1)</i>. Chưa có thì bấm xin cấp tài khoản."),
-    ("Gửi file", "Vào <b>Ẩn danh với chatbot</b>, bấm <b>kẹp giấy</b> <i>(1)</i> hoặc kéo thả file: PDF, Word, Excel, PowerPoint, ảnh, scan…"),
-    ("Kiểm tra", "Chữ tô màu <i>(1)</i> sẽ bị che, bên phải là bản AI nhận. Bấm vào chữ để bỏ che. Xong bấm <b>Gửi bản đã ẩn danh</b> <i>(2)</i>."),
-    ("Tự che thêm", "Thấy chỗ nào chưa che? <b>Bôi đen</b> nó <i>(1)</i>, chọn nhãn rồi bấm <b>Ẩn thêm</b> <i>(2)</i>."),
-    ("Hỏi AI", "Gõ câu hỏi, Enter <i>(1)</i>. <b>Xem dữ liệu gửi đi</b> <i>(2)</i> cho thấy đúng những gì AI nhận."),
-    ("Bấm từ đã che", "Mở tài liệu đã ẩn <i>(1)</i>, bấm một từ <i>(2)</i>: nhãn của nó vào khung chat <i>(3)</i>, hỏi AI về đúng người, đúng số đó."),
-    ("Xem dữ liệu thật", "AI chỉ thấy nhãn <code>[Customer_1]</code>. Bấm <b>Hiện dữ liệu thật</b> <i>(1)</i>: điền lại ngay trên máy bạn."),
-    ("Dùng AI bạn thích", "Chọn <b>API của tôi</b> <i>(1)</i>, nhập nhà cung cấp, key, model <i>(2)</i>, bấm <b>Thử kết nối</b>. Vẫn chỉ gửi bản đã che."),
-    ("Chỉ ẩn danh", "Không cần chat: trang chủ, <b>Ẩn danh tài liệu</b>. Chọn file, kiểm tra, rồi <b>Tải về</b> <i>(1)</i> PDF, Word, Excel…"),
-]
+T = {
+    "vi": {
+        "out": "huong-dan-su-dung.pdf", "title": "VeilGuard · hướng dẫn nhanh",
+        "ask": "Tóm tắt hợp đồng này giúp tôi", "follow": "có rủi ro gì không?",
+        "intro": "Che tên, CCCD, số điện thoại, tài khoản, bệnh án… trong tài liệu <b>ngay trên máy bạn</b>, rồi mới gửi bản đã che cho AI. "
+                 "Chỗ khoanh <i>đỏ</i> là chỗ cần bấm.",
+        "foot": "<b>Lần đầu mở</b>, trình duyệt tải AI về máy (vài phút), lần sau mở nhanh. Dùng Chrome hoặc Edge bản mới. "
+                "<b>Nếu bị chặn</b> (scan quá mờ, file có mật khẩu…), VeilGuard không gửi gì cả: hãy dùng file rõ hơn.",
+        "steps": [
+            ("Đăng nhập", "Mở <b>veilguard.pages.dev</b>, nhập tài khoản được cấp <i>(1)</i>. Chưa có thì bấm xin cấp tài khoản."),
+            ("Gửi file", "Vào <b>Ẩn danh với chatbot</b>, bấm <b>kẹp giấy</b> <i>(1)</i> hoặc kéo thả file: PDF, Word, Excel, PowerPoint, ảnh, scan…"),
+            ("Kiểm tra", "Chữ tô màu <i>(1)</i> sẽ bị che, bên phải là bản AI nhận. Bấm vào chữ để bỏ che. Xong bấm <b>Gửi bản đã ẩn danh</b> <i>(2)</i>."),
+            ("Tự che thêm", "Thấy chỗ nào chưa che? <b>Bôi đen</b> nó <i>(1)</i>, chọn nhãn rồi bấm <b>Ẩn thêm</b> <i>(2)</i>."),
+            ("Hỏi AI", "Gõ câu hỏi, Enter <i>(1)</i>. <b>Xem dữ liệu gửi đi</b> <i>(2)</i> cho thấy đúng những gì AI nhận."),
+            ("Bấm từ đã che", "Mở tài liệu đã ẩn <i>(1)</i>, bấm một từ <i>(2)</i>: nhãn của nó vào khung chat <i>(3)</i>, hỏi AI về đúng người, đúng số đó."),
+            ("Xem dữ liệu thật", "AI chỉ thấy nhãn <code>[Customer_1]</code>. Bấm <b>Hiện dữ liệu thật</b> <i>(1)</i>: điền lại ngay trên máy bạn."),
+            ("Dùng AI bạn thích", "Chọn <b>API của tôi</b> <i>(1)</i>, nhập nhà cung cấp, key, model <i>(2)</i>, bấm <b>Thử kết nối</b>. Vẫn chỉ gửi bản đã che."),
+            ("Chỉ ẩn danh", "Không cần chat: trang chủ, <b>Ẩn danh tài liệu</b>. Chọn file, kiểm tra, rồi <b>Tải về</b> <i>(1)</i> PDF, Word, Excel…"),
+        ],
+    },
+    "en": {
+        "out": "user-guide.pdf", "title": "VeilGuard · quick guide",
+        "ask": "Summarize this contract for me", "follow": "any risks?",
+        "intro": "Masks names, ID numbers, phone numbers, bank accounts, health records… in your documents <b>on your own device</b>, "
+                 "and only then sends the masked version to the AI. Click where it is circled in <i>red</i>.",
+        "foot": "<b>The first time</b>, the browser downloads the AI to your device (a few minutes); after that it opens fast. Use a recent Chrome or Edge. "
+                "<b>If a file is blocked</b> (scan too blurry, password protected…), VeilGuard sends nothing: try a clearer file.",
+        "steps": [
+            ("Log in", "Open <b>veilguard.pages.dev</b> and enter the account you were given <i>(1)</i>. No account? Click Request access."),
+            ("Attach a file", "Choose <b>Anonymize with a chatbot</b>, click the <b>paperclip</b> <i>(1)</i> or drop a file: PDF, Word, Excel, PowerPoint, photos, scans…"),
+            ("Review", "Highlighted words <i>(1)</i> will be masked; the right side is what the AI gets. Click a word to unmask it. "
+                       "Then click <b>Send the anonymized version</b> <i>(2)</i>."),
+            ("Mask more yourself", "Something left visible? <b>Select</b> it <i>(1)</i>, pick a label and click <b>Mask</b> <i>(2)</i>."),
+            ("Ask the AI", "Type your question and press Enter <i>(1)</i>. <b>View data sent</b> <i>(2)</i> shows exactly what the AI received."),
+            ("Click a masked word", "Open the masked document <i>(1)</i> and click a word <i>(2)</i>: its label goes into the message box <i>(3)</i>, "
+                                    "so you can ask about that exact person or number."),
+            ("See the real data", "The AI only sees labels like <code>[Customer_1]</code>. Click <b>Show real data</b> <i>(1)</i>: "
+                                  "the values are filled back in on your device."),
+            ("Use your favorite AI", "Pick <b>My API</b> <i>(1)</i>, enter the provider, key and model <i>(2)</i>, click <b>Test connection</b>. "
+                                     "Only the masked version is sent."),
+            ("Anonymize only", "No chat needed: on the home page choose <b>Anonymize a document</b>. Pick a file, review, then "
+                               "<b>Download</b> <i>(1)</i> as PDF, Word, Excel…"),
+        ],
+    },
+}[LANG]
 
 
 def main():
@@ -65,7 +103,8 @@ def main():
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disable-gpu"])
         ctx = browser.new_context(viewport={"width": 1024, "height": 760}, device_scale_factor=2)
-        ctx.add_init_script("try { localStorage.setItem('veilguard-gpu-guide-hide', '1'); } catch {}")
+        ctx.add_init_script("try { localStorage.setItem('veilguard-gpu-guide-hide', '1');"
+                            f" localStorage.setItem('veilguard.prefs', JSON.stringify({{lang: '{LANG}'}})); }} catch {{}}")
         me = {"required": True, "username": None}  # logged out for the login page, then "ban"
         ctx.route("**/api/me", lambda r: r.fulfill(json=me))
         page = ctx.new_page()
@@ -82,7 +121,7 @@ def main():
 
         page.set_input_files("#fileInput", FILE)
         expect(page.locator("#reviewDlg")).to_be_visible(timeout=60_000)
-        expect(page.locator("#deepBar")).to_contain_text("Đã phân tích ngữ cảnh", timeout=300_000)
+        expect(page.locator("#deepBar")).to_contain_text(DEEP_DONE, timeout=300_000)
         imgs.append(shot(page, "3-review", [("#origView", "1", 4), ("#confirmReview", "2", 6)]))
 
         page.evaluate(SELECT, "Vietcombank chi nhánh Thành Công")
@@ -97,8 +136,8 @@ def main():
         page.locator("#addPopover").evaluate("el => el.hidden = true")
 
         page.click("#confirmReview")
-        expect(page.locator("#attachChip")).to_contain_text("đã ẩn")
-        page.fill("#input", "Tóm tắt hợp đồng này giúp tôi")
+        expect(page.locator("#attachChip .open-doc")).to_be_visible()
+        page.fill("#input", T["ask"])
         imgs.append(shot(page, "5-ask", [("#input", "1", 8), ("#inspectorBtn", "2", 6)]))
 
         page.click("#attachChip .open-doc")
@@ -106,7 +145,7 @@ def main():
         expect(token).to_be_visible()
         page.fill("#input", "")
         token.click()
-        page.keyboard.type("có rủi ro gì không?")
+        page.keyboard.type(T["follow"])
         token.evaluate("el => el.id = 'guideTok'")
         imgs.append(shot(page, "6-token", [("#attachChip .open-doc", "1", 4), ("#guideTok", "2", 6), ("#input", "3", 8)]))
 
@@ -126,15 +165,15 @@ def main():
         expect(page.locator("#status")).to_contain_text("deep", timeout=30_000)
         page.set_input_files("#fileInput", FILE)
         expect(page.locator("#reviewDlg")).to_be_visible(timeout=60_000)
-        expect(page.locator("#deepBar")).to_contain_text("Đã phân tích ngữ cảnh", timeout=300_000)
+        expect(page.locator("#deepBar")).to_contain_text(DEEP_DONE, timeout=300_000)
         page.click("#confirmReview")
         expect(page.locator("#resultView")).to_contain_text("[IdentityNumber_1]")
         imgs.append(shot(page, "9-anonymize", [("#saveResult", "1", 6)]))
 
         steps = "".join(f'<section><h2><span>{i}</span>{t}</h2><p>{d}</p><img src="data:image/png;base64,{b}"></section>'
-                        for i, ((t, d), b) in enumerate(zip(STEPS, imgs), 1))
+                        for i, ((t, d), b) in enumerate(zip(T["steps"], imgs), 1))
         doc = ctx.new_page()
-        doc.set_content(f"""<!DOCTYPE html><html lang="vi"><meta charset="utf-8"><style>
+        doc.set_content(f"""<!DOCTYPE html><html lang="{LANG}"><meta charset="utf-8"><style>
           @page {{ size: A4; margin: 9mm 10mm 8mm; }}
           body {{ font: 9pt/1.38 "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #173c50; margin: 0; }}
           header {{ background: linear-gradient(120deg, #dff1f4, #e3edfb); border-radius: 14px; padding: 10px 16px; }}
@@ -152,17 +191,15 @@ def main():
           footer {{ margin-top: 8px; padding: 7px 14px; background: #e3edfb; border-radius: 12px; }}
           footer p {{ margin: 1px 0; }}
         </style>
-        <header><h1>VeilGuard · hướng dẫn nhanh</h1>
-          <p>Che tên, CCCD, số điện thoại, tài khoản, bệnh án… trong tài liệu <b>ngay trên máy bạn</b>, rồi mới gửi bản đã che cho AI.
-          Chỗ khoanh <i>đỏ</i> là chỗ cần bấm.</p></header>
+        <header><h1>{T["title"]}</h1><p>{T["intro"]}</p></header>
         <main>{steps}</main>
         <footer>
-          <p><b>Lần đầu mở</b>, trình duyệt tải AI về máy (vài phút), lần sau mở nhanh. Dùng Chrome hoặc Edge bản mới.
-          <b>Nếu bị chặn</b> (scan quá mờ, file có mật khẩu…), VeilGuard không gửi gì cả: hãy dùng file rõ hơn.</p>
+          <p>{T["foot"]}</p>
         </footer></html>""")
-        doc.pdf(path=OUT, format="A4", print_background=True)
+        out = ROOT / "docs" / T["out"]
+        doc.pdf(path=out, format="A4", print_background=True)
         browser.close()
-    print(f"{OUT} ({OUT.stat().st_size // 1024} KB)")
+    print(f"{out} ({out.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":
