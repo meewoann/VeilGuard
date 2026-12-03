@@ -1,16 +1,14 @@
 <!DOCTYPE html>
-<!-- Source of docs/model-training.png (1920x1080, rendered at 2x). Re-render after editing:
-     .venv/bin/python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(channel='chrome'); pg=b.new_page(viewport={'width':1920,'height':1080},device_scale_factor=2); pg.goto('file://$PWD/docs/model-training.html'); pg.wait_for_timeout(300); pg.screenshot(path='docs/model-training.png'); b.close(); p.stop()"
+<!-- Figure 3 of 4: how the two in-browser models were built (no metrics: those are figure 4). 1920x1080, rendered at 2x by
+     .venv/bin/python docs/figures/render.py
      Facts: backend/distill/ (gen.py, gen_en.py, forms.py, train.py, average.py, quant.py, export_onnx.py), backend/scripts/export_ner_onnx.py,
-     docs/step-6 and step-8. -->
+     docs/step-6 and step-8; sizes measured on frontend/models (LLM v2 q4 360 MiB, NER fp16 254 MiB). -->
 <html lang="en">
 <meta charset="utf-8">
-<title>In-browser model training &amp; deployment</title>
+<title>How the in-browser models were built</title>
+<link rel="stylesheet" href="figure.css">
 <style>
-  @font-face { font-family: BVP; font-weight: 400; src: url(../frontend/assets/fonts/be-vietnam-pro-latin-400-normal.woff2); }
-  @font-face { font-family: BVP; font-weight: 600; src: url(../frontend/assets/fonts/be-vietnam-pro-latin-600-normal.woff2); }
-  @font-face { font-family: BVP; font-weight: 700; src: url(../frontend/assets/fonts/be-vietnam-pro-latin-700-normal.woff2); }
-  :root { --ind: #4b4c9e; --ind-soft: #e3e2f8; --ind-line: #c4c2e6; --tea: #2c8a7c; --tea-soft: #d8f1ea; --tea-line: #9fd5c8; --ink: #1d1f3d; --text: #2b2e4a; }
+  :root { --ind: #4b4c9e; --ind-soft: #e3e2f8; --ind-line: #c4c2e6; --tea: #2a7f73; --tea-soft: #d8f1ea; --tea-line: #9fd5c8; --ink: #1d1f3d; --text: #2b2e4a; }
   * { box-sizing: border-box; }
   body { margin: 0; width: 1920px; height: 1080px; position: relative; overflow: hidden; background: #fff; font-family: BVP, sans-serif; color: var(--text); }
   h1 { position: absolute; left: 70px; top: 22px; margin: 0; font-size: 64px; font-weight: 700; color: var(--ink); letter-spacing: -.02em; }
@@ -56,7 +54,7 @@
 </svg>
 
 <div class="bar"></div>
-<h1>In-browser model training &amp; deployment</h1>
+<h1>How the in-browser models were built</h1>
 
 <div class="band llm"></div>
 <div class="tab l">LLM · Custom fine-tuning</div>
@@ -92,7 +90,7 @@
 <div class="box out tall" style="left:1640px; top:335px; width:252px; height:330px">
   <svg class="ic g" viewBox="0 0 24 24" style="color:#2a7f73"><use href="#chip"/><text x="12" y="13.4">ONNX</text></svg>
   <h2>4-bit ONNX</h2>
-  <ul style="margin-top:8px"><li>custom quantizer</li><li>q4 / q4f16</li><li><span class="pill g">359 MB</span></li><li>WebGPU</li></ul></div>
+  <ul style="margin-top:8px"><li>custom quantizer</li><li>q4 / q4f16</li><li><span class="pill g">360 MB</span></li><li>WebGPU</li></ul></div>
 
 <div class="box g" style="left:38px; top:872px; width:415px; height:158px">
   <div class="row" style="align-items:center; height:100%"><svg class="ic" viewBox="0 0 24 24" style="width:96px;height:96px;color:var(--ind)"><use href="#net"/></svg>

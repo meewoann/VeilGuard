@@ -1,46 +1,18 @@
 <!DOCTYPE html>
-<!-- Source of docs/system-architecture.png (1920x1080, rendered at 2x). Re-render after editing:
-     .venv/bin/python -c "from playwright.sync_api import sync_playwright as s; p=s().start(); b=p.chromium.launch(channel='chrome'); pg=b.new_page(viewport={'width':1920,'height':1080},device_scale_factor=2); pg.goto('file://$PWD/docs/system-architecture.html'); pg.wait_for_timeout(300); pg.screenshot(path='docs/system-architecture.png'); b.close(); p.stop()"
+<!-- Figure 1 of 4: system architecture (where each part runs, what crosses the network). 1920x1080, rendered at 2x by
+     .venv/bin/python docs/figures/render.py
      Facts: frontend/local/ (gateway, worker, ocr-worker), frontend/sw.js, wrangler.toml, functions/api/, proxy/ (chat, guard, auth, own, config). -->
 <html lang="en">
 <meta charset="utf-8">
-<title>VeilGuard system architecture</title>
+<title>System architecture</title>
+<link rel="stylesheet" href="figure.css">
 <style>
-  @font-face { font-family: BVP; font-weight: 400; src: url(../frontend/assets/fonts/be-vietnam-pro-latin-400-normal.woff2); }
-  @font-face { font-family: BVP; font-weight: 600; src: url(../frontend/assets/fonts/be-vietnam-pro-latin-600-normal.woff2); }
-  @font-face { font-family: BVP; font-weight: 700; src: url(../frontend/assets/fonts/be-vietnam-pro-latin-700-normal.woff2); }
-  :root { --ind: #4b4c9e; --ind-soft: #e3e2f8; --ind-line: #c4c2e6; --tea: #2a7f73; --tea-soft: #d8f1ea; --tea-line: #9fd5c8;
-          --amb: #a8611f; --amb-soft: #fbe9d6; --amb-line: #ebc59c; --ink: #1d1f3d; --text: #2b2e4a; }
-  * { box-sizing: border-box; }
-  body { margin: 0; width: 1920px; height: 1080px; position: relative; overflow: hidden; background: #fff; font-family: BVP, sans-serif; color: var(--text); }
-  h1 { position: absolute; left: 70px; top: 22px; margin: 0; font-size: 64px; font-weight: 700; color: var(--ink); letter-spacing: -.02em; }
-  .bar { position: absolute; left: 36px; top: 40px; width: 15px; height: 76px; background: var(--ind); border-radius: 3px; }
-  .band { position: absolute; top: 192px; height: 785px; border-radius: 30px; border: 3px solid; }
   .b1 { left: 12px; width: 1088px; border-color: var(--ind-line); background: #f8f7fd; }
   .b2 { left: 1132px; width: 440px; border-color: var(--tea-line); background: #f3fbf9; }
   .b3 { left: 1604px; width: 304px; border-color: var(--amb-line); background: #fdf8f2; }
-  .tab { position: absolute; top: 158px; height: 68px; padding: 0 30px; border-radius: 16px; color: #fff; font-size: 36px; font-weight: 600;
-         display: flex; align-items: center; box-shadow: 0 3px 0 rgba(0,0,0,.08); white-space: nowrap; }
   .t1 { left: 42px; background: linear-gradient(180deg, #5859ac, #45468f); }
   .t2 { left: 1162px; background: linear-gradient(180deg, #34978a, #2a7f73); }
   .t3 { left: 1626px; font-size: 31px; padding: 0 22px; background: linear-gradient(180deg, #bd7330, #a05a1b); }
-  .box { position: absolute; background: #fff; border: 2.5px solid var(--ind-line); border-radius: 16px; padding: 18px 18px 16px; }
-  .box.g { border-color: var(--tea-line); }
-  .box.a { border-color: var(--amb-line); }
-  .box.key { background: #f6f5fe; border-color: #9f9cdc; }
-  .row { display: flex; gap: 14px; align-items: center; }
-  h2 { margin: 0; font-size: 28px; font-weight: 700; color: var(--ink); line-height: 1.15; }
-  h2 small { display: block; font-size: 19px; font-weight: 600; color: #6a6d8c; margin-top: 2px; }
-  ul { margin: 10px 0 0; padding-left: 22px; font-size: 20px; line-height: 1.42; }
-  .pill { display: inline-block; white-space: nowrap; padding: 0 11px; border-radius: 10px; background: var(--ind-soft); color: #2d2d84; font-weight: 700; }
-  .pill.g { background: var(--tea-soft); color: #12584c; }
-  .pill.a { background: var(--amb-soft); color: #7a420f; }
-  svg.ic { width: 60px; height: 60px; flex: none; fill: none; stroke: var(--ind); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  .g svg.ic { stroke: var(--tea); } .a svg.ic { stroke: var(--amb); }
-  #wires { position: absolute; inset: 0; pointer-events: none; }
-  .tag { position: absolute; padding: 3px 14px; border-radius: 99px; font-size: 19px; font-weight: 700; white-space: nowrap; border: 2px solid; background: #fff; }
-  .foot { position: absolute; left: 36px; top: 1000px; font-size: 21px; color: #5a5d7a; }
-  .foot b { color: var(--ink); }
 </style>
 <body>
 <svg width="0" height="0" style="position:absolute"><defs>
@@ -89,7 +61,7 @@
 
 <div class="box" style="left:40px; top:760px; width:325px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#drive"/></svg><h2>Cache Storage</h2></div>
-  <ul><li>model files <span class="pill">~600 MB</span></li><li>kept after first visit</li></ul></div>
+  <ul><li>model files <span class="pill">~0.6 GB</span></li><li>kept after first visit</li></ul></div>
 <div class="box" style="left:390px; top:760px; width:325px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#chat"/></svg><h2>localStorage</h2></div>
   <ul><li>chats &amp; settings</li><li>or only until the tab closes</li></ul></div>
