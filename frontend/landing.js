@@ -15,8 +15,8 @@ function show(sent) {
     el.textContent = v[lang][Number(sent)];
     el.classList.toggle("token", sent);
   };
-  timers = values.map((v, i) => setTimeout(swap, sent ? i * STEP_MS : 0, v));
-  if (sent && STEP_MS) scan();
+  timers = values.map((v, i) => setTimeout(swap, i * STEP_MS, v));  // both ways, one after the other
+  if (STEP_MS) scan();
   // "this is everything that is sent" only once every value has been replaced
   timers.push(setTimeout(() => demo.classList.toggle("sent", sent), sent ? values.length * STEP_MS : 0));
 }
@@ -39,18 +39,18 @@ demo.addEventListener("pointermove", (e) => {
   demo.classList.add("lit");
 });
 demo.addEventListener("pointerleave", () => demo.classList.remove("lit"));
-for (const input of demo.querySelectorAll("input")) input.addEventListener("change", () => { clearTimeout(auto); show(input.value === "sent"); });
-
-// once, by itself, when the frame is on screen; never against the visitor's motion setting or after a click
-let auto = null;
+// by itself, original <-> sent, while the frame is on screen; never against the visitor's motion setting, and a click stops it for good
+let auto = null, clicked = false;
+for (const input of demo.querySelectorAll("input")) input.addEventListener("change", () => { clicked = true; clearInterval(auto); show(input.value === "sent"); });
+function flip() {
+  const next = demo.querySelector("input:not(:checked)");
+  next.checked = true;  // no change event: that is for clicks
+  show(next.value === "sent");
+}
 if (!still) {
-  new IntersectionObserver((entries, observer) => {
-    if (!entries.some((e) => e.isIntersecting)) return;
-    observer.disconnect();
-    auto = setTimeout(() => {
-      const sent = demo.querySelector("input[value=sent]");
-      if (!sent.checked) { sent.checked = true; show(true); }
-    }, 2200);
+  new IntersectionObserver((entries) => {
+    clearInterval(auto);
+    if (!clicked && entries.some((e) => e.isIntersecting)) auto = setInterval(flip, 3500);
   }, { threshold: 0.6 }).observe(demo);
 }
 
