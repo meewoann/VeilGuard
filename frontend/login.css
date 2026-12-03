@@ -44,13 +44,11 @@
 .login-page button:focus-visible, .login-page a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* Every joint has a fixed SVG-coordinate origin; nested groups keep breathing and poses independent. */
-.veily-body, .veily-arm, .veily-hand, .veily-face, .veily-eye, .veily-pupil, .veily-sparkles, #veily-shadow, .veily-limbs rect { transition: transform 350ms cubic-bezier(.22, .8, .3, 1), opacity 250ms ease; transform-box: view-box; }
+.veily-body, .veily-arm, .veily-hand, .veily-face, .veily-eye, .veily-pupil, .veily-sparkles, #veily-shadow { transition: transform 350ms cubic-bezier(.22, .8, .3, 1), opacity 250ms ease; transform-box: view-box; }
 .veily-body, .veily-float { transform-origin: 140px 210px; }
 .veily-outline { fill: none; stroke: var(--navy); stroke-width: 4; stroke-linejoin: round; }
 .veily-redaction { fill: var(--navy); }
 .veily-limbs { fill: #66adbc; stroke: var(--navy); stroke-width: 3.5; }
-#veily-left-leg { transform-origin: 115px 204px; }
-#veily-right-leg { transform-origin: 164px 204px; }
 .veily-arm-left { transform-origin: 70px 140px; }
 .veily-arm-right { transform-origin: 210px 140px; }
 .veily-arm-outline, .veily-arm-fill { fill: none; stroke-linecap: round; }
@@ -88,8 +86,6 @@
 .veily[data-state="ERROR"] .veily-sad-eyes { opacity: 1; }
 .veily[data-state="SUCCESS"] .veily-arm-left { transform: rotate(130deg); }
 .veily[data-state="SUCCESS"] .veily-arm-right { transform: rotate(-130deg); }
-.veily[data-state="SUCCESS"] #veily-left-leg { transform: rotate(8deg); }
-.veily[data-state="SUCCESS"] #veily-right-leg { transform: rotate(-8deg); }
 .veily[data-state="ERROR"] .veily-body { transform: rotate(5deg); }
 @media (prefers-reduced-motion: no-preference) {
   :root:not([data-motion="off"]) .veily-float { animation: veily-breathe 3.2s ease-in-out infinite; will-change: transform; }
