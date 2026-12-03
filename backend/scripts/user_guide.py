@@ -21,6 +21,9 @@ SITE = (ARGS[0] if ARGS else "http://127.0.0.1:8000").rstrip("/")
 SHOTS = ROOT / "logs" / "guide" / LANG
 DEEP_DONE = re.compile("Đã phân tích ngữ cảnh|Context read")
 FX = ROOT / "backend" / "fixtures"
+# docs/test-files zipped and uploaded by hand (Google Drive); upload again when the samples change
+TEST_FILES = "https://drive.google.com/file/d/1_4YYyRBFXwGvQ9Od4WobnKrmoDWICH_W/view"
+LINK = f'<a href="{TEST_FILES}">{TEST_FILES.removeprefix("https://").removesuffix("/view")}</a>'
 FILE = FX / "hop_dong_tin_dung.pdf"
 SAMPLES = {"hop_dong_tin_dung.pdf": None, "ho_so_nhan_su.pdf": None, "holdout_phieu_kham.pdf": "phieu_kham.pdf",
            "holdout_uy_nhiem_chi.pdf": "uy_nhiem_chi.pdf", "scan_giay_xac_nhan.pdf": None, "anh_chup.jpg": None,
@@ -67,7 +70,7 @@ T = {
         "dl": "VeilGuard chạy AI <b>ngay trong trình duyệt</b>, nên lần đầu mở trang nó tự tải model về máy (vài phút). "
               "Theo dõi ở ô trạng thái góc dưới bên trái <i>(1)</i>: <b>Đang tải AI …%</b>, tới <b>Sẵn sàng</b> là xong; lần sau mở lại không phải tải nữa. "
               "Trong lúc tải vẫn gửi file được: có kết quả quét nhanh trước, quét sâu chạy khi AI tải xong. Nên dùng Chrome hoặc Edge bản mới, máy có GPU chạy nhanh hơn.",
-        "try": "<b>Muốn thử ngay?</b> Thư mục <b>test-files</b> gửi kèm hướng dẫn này có file mẫu PDF, Word, Excel, PowerPoint, CSV, TXT, ảnh chụp và bản scan, toàn dữ liệu giả.",
+        "try": f"<b>Muốn thử ngay?</b> Tải file mẫu (PDF, Word, Excel, PowerPoint, CSV, TXT, ảnh chụp, bản scan; toàn dữ liệu giả): {LINK}",
         "foot": "<b>Nếu bị chặn</b> (scan quá mờ, file có mật khẩu…), VeilGuard không gửi gì cả: hãy dùng file rõ hơn.",
         "steps": [
             ("Đăng nhập", "Mở <b>veilguard.pages.dev</b>, nhập tài khoản được cấp <i>(1)</i>. Chưa có thì bấm xin cấp tài khoản."),
@@ -90,7 +93,7 @@ T = {
         "dl": "VeilGuard runs its AI <b>inside your browser</b>, so the first time you open it, it downloads the models to your device (a few minutes). "
               "Watch the status box at the bottom left <i>(1)</i>: <b>Loading AI …%</b>, then <b>Ready</b> means done; it is not downloaded again next time. "
               "You can attach a file while it loads: the quick scan shows first, the deep scan runs once the AI is in. Use a recent Chrome or Edge; a GPU makes it faster.",
-        "try": "<b>Want to try it now?</b> The <b>test-files</b> folder that comes with this guide has sample PDF, Word, Excel, PowerPoint, CSV, TXT, photo and scan files, all with fake data.",
+        "try": f"<b>Want to try it now?</b> Download sample files (PDF, Word, Excel, PowerPoint, CSV, TXT, photo, scan; all fake data): {LINK}",
         "foot": "<b>If a file is blocked</b> (scan too blurry, password protected…), VeilGuard sends nothing: try a clearer file.",
         "steps": [
             ("Log in", "Open <b>veilguard.pages.dev</b> and enter the account you were given <i>(1)</i>. No account? Click Request access."),
@@ -219,6 +222,7 @@ def main():
           img {{ width: 100%; border: 1px solid #cfe1e6; border-radius: 8px; background: #fff; }}
           footer {{ margin-top: 6px; padding: 5px 14px; background: #e3edfb; border-radius: 12px; }}
           footer p {{ margin: 1px 0; }}
+          a {{ color: #0b6577; font-weight: 600; }}
         </style>
         <header><h1>{T["title"]}</h1><p>{T["intro"]}</p></header>
         <section class="dl"><div><h2><span>0</span>{T["dl_title"]}</h2><p>{T["dl"]}</p></div>
