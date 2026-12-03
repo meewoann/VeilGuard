@@ -80,4 +80,4 @@ The model files go in `frontend/models/` (not in git; see `make web`). The Pytho
 
 ---
 
-<sub>All screenshots use fake data. Plan and progress (Vietnamese): [docs/README.md](docs/README.md) · Figures for slides: [docs/figures/](docs/figures/)</sub>
+<sub>All screenshots use fake data. Plan and progress (Vietnamese): [docs/README.md](docs/README.md)</sub>
