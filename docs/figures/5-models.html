@@ -26,8 +26,8 @@
   .row { display: flex; gap: 16px; align-items: flex-start; }
   .tall { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 22px 16px 16px; }
   .tall ul { align-self: stretch; text-align: left; }
-  h2 { margin: 0; font-size: 28px; font-weight: 700; color: var(--ink); line-height: 1.15; }
-  ul { margin: 12px 0 0; padding-left: 22px; font-size: 20.5px; line-height: 1.45; }
+  h2 { margin: 0; font-size: 32px; font-weight: 700; color: var(--ink); line-height: 1.15; }
+  ul { margin: 12px 0 0; padding-left: 24px; font-size: 24px; line-height: 1.45; }
   li { padding-left: 2px; }
   .pill { display: inline-block; white-space: nowrap; padding: 1px 12px; border-radius: 10px; background: var(--ind-soft); color: #2d2d84; font-weight: 700; }
   .pill.g { background: var(--tea-soft); color: #12584c; }
@@ -39,9 +39,9 @@
   #wires { position: absolute; inset: 0; pointer-events: none; }
   .pre .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 14px; }
   .pre .grid > div { background: #f6f5fe; border-radius: 12px; padding: 12px 14px; }
-  .pre h3 { margin: 0 0 4px; font-size: 22px; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+  .pre h3 { margin: 0 0 6px; font-size: 26px; color: var(--ink); display: flex; align-items: center; gap: 10px; }
   .pre h3 i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; background: var(--ind); color: #fff; font-size: 17px; display: grid; place-items: center; }
-  .pre p { margin: 0; font-size: 18.5px; line-height: 1.4; }
+  .pre p { margin: 0; font-size: 22px; line-height: 1.4; }
 </style>
 <body>
 <svg width="0" height="0" style="position:absolute">
@@ -69,31 +69,31 @@
 <div class="box tall" style="left:36px; top:335px; width:262px; height:330px">
   <svg class="ic" viewBox="0 0 24 24"><use href="#db"/></svg>
   <h2>Generated<br>data</h2>
-  <ul><li><span class="pill">5,699</span> docs</li><li><span class="pill">5,993</span> forms</li><li>see the data figure</li></ul></div>
+  <ul><li><span class="pill">5,699</span> docs</li><li><span class="pill">5,993</span> forms</li></ul></div>
 
 <div class="box pre" style="left:336px; top:262px; width:676px; height:470px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:60px;height:60px"><use href="#funnel"/></svg><h2>Preprocessing<br><span class="pill">→ 14,004 examples</span></h2></div>
   <div class="grid">
-    <div><h3><i>1</i>Clean labels</h3><p>keep values found word for word · add salaries a regex finds · drop a value inside a longer one</p></div>
-    <div><h3><i>2</i>Drop</h3><p>longer than one browser chunk (2,300 chars) · any doc holding a name from the eval sets</p></div>
-    <div><h3><i>3</i>Augment +20%</h3><p>two docs in one chunk · chunks cut mid-document, as the browser cuts them</p></div>
-    <div><h3><i>4</i>Format</h3><p>the browser's exact prompt → “Label: text” lines, or KHÔNG · ≤ 1,900 tokens, loss on the answer only</p></div>
+    <div><h3><i>1</i>Clean labels</h3><p>keep exact matches only</p></div>
+    <div><h3><i>2</i>Drop</h3><p>too long · eval names</p></div>
+    <div><h3><i>3</i>Augment +20%</h3><p>join docs · cut mid-doc</p></div>
+    <div><h3><i>4</i>Format</h3><p>browser's prompt · loss on answer</p></div>
   </div></div>
 
 <div class="box tall" style="left:1048px; top:335px; width:282px; height:330px">
   <svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg>
   <h2>Fine-tuning<br><span class="pill">Qwen3-0.6B</span></h2>
-  <ul><li>LoRA r = 64, merged</li><li>1× RTX 3060, <span class="pill">~2 h</span></li></ul></div>
+  <ul><li>LoRA r = 64</li><li>RTX 3060 · <span class="pill">~2 h</span></li></ul></div>
 
 <div class="box tall" style="left:1365px; top:335px; width:240px; height:330px">
   <svg class="ic" viewBox="0 0 24 24"><use href="#layers"/></svg>
   <h2>Weight<br>averaging</h2>
-  <ul><li>2 runs, 50 / 50</li><li>best on dev sets</li></ul></div>
+  <ul><li>2 runs, 50 / 50</li></ul></div>
 
 <div class="box out tall" style="left:1640px; top:335px; width:252px; height:330px">
   <svg class="ic g" viewBox="0 0 24 24" style="color:#2a7f73"><use href="#chip"/><text x="12" y="13.4">ONNX</text></svg>
   <h2>4-bit ONNX</h2>
-  <ul style="margin-top:8px"><li>custom quantizer</li><li>q4 / q4f16</li><li><span class="pill g">360 MB</span></li><li>WebGPU</li></ul></div>
+  <ul style="margin-top:8px"><li>own quantizer</li><li><span class="pill g">360 MB</span></li></ul></div>
 
 <div class="box g" style="left:38px; top:872px; width:415px; height:158px">
   <div class="row" style="align-items:center; height:100%"><svg class="ic" viewBox="0 0 24 24" style="width:96px;height:96px;color:var(--ind)"><use href="#net"/></svg>
@@ -101,15 +101,15 @@
 
 <div class="box g" style="left:505px; top:872px; width:410px; height:158px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="stroke:var(--ink);color:var(--ink)"><use href="#cube"/><text x="12" y="8.2" style="font-size:3px" transform="rotate(0)">ONNX</text></svg>
-  <div><h2>ONNX export</h2><ul style="margin-top:6px; padding-left:22px"><li>fp16 retained</li><li>int8 truncates names</li></ul></div></div></div>
+  <div><h2>ONNX export</h2><ul style="margin-top:6px; padding-left:22px"><li>fp16 kept</li><li>int8 cuts names</li></ul></div></div></div>
 
 <div class="box g" style="left:968px; top:872px; width:430px; height:158px">
   <div class="row"><svg class="ic g" viewBox="0 0 24 24" style="width:64px;height:64px"><use href="#ok"/></svg>
-  <div><h2>Parity validation</h2><ul style="margin-top:6px; padding-left:22px"><li>same entities as PyTorch on every test file</li></ul></div></div></div>
+  <div><h2>Parity validation</h2><ul style="margin-top:6px; padding-left:22px"><li>same output as PyTorch</li></ul></div></div></div>
 
 <div class="box out" style="left:1450px; top:866px; width:443px; height:170px">
   <div class="row"><svg class="ic g" viewBox="0 0 24 24" style="width:92px;height:92px;color:#2a7f73"><use href="#chip"/><text x="12" y="13.4">ONNX</text></svg>
-  <div><h2>fp16 ONNX</h2><ul style="margin-top:6px; padding-left:22px"><li><span class="pill g">254 MB</span></li><li>GPU or CPU / WASM</li></ul></div></div></div>
+  <div><h2>fp16 ONNX</h2><ul style="margin-top:6px; padding-left:22px"><li><span class="pill g">254 MB</span></li><li>GPU or CPU</li></ul></div></div></div>
 
 <svg id="wires" width="1920" height="1080">
   <defs><marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto"><path d="M1,1 L10,6 L1,11" fill="none" stroke="#2b2e4a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>

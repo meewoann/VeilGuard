@@ -16,7 +16,7 @@
   .t1 { left: 42px; background: linear-gradient(180deg, #5859ac, #45468f); }
   .t2 { left: 844px; background: linear-gradient(180deg, #34978a, #2a7f73); }
   .t3 { left: 1436px; background: linear-gradient(180deg, #bd7330, #a05a1b); }
-  table { position: absolute; left: 36px; top: 250px; width: 722px; border-collapse: separate; border-spacing: 0; font-size: 19.5px; line-height: 1.3;
+  table { position: absolute; left: 36px; top: 250px; width: 722px; border-collapse: separate; border-spacing: 0; font-size: 23px; line-height: 1.3;
           background: #fff; border: 2.5px solid var(--ind-line); border-radius: 16px; overflow: hidden; }
   th, td { padding: 11px 14px; text-align: left; vertical-align: top; border-bottom: 1.5px solid #e6e5f5; }
   tr:last-child td { border-bottom: 0; }
@@ -24,13 +24,13 @@
   thead th small { display: block; font-size: 16px; font-weight: 400; color: #6a6d8c; }
   tbody th { font-weight: 700; color: var(--ink); width: 178px; white-space: nowrap; }
   td.both { text-align: center; }
-  .tested { position: absolute; left: 36px; top: 768px; background: #fff; border: 2.5px solid var(--ind-line); border-radius: 16px; padding: 14px 18px; width: 722px; font-size: 19px; line-height: 1.4; color: var(--text); }
-  .box.g h2 { font-size: 25px; }
-  .box ul { font-size: 19px; line-height: 1.38; margin-top: 6px; }
-  .math { font-size: 19px; color: #12584c; background: var(--tea-soft); border-radius: 8px; padding: 4px 10px; margin-top: 8px; display: inline-block; }
+  .tested { position: absolute; left: 36px; top: 700px; background: #fff; border: 2.5px solid var(--ind-line); border-radius: 16px; padding: 14px 18px; width: 722px; font-size: 23px; line-height: 1.4; color: var(--text); }
+  .box.g h2 { font-size: 28px; }
+  .box ul { font-size: 22px; line-height: 1.38; margin-top: 6px; }
+  .math { font-size: 21px; color: #12584c; background: var(--tea-soft); border-radius: 8px; padding: 4px 10px; margin-top: 8px; display: inline-block; }
   .lim { position: absolute; left: 1430px; width: 456px; }
-  .lim h2 { font-size: 23px; margin-bottom: 2px; }
-  .lim p { margin: 0; font-size: 18.5px; line-height: 1.35; }
+  .lim h2 { font-size: 29px; margin-bottom: 2px; }
+  .lim p { margin: 0; font-size: 24px; line-height: 1.35; }
   .lim .pill { padding: 0 8px; }
 </style>
 <body>
@@ -42,42 +42,40 @@
 <div class="band b3"></div><div class="tab t3">Limits</div>
 
 <table>
-  <thead><tr><th></th><th>Quick scan<small>rules + NER</small></th><th>Deep scan<small>+ LLM, updates the review</small></th></tr></thead>
+  <thead><tr><th></th><th>Quick scan<small>rules + NER</small></th><th>Deep scan<small>+ LLM</small></th></tr></thead>
   <tbody>
-    <tr><th>Browser</th><td>any current browser</td><td>with WebGPU: Chrome, Edge, Safari 26, Firefox 141 (Windows)</td></tr>
-    <tr><th>Runs on</th><td>CPU, 4 threads (WASM)</td><td>GPU, built-in is enough</td></tr>
-    <tr><th>GPU memory</th><td>none</td><td><span class="pill">≥ 1.5 GB</span> (1.3 GB used)</td></tr>
-    <tr><th>RAM</th><td>~2.5 GB used</td><td><span class="pill">≥ 4 GB</span>, 8 GB advised</td></tr>
+    <tr><th>Browser</th><td>any</td><td>WebGPU (Chrome, Edge)</td></tr>
+    <tr><th>Runs on</th><td>CPU</td><td>GPU, built-in OK</td></tr>
+    <tr><th>GPU memory</th><td>none</td><td><span class="pill">≥ 1.5 GB</span></td></tr>
+    <tr><th>RAM</th><td>~2.5 GB</td><td><span class="pill">≥ 4 GB</span></td></tr>
     <tr><th>Download, once</th><td>254 MB</td><td>~630 MB</td></tr>
-    <tr><th>Disk</th><td class="both" colspan="2">site storage quota <span class="pill">≥ 1 GB</span>, models kept between visits</td></tr>
-    <tr><th>Network</th><td class="both" colspan="2">only for the first download and the chat</td></tr>
+    <tr><th>Disk</th><td class="both" colspan="2"><span class="pill">≥ 1 GB</span></td></tr>
   </tbody>
 </table>
-<div class="tested"><b>Tested on</b> RTX 3060 12 GB, i7-13700F, Chrome on Linux (4-bit q4):<br>
-  2-page contract: quick result at once, deep result in <b>6.6 s</b>; first visit to deep result 91 s.</div>
+<div class="tested"><b>Tested:</b> RTX 3060 · 2-page contract, deep scan in <b>6.6 s</b></div>
 
 <!-- compute budget -->
 <div class="box g" style="left:840px; top:250px; width:508px; height:200px">
   <h2>LLM · 1 page ≈ 1.2 TFLOP</h2>
-  <ul><li>0.6 B parameters → ~1.3 GFLOP per token</li><li>chunk of 2,400 characters: 840 in, ~70 out</li></ul>
+  <ul><li>0.6 B params · 1.3 GFLOP / token</li><li>page: 840 tokens in, ~70 out</li></ul>
   <div class="math">(840 + 70) × 1.3 GFLOP ≈ 1.2 TFLOP</div></div>
 <div class="box g" style="left:840px; top:466px; width:508px; height:160px">
-  <h2>Writing the answer: bandwidth</h2>
-  <ul><li>every new token reads the whole 0.38 GB model</li><li>RTX 3060, 360 GB/s: ≤ 950 tokens/s</li><li>laptop iGPU, ~70 GB/s: ≤ 180 tokens/s</li></ul></div>
+  <h2>Answer speed: bandwidth</h2>
+  <ul><li>each token reads 0.38 GB</li><li>RTX 3060: ≤ 950 tokens/s</li><li>laptop iGPU: ≤ 180 tokens/s</li></ul></div>
 <div class="box g" style="left:840px; top:642px; width:508px; height:140px">
   <h2>NER · 1 page ≈ 0.1 TFLOP</h2>
-  <ul><li>0.13 B parameters: a CPU copes (9,000 characters in 3.9 s on 4 threads)</li></ul></div>
+  <ul><li>0.13 B params: CPU is enough</li></ul></div>
 <div class="box key" style="left:840px; top:798px; width:508px; height:160px">
-  <h2 style="font-size:23px">TOPS do not count here</h2>
-  <ul style="margin-top:4px"><li>a web page reaches the GPU and CPU, not the NPU: compare GPU TFLOPS, bandwidth, memory</li></ul></div>
+  <h2 style="font-size:28px">TOPS do not count here</h2>
+  <ul style="margin-top:4px"><li>browsers can't use the NPU</li><li>look at GPU TFLOPS, bandwidth</li></ul></div>
 
 <!-- limits -->
-<div class="lim" style="top:250px"><h2>Files</h2><p><span class="pill a">≤ 20 MB</span> · PDF ≤ 200 pages · ≤ 1 M characters. Password files, old .doc/.xls/.ppt and unreadable scans are blocked.</p></div>
-<div class="lim" style="top:390px"><h2>Deep scan</h2><p>stops after <span class="pill a">15 min</span> (about 250 chunks) and keeps the quick result.</p></div>
-<div class="lim" style="top:530px"><h2>No WebGPU</h2><p>quick scan only (the LLM on CPU takes ~15 s a sentence): health and income are missed, recall 0.84 instead of 1.00.</p></div>
-<div class="lim" style="top:670px"><h2>Chat</h2><p><span class="pill a">30</span> messages / hour / IP (120 with your own key) · ≤ 24,000 characters sent · ≤ 2,048 tokens back.</p></div>
-<div class="lim" style="top:810px"><h2>Quality</h2><p>news-style diseases: 72% found · places masked by mistake: 8.7%. The user review catches both ways.</p></div>
+<div class="lim" style="top:250px"><h2>Files</h2><p><span class="pill a">≤ 20 MB</span> · ≤ 200 pages</p></div>
+<div class="lim" style="top:390px"><h2>Deep scan</h2><p>stops at <span class="pill a">15 min</span></p></div>
+<div class="lim" style="top:530px"><h2>No WebGPU</h2><p>quick only: misses health, income</p></div>
+<div class="lim" style="top:670px"><h2>Chat</h2><p><span class="pill a">30</span> msgs / hour · ≤ 24k chars</p></div>
+<div class="lim" style="top:810px"><h2>Quality</h2><p>diseases in news: 72% found</p></div>
 
-<div class="foot"><b>The server needs no GPU:</b> Cloudflare only serves files and forwards masked text. FLOP = 2 × parameters × tokens; real speed sits far below these ceilings.</div>
+<div class="foot"><b>The server needs no GPU.</b> FLOP ≈ 2 × params × tokens.</div>
 </body>
 </html>
