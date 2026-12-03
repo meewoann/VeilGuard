@@ -15,10 +15,9 @@ Bản public chạy **hoàn toàn trên trình duyệt** (`frontend/local/`, Tra
 
 ## Cấu trúc
 ```
-backend/    app/ (FastAPI: main, config, pdf, ai_ner, ai_llm, …) · tests/ · fixtures/ · scripts/ · requirements-*.txt (tùy chọn)
+backend/    app/ (FastAPI: main, config, pdf, ai_ner, ai_llm, …) · tests/ · fixtures/ · scripts/ · requirements.txt
 frontend/   index.html (landing) · anonymize.html · chat.html (+ app.js, dialogs.js, style.css): HTML/JS thuần, backend serve hoặc host riêng
 docs/       kế hoạch + tiến độ          .claude/skills/   skill của dự án
-requirements.txt  thư viện Python (make setup)
 Makefile    setup · models · dev · serve · test · test-fast · fixtures
 .env.example  mọi cấu hình qua biến môi trường (backend/app/config.py)
 ```
