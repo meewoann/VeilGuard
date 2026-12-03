@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<!-- Figure 2 of 6: how a document is processed (detection only; the trip to the cloud AI is figure 1). 1920x1080, rendered at 2x by
+     .venv/bin/python docs/figures/render.py
+     Facts: frontend/local/gateway.js (MAX_UPLOAD_BYTES, DEEP_TIMEOUT_MS, leaks), pipeline.js (rulesDetect, nerChunks, validate, plausible,
+     merge, stripTitle, propagate, flagDisagreements, maskWords), pdf.js, docs.js, ocr.js. -->
+<html lang="en">
+<meta charset="utf-8">
+<title>How a document is processed</title>
+<link rel="stylesheet" href="figure.css">
+<style>
+  .b1 { left: 12px; width: 380px; } .t1 { left: 42px; }
+  .b2 { left: 424px; width: 940px; } .t2 { left: 454px; }
+  .b3 { left: 1396px; width: 512px; } .t3 { left: 1426px; }
+  .band { border-color: var(--ind-line); background: #f8f7fd; }
+  .tab { background: linear-gradient(180deg, #5859ac, #45468f); }
+  .tag { transform: translate(-100%, -50%); }
+</style>
+<body>
+<svg width="0" height="0" style="position:absolute"><defs>
+  <g id="file"><path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M8.5 13h7M8.5 17h5"/></g>
+  <g id="scan"><path d="M3 7.5V5a2 2 0 0 1 2-2h2.5M16.5 3H19a2 2 0 0 1 2 2v2.5M21 16.5V19a2 2 0 0 1-2 2h-2.5M7.5 21H5a2 2 0 0 1-2-2v-2.5M7.5 8.5h9M7.5 12h9M7.5 15.5h6"/></g>
+  <g id="ban"><circle cx="12" cy="12" r="9.5"/><path d="m5.3 5.3 13.4 13.4"/></g>
+  <g id="hash"><path d="M9.5 3 7.5 21M16.5 3l-2 18M4 8.5h16.5M3.5 15.5h16.5"/></g>
+  <g id="net"><path d="M12 3.5 5 7.5v9l7 4 7-4v-9z M12 3.5 12 12 M5 7.5 12 12 19 7.5 M5 16.5 12 12 19 16.5 M12 12v8.5" stroke-width="1.2"/>
+    <g fill="#fff"><circle cx="12" cy="3.5" r="2"/><circle cx="5" cy="7.5" r="2"/><circle cx="19" cy="7.5" r="2"/><circle cx="5" cy="16.5" r="2"/><circle cx="19" cy="16.5" r="2"/><circle cx="12" cy="20.5" r="2"/></g>
+    <circle cx="12" cy="12" r="2.2" fill="currentColor"/></g>
+  <g id="merge"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="12" r="2.5"/><path d="M6 7.5v9M6 8c0 3 3.5 4 9.5 4"/></g>
+  <g id="eye"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g>
+  <g id="lock"><rect x="4" y="10.5" width="16" height="11" rx="2.2"/><path d="M7.5 10.5V7a4.5 4.5 0 0 1 9 0v3.5M12 14.5v3"/></g>
+  <g id="shield"><path d="M12 21.5s7.5-3.6 7.5-9.6V5.2L12 2.5 4.5 5.2v6.7c0 6 7.5 9.6 7.5 9.6z"/><path d="m8.8 12 2.3 2.3 4.3-4.6"/></g>
+</defs></svg>
+
+<div class="bar"></div>
+<h1>How a document is processed</h1>
+
+<div class="band b1"></div><div class="tab t1">Read</div>
+<div class="band b2"></div><div class="tab t2">Detect · three layers</div>
+<div class="band b3"></div><div class="tab t3">Review &amp; mask</div>
+
+<!-- read -->
+<div class="box" style="left:40px; top:262px; width:324px; height:200px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#file"/></svg><h2>Document<small>up to 20 MB</small></h2></div>
+  <ul><li>PDF · Word · Excel</li><li>PowerPoint · text · images</li></ul></div>
+<div class="box" style="left:40px; top:520px; width:324px; height:230px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#scan"/></svg><h2>Read text<small>in the browser</small></h2></div>
+  <ul><li>pdf.js · Office XML</li><li>scans and photos: OCR (Tesseract)</li></ul></div>
+<div class="box r" style="left:40px; top:810px; width:324px; height:140px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:48px;height:48px"><use href="#ban"/></svg><h2>Blocked</h2></div>
+  <ul style="margin-top:6px"><li>password, unreadable, too big</li></ul></div>
+
+<!-- detect -->
+<div class="box a" style="left:452px; top:262px; width:410px; height:205px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#hash"/></svg><h2>Rules<small>regex · safety net</small></h2></div>
+  <ul><li>ID, phone, email, tax code, bank account, date of birth</li></ul></div>
+<div class="tag a" style="left:848px; top:262px">quick</div>
+<div class="box g" style="left:452px; top:505px; width:410px; height:205px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--tea)"><use href="#net"/></svg><h2>NER<small>Electra-base · GPU or CPU</small></h2></div>
+  <ul><li>names · addresses</li><li>400-token chunks</li></ul></div>
+<div class="tag a" style="left:848px; top:505px">quick</div>
+<div class="box" style="left:452px; top:748px; width:410px; height:205px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>LLM<small>Qwen3-0.6B fine-tuned · GPU</small></h2></div>
+  <ul><li>health, income, what needs context</li><li>every answer checked against the text</li></ul></div>
+<div class="tag i" style="left:848px; top:748px">deep</div>
+
+<div class="box key" style="left:922px; top:405px; width:414px; height:300px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#merge"/></svg><h2>Merge<small>one list of entities</small></h2></div>
+  <ul><li>overlaps: most layers agreeing wins</li><li>drop titles: <span class="pill">ông</span> <span class="pill">chị</span>…</li>
+    <li>mask every repeat of a value</li><li>flag doubts for review</li></ul></div>
+<div class="box r" style="left:922px; top:800px; width:414px; height:150px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:48px;height:48px"><use href="#ban"/></svg><h2>Blocked</h2></div>
+  <ul style="margin-top:6px"><li>any detection error</li><li>LLM fails: quick result + warning</li></ul></div>
+
+<!-- review & mask -->
+<div class="box" style="left:1424px; top:262px; width:456px; height:230px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#eye"/></svg><h2>You review<small>highlights on the document</small></h2></div>
+  <ul><li>click a value to unmask it</li><li>select text to mask more</li></ul></div>
+<div class="box key" style="left:1424px; top:540px; width:456px; height:210px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg><h2>Mask<small>vault per chat, in memory</small></h2></div>
+  <ul><li>Nguyễn Văn An → <span class="pill">[Customer_1]</span></li><li>same value, same placeholder</li></ul></div>
+<div class="box" style="left:1424px; top:795px; width:456px; height:160px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:52px;height:52px"><use href="#shield"/></svg><h2>Leak check<small>before anything is sent</small></h2></div>
+  <ul style="margin-top:6px"><li>a real value left: <b style="color:var(--red)">blocked</b></li></ul></div>
+
+<svg id="wires" width="1920" height="1080">
+  <defs>
+    <marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto"><path d="M1,1 L10,6 L1,11" fill="none" stroke="#2b2e4a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <marker id="ahr" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto"><path d="M1,1 L10,6 L1,11" fill="none" stroke="#b3261e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+  </defs>
+  <g fill="none" stroke="#2b2e4a" stroke-width="3.5" stroke-linejoin="round">
+    <path d="M202,464 V515" marker-end="url(#ah)"/>
+    <!-- read -> three layers -->
+    <path d="M366,635 H408 M408,364 V850"/>
+    <path d="M408,364 H447" marker-end="url(#ah)"/><path d="M408,607 H447" marker-end="url(#ah)"/><path d="M408,850 H447" marker-end="url(#ah)"/>
+    <!-- three layers -> merge -->
+    <path d="M864,364 H892 M864,607 H892 M864,850 H892 M892,364 V850"/>
+    <path d="M892,555 H917" marker-end="url(#ah)"/>
+    <!-- merge -> review -> mask -> leak check -->
+    <path d="M1338,450 H1366 Q1380,450 1380,436 V391 Q1380,377 1394,377 H1419" marker-end="url(#ah)"/>
+    <path d="M1652,494 V535" marker-end="url(#ah)"/>
+    <path d="M1652,752 V790" marker-end="url(#ah)"/>
+  </g>
+  <g fill="none" stroke="#b3261e" stroke-width="3.5" stroke-dasharray="9 7">
+    <path d="M202,752 V805" marker-end="url(#ahr)"/>
+    <path d="M1129,707 V795" marker-end="url(#ahr)"/>
+  </g>
+</svg>
+
+<div class="foot"><b>Quick</b> results show at once; the <b>deep</b> scan adds the LLM and updates the review when ready (no GPU: quick only).
+  <b style="color:var(--red)">Fail closed</b>: when in doubt, nothing is sent.</div>
+</body>
+</html>
