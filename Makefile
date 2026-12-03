@@ -7,8 +7,7 @@ export HF_HUB_OFFLINE ?= 1
 
 PROFILE ?= fast
 PAGES_PROJECT ?= veilguard
-SAMPLES  := hop_dong_tin_dung.pdf ho_so_nhan_su.pdf holdout_phieu_kham.pdf scan_giay_xac_nhan.pdf anh_chup.jpg don_tro_cap.docx bang_nhan_su.xlsx
-WEBFILES := index.html landing.css landing.js prefs.js prefs.css en.js settings.js login.html login.css login.js chat.html anonymize.html dpo.html dpo.js app.js dialogs.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models samples
+WEBFILES := index.html landing.css landing.js prefs.js prefs.css en.js settings.js login.html login.css login.js chat.html anonymize.html dpo.html dpo.js app.js dialogs.js style.css 404.html _headers manifest.webmanifest sw.js icons assets local models
 NODEV   := 22.12.0
 NODE    := PATH=$(CURDIR)/.tools/node/bin:$$PATH
 
@@ -55,11 +54,9 @@ test-proxy: web ## chat proxy under wrangler pages dev, fake providers and keys 
 test-leak: web ## Playwright: no canary value from a document or a typed message ever reaches /api/chat
 	$(PY) backend/scripts/leak_test.py
 
-web:        ## static site in dist/ for Cloudflare Pages: frontend + NER model parts + sample PDFs (fake data)
+web:        ## static site in dist/ for Cloudflare Pages: frontend + model parts
 	test -f frontend/models/parts.json || $(PY) backend/scripts/export_ner_onnx.py
 	@test -d frontend/models/VeilGuard || { echo "no LLM weights: run backend/distill (docs/step-6) or copy frontend/models/VeilGuard from a deploy"; exit 1; }
-	$(PY) backend/fixtures/make_fixtures.py
-	mkdir -p frontend/samples && cp $(addprefix backend/fixtures/,$(SAMPLES)) frontend/samples/
 	rm -rf dist && mkdir dist && cp -r $(addprefix frontend/,$(WEBFILES)) dist/
 	@# the service worker keeps one build at a time: its name changes whenever a file it serves changes
 	sed -i "s/^const BUILD = .*/const BUILD = \"$$(cd dist && find . -type f ! -path './models/*' | sort | xargs sha256sum | sha256sum | cut -c1-12)\";/" dist/sw.js

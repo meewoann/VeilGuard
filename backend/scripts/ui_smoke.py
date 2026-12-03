@@ -281,7 +281,7 @@ def main():
         expect(page.locator("#convList .conv")).to_have_count(1)
         expect(page.locator(".welcome")).to_be_visible()
 
-        # 6. anonymize page, reached from the landing page: sample -> review -> masked text, nothing is sent
+        # 6. anonymize page, reached from the landing page: file -> review -> masked text, nothing is sent
         if not SERVER:
             site = URL.split("?")[0].rsplit("/", 1)[0] + "/"
             anon = ctx.new_page()
@@ -295,7 +295,7 @@ def main():
             expect(anon.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
             if NO_GPU:
                 anon.click("#gpuDlg form button")
-            anon.click('[data-sample="hop_dong_tin_dung.pdf"]')
+            anon.set_input_files("#fileInput", FX / "hop_dong_tin_dung.pdf")
             expect(anon.locator("#reviewDlg")).to_be_visible(timeout=15_000)
             expect(anon.locator('mark.ent[data-src~="ner"]').first).to_be_visible(timeout=60_000)
             anon.click("#confirmReview")

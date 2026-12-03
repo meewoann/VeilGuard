@@ -362,23 +362,6 @@ function renderModelWait() {
   setDeepBar("running", `Quét sâu chờ ${m === "ner" ? "NER" : llmName()}: ${t.text}. Kết quả quét nhanh đã dùng được.`, "brain", t.pct);
 }
 
-// ---------------------------------------------------------------- sample files (fake data)
-const SAMPLES = { "hop_dong_tin_dung.pdf": "Hợp đồng tín dụng", "ho_so_nhan_su.pdf": "Hồ sơ nhân sự", "holdout_phieu_kham.pdf": "Phiếu khám",
-  "don_tro_cap.docx": "Đơn trợ cấp (Word)", "bang_nhan_su.xlsx": "Bảng nhân sự (Excel)",
-  "scan_giay_xac_nhan.pdf": "PDF scan", "anh_chup.jpg": "Ảnh chụp" };
-const SAMPLE_CHIPS = Object.entries(SAMPLES).map(([f, name]) =>
-  `<button type="button" class="sample" data-sample="${f}">${icon("file-text")} ${name}</button>`).join("");
-if ($("#samples")) $("#samples").innerHTML = SAMPLE_CHIPS;
-document.addEventListener("click", async (e) => {
-  const f = e.target.closest("[data-sample]")?.dataset.sample;
-  if (!f) return;
-  try {
-    const r = await fetch(`samples/${f}`);
-    if (!r.ok) throw new Error(r.status);
-    handleFile(new File([await r.blob()], f));
-  } catch (err) { showBlocked(`Không tải được file mẫu (${err.message}).`); }
-});
-
 // ---------------------------------------------------------------- messages
 function renderMessages() {
   $("#convTitle").textContent = current.title;
@@ -387,8 +370,7 @@ function renderMessages() {
     box.innerHTML = `<div class="welcome">
       <img src="assets/logo.webp" alt="" width="48" height="48">
       <h2>Thử VeilGuard</h2>
-      <p>Đính kèm một file (PDF, Word, Excel…): file bị chặn lại để AI trên máy bạn tìm dữ liệu nhạy cảm, chỉ bản đã ẩn danh mới được gửi.</p>
-      <div class="samples">${SAMPLE_CHIPS}</div></div>`;
+      <p>Đính kèm một file (PDF, Word, Excel…): file bị chặn lại để AI trên máy bạn tìm dữ liệu nhạy cảm, chỉ bản đã ẩn danh mới được gửi.</p></div>`;
     return;
   }
   box.innerHTML = "";
