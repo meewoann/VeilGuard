@@ -1,188 +1,271 @@
+<div align="center">
+
 # VeilGuard
 
-Gateway chặn tài liệu (PDF, Word, Excel, PowerPoint, văn bản) trước khi chúng tới các nền tảng AI. **AI chạy ngay trên máy** tự tìm dữ liệu nhạy cảm, thay bằng mã (`Nguyễn Văn Anh → [Customer_1]`, `001090012345 → [IdentityNumber_1]`), rồi chỉ gửi bản ẩn danh. Người dùng vẫn nhờ AI giải quyết được việc, còn dữ liệu thật không rời khỏi máy.
+**Mask sensitive data in your documents on your own device, before any AI sees them.**<br>
+AI in the browser finds names, ID numbers, health records and salaries, swaps them for codes like `[Customer_1]`,
+sends only the masked version, and puts the real values back into the answer.
 
-Repo kèm một giao diện chat để demo. Bản web chat với **AI thật qua proxy Cloudflare**, chỉ gửi bản đã ẩn danh (xem [Chat proxy](#chat-proxy)). Bản server Python (`?api=server`) và `?assistant=echo|local` dùng **AI giả lập**, không gọi dịch vụ nào.
+![JavaScript](https://img.shields.io/badge/JavaScript-no%20build-F7DF1E?logo=javascript&logoColor=black)
+![Transformers.js](https://img.shields.io/badge/Transformers.js-WebGPU%20%7C%20WASM-FFD21E?logo=huggingface&logoColor=black)
+![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20Functions-F38020?logo=cloudflare&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10%20baseline-3776AB?logo=python&logoColor=white)
+![Status](https://img.shields.io/badge/status-working%20demo-10B981)
 
-## Chạy
+<img src="docs/screenshots/review.png" alt="A loan contract held back for review: detected values highlighted on the left, the masked version the AI will get on the right" width="860">
 
-Cần Linux, Python 3.10, GPU NVIDIA khoảng 9 GB VRAM. Không có GPU vẫn chạy được, nhưng chỉ còn lớp rules.
+**Live:** <https://veilguard.pages.dev> · **Guide:** [docs/user-guide.pdf](docs/user-guide.pdf)
+
+</div>
+
+> **Status:** working demo. Detection, review, masking, chat through the proxy and the anonymize-only page all run on
+> <https://veilguard.pages.dev>. The chat needs an account from the team (there is no self sign-up); anonymizing a file does not.
+
+## Features
+
+- **Detection never leaves the device.** Three layers run in the browser: rules (ID, phone, email, tax code, bank account),
+  a Vietnamese NER model (names, addresses) and a small LLM fine-tuned for this job (health, income, anything that needs context).
+  Nothing is uploaded to be scanned.
+- **You check before anything is sent.** The original is highlighted, the right side shows exactly what the AI will get.
+  Click a value to unmask it, select text to mask more. Quick results show at once; the deep scan (LLM) adds to them when ready.
+- **Reversible codes.** The same value always gets the same code (`[Customer_1]`) within a chat. The AI's answer comes back with codes,
+  and **Show real data** fills the values back in, on the device. Click a masked word to ask about that exact person or number.
+- **Fails closed.** Unreadable scans, password-protected or broken files, and any detection error block the file.
+  Right before sending, every known real value is searched for in the outgoing message; one left means nothing is sent.
+- **Most office files.** PDF (scans too, with OCR on the device), Word, Excel, PowerPoint, images, text, CSV, JSON; up to 20 MB.
+  The masked version downloads as Word, PDF, Excel, CSV, text or Markdown.
+- **Chat with a real AI, or your own.** Masked text goes through a Cloudflare proxy to free models (OpenRouter, Gemini, Groq, Cerebras),
+  falling back from one to the next. Or bring your own API key: it is used once per message and never stored.
+- **Installable, works offline** after the first visit (the models stay in the browser cache). Vietnamese and English interface.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="33%"><a href="docs/screenshots/compare.png"><img src="docs/screenshots/compare.png" alt="Masked document next to the original; clicking a code puts it in the message box"></a></td>
+    <td width="33%"><a href="docs/screenshots/reveal.png"><img src="docs/screenshots/reveal.png" alt="An answer with codes and the Show real data button"></a></td>
+    <td width="33%"><a href="docs/screenshots/anonymize.png"><img src="docs/screenshots/anonymize.png" alt="Anonymize page with the masked document and the download button"></a></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Masked next to original, click to ask</sub></td>
+    <td align="center"><sub>The AI only sees codes</sub></td>
+    <td align="center"><sub>Anonymize only, then download</sub></td>
+  </tr>
+</table>
+
+All documents in the screenshots are fake (`backend/fixtures/`).
+
+## How it works
+
+<img src="docs/figures/architecture.png" alt="System architecture: browser, Cloudflare, third parties" width="100%">
+
+Everything that reads the document runs in the user's browser. Cloudflare serves the site and the model files, and its chat proxy
+only ever receives masked text. The proxy checks the login and the per-IP quota, never logs message bodies, and passes the text on to the AI.
+
+<img src="docs/figures/pipeline.png" alt="How a document is processed: read, detect with three layers, merge, review, mask, leak check" width="100%">
+
+More figures, for slides: [training data](docs/figures/dataset.png) · [how the models were built](docs/figures/models.png) ·
+[results](docs/figures/results.png) · [requirements and limits](docs/figures/requirements.png). Sources and how to re-render them: [docs/figures/](docs/figures/).
+
+### The models
+
+| Model | Download, once | Runs on | Finds |
+| --- | --- | --- | --- |
+| NER: `NlpHUST/ner-vietnamese-electra-base`, ONNX fp16 | 254 MB | GPU, or CPU (WASM) | names, addresses |
+| LLM: Qwen3-0.6B fine-tuned by us, 4-bit ONNX | 360 MB (q4) · 324 MB (q4f16) | GPU (WebGPU) | health, income, context |
+
+The LLM was distilled from Qwen3-4B on fake documents (5,699 written by the teacher, 6,000 generated forms), LoRA on one RTX 3060,
+two runs averaged, then quantized with our own 4-bit quantizer. How: [docs/step-6](docs/step-6-formats-progress-small-llm.md),
+[docs/step-8](docs/step-8-english-phoner.md), code in `backend/distill/`. The weights are not in git.
+
+### Results
+
+Measured in Chrome on an RTX 3060, against Qwen3-4B, the model the browser ran before.
+
+| | Qwen3-4B | **Ours** |
+| --- | --- | --- |
+| Download | 3,779 MB | **360 MB** |
+| Deep scan, 2-page contract | 28 s | **6.6 s** |
+| GPU memory | 6.8 GB | **1.3 GB** |
+| Recall / precision, own eval (23 docs) | 0.810 / 0.824 | **0.951 / 0.855** |
+| Recall / precision, held-out test (10 docs) | 0.941 / 0.870 | **0.941 / 0.857** |
+
+On [PhoNER_COVID19](https://github.com/VinAIResearch/PhoNER_COVID19) (150 news documents labeled by VinAI, never used for training)
+it finds 95% of names and 72% of diseases. The eval sets are small and written by the team; PhoNER is the independent check.
+Speed and memory were measured on v1, which has the same size as v2. Qwen3-4B quality was measured at 8-bit on the server.
+
+## Quick start
+
+**Use it:** open <https://veilguard.pages.dev>. The first visit downloads the models (~630 MB, a few minutes). A recent Chrome or Edge with a GPU runs the deep scan; without WebGPU you get the quick scan only.
+
+**Run the browser version locally** (Linux; the system Node is too old, so Node 22 goes into `.tools/`):
 
 ```bash
-make setup      # tạo .venv + cài thư viện (torch CUDA 13)
-make setup-gguf # tùy chọn: backend llama.cpp cho deep scan ~2,8 s (không có thì tự dùng hf-fast ~4 s)
-make models     # tải model một lần: NER tiếng Việt + Qwen3-4B (fp16 + GGUF Q8)
-make dev        # http://127.0.0.1:8000/chat (chat: Qwen trên máy trả lời; chat với AI thật: make web-serve)
-make serve      # cho người khác trong mạng truy cập: http://<IP máy>:8000
+make setup-web   # Node 22 + JS dev dependencies
+make web-serve   # http://127.0.0.1:8080, served like Pages (CSP headers included)
 ```
 
-Cấu hình qua biến môi trường, xem `.env.example`. Đáng chú ý:
-- `VEILGUARD_LLM_PROFILE=fast|hf-fast|baseline`: tốc độ lớp LLM (2,8 s / 4 s / 17 s cho 2 trang, recall như nhau). Xem `PERF_REPORT.md`.
-- `VEILGUARD_ASSISTANT=local`: AI giả lập dùng chính Qwen trên máy để trả lời thật trên bản ẩn danh.
-- `VEILGUARD_MODELS=off`: chạy không cần GPU (chỉ lớp rules).
-- `VEILGUARD_CORS_ORIGINS`: dùng khi host `frontend/` ở chỗ khác. Lúc đó sửa thẻ `<meta name="veilguard-api">` trong `index.html`.
+`make web` needs the model files in `frontend/models/`: the NER is exported by `backend/scripts/export_ner_onnx.py`,
+the LLM comes from `backend/distill/` (or a copy of `frontend/models/VeilGuard` from a deploy). For the chat, copy `.dev.vars.example` to `.dev.vars` and fill it in (see [Chat proxy](#chat-proxy)).
 
-## Bản trình duyệt: AI gì, nặng bao nhiêu
+**Run the Python baseline** (same pipeline on a server, Qwen3-4B, for benchmarks; Linux, Python 3.10, NVIDIA GPU with ~9 GB):
 
-| Model | Tải một lần | Chạy trên |
-|---|---|---|
-| NER tiếng Việt (ELECTRA) | 254 MB | CPU hoặc GPU |
-| Qwen3-0.6B fine-tune cho nhận diện PII | 359 MB (323 MB nếu GPU có f16) | WebGPU |
+```bash
+make setup       # .venv and libraries (torch CUDA 13)
+make setup-gguf  # optional: llama.cpp backend, deep scan ~2.8 s per 2 pages
+make models      # download the models once
+make dev         # http://127.0.0.1:8000/chat  (make serve: reachable on the network)
+make stop        # stop it
+```
 
-Tải từ chính site, lưu lại trên máy; mở lại mất khoảng 3 giây. Không có WebGPU thì chỉ chạy NER + rules và giao diện nói rõ.
-Cách train, số liệu so với Qwen3-4B và giới hạn: [docs/step-6](docs/step-6-formats-progress-small-llm.md).
+The server and the in-browser LLM do not fit in 12 GB of VRAM together: stop one before starting the other.
+
+## Requirements and limits
+
+| | Quick scan (rules + NER) | Deep scan (+ LLM) |
+| --- | --- | --- |
+| Browser | any current browser | WebGPU: Chrome, Edge, Safari 26, Firefox 141 on Windows |
+| Runs on | CPU, 4 threads | GPU; a built-in one is enough |
+| GPU memory | none | ≥ 1.5 GB |
+| RAM | ~2.5 GB used | ≥ 4 GB, 8 GB advised |
+| Download, once | 254 MB | ~630 MB |
+
+- Files: up to 20 MB, PDF up to 200 pages, 1 million characters. Old `.doc`/`.xls`/`.ppt`, password-protected files and unreadable scans are blocked.
+- The deep scan stops after 15 minutes (about 250 chunks) and keeps the quick result. Without WebGPU, health and income are not found.
+- Chat: 30 messages per hour per IP (120 with your own key), up to 24,000 characters sent and 2,048 tokens back.
+- OCR reads print, not handwriting, and can get Vietnamese accents wrong; the review always shows the original next to it.
+- An Excel cell that stores an ID as a number loses its leading zero, and the rule no longer recognizes it unless the cell is formatted `000…`.
+
+A rough compute budget (FLOP per page, why NPU TOPS do not matter here): [docs/figures/requirements.png](docs/figures/requirements.png).
 
 ## Chat proxy
 
-### Luồng dữ liệu
+The chat goes through Cloudflare Pages Functions (`functions/api/`, logic in `proxy/`). Providers are tried in the order of `CHAT_PROVIDERS`;
+one without a key is skipped, and one that fails, rate limits or times out hands over to the next.
 
-```
-Trên máy người dùng                                         Cloudflare                     Nhà cung cấp
-PDF / tin nhắn ─▶ NER + LLM + rules ─▶ bản ẩn danh ─▶ POST /api/chat ─▶ kiểm origin, mã, lượt ─▶ OpenRouter
-   ▲                                 [Customer_1]…         (Pages Function)      │ lỗi/429/timeout  ├▶ Gemini, Nemotron
-   └── khôi phục giá trị thật ◀── câu trả lời có mã ◀────── stream NDJSON ◀──────┘                  └▶ Groq, Cerebras
-```
+> [!WARNING]
+> **Nemotron** (NVIDIA's free model on OpenRouter) may use prompts for training, and **Gemini's free tier** lets Google use and review what is sent.
+> Use fake data for demos, or remove them from `CHAT_PROVIDERS`. The `openrouter` entry (Gemma) only goes to providers that do not collect data.
 
-- Nhận diện và khôi phục chỉ chạy trên máy. Proxy chỉ nhận bản đã thay bằng `[Label_N]`, không ghi nội dung; log chỉ có thời gian, nhà cung cấp, mã lỗi.
-- Trước khi gửi, gateway đối chiếu lại mọi giá trị thật đã biết; còn sót là chặn. Tài liệu chưa qua NER cũng bị chặn. Mục người dùng **tự bỏ che** trong hộp kiểm tra thì được gửi nguyên văn.
-- Chưa quét sâu (LLM chưa chạy) vẫn gửi được, kèm cảnh báo: bệnh án và thu nhập có thể chưa được che.
-- **`nemotron` (NVIDIA free trên OpenRouter) có thể dùng prompt để huấn luyện**; `openrouter` (Gemma) chỉ đi tới nơi cam kết không thu thập. Muốn chặt thì bỏ `nemotron` khỏi `CHAT_PROVIDERS`.
-- **Gói free của Gemini cho phép Google dùng nội dung gửi lên và có thể có người đọc.** Chỉ dùng dữ liệu giả khi demo, hoặc bỏ `gemini` khỏi `CHAT_PROVIDERS`.
+<details>
+<summary>Set it up once</summary>
 
-### Cài đặt một lần
-
-1. Tạo key (cần ít nhất một; bên nào không có key thì proxy tự bỏ qua):
-   - **OpenRouter:** https://openrouter.ai/settings/keys. Model miễn phí chỉ 50 lượt/ngày (1.000/ngày nếu đã nạp từ 10 USD), 20 lượt/phút, tính chung cả tài khoản.
-   - **Groq:** https://console.groq.com/keys → *Create API Key*.
-   - **Cerebras:** https://cloud.cerebras.ai → *API Keys*. Theo tài liệu ngày 2026-11-30 chỉ có gói thử 5 USD trong 30 ngày, không còn gói free vĩnh viễn.
-   - **Gemini:** https://aistudio.google.com/apikey → *Create API key*.
-2. Tạo database đếm lượt rồi chép `database_id` in ra vào `wrangler.toml` (chưa thay thì deploy lỗi):
+1. Create at least one key: [OpenRouter](https://openrouter.ai/settings/keys) (free models: 50 requests a day, 1,000 after a 10 USD top-up),
+   [Groq](https://console.groq.com/keys), [Cerebras](https://cloud.cerebras.ai) (a 30-day 5 USD trial as of 2026-11-30), [Gemini](https://aistudio.google.com/apikey).
+2. Create the database for accounts and counters, then put the printed `database_id` into `wrangler.toml`:
    ```bash
    export PATH=$PWD/.tools/node/bin:$PATH
    npx wrangler d1 create veilguard-chat
    ```
-3. Đặt secret (lệnh hỏi giá trị, không hiện ra màn hình), xong mới deploy:
+3. Set the secrets (each command asks for the value), then deploy:
    ```bash
-   npx wrangler pages secret put OPENROUTER_API_KEY --project-name veilguard
-   npx wrangler pages secret put GROQ_API_KEY     --project-name veilguard
-   npx wrangler pages secret put CEREBRAS_API_KEY --project-name veilguard
-   npx wrangler pages secret put GEMINI_API_KEY   --project-name veilguard
-   npx wrangler pages secret put DEMO_ACCESS_CODE --project-name veilguard
+   npx wrangler pages secret put OPENROUTER_API_KEY --project-name veilguard   # and GROQ_, CEREBRAS_, GEMINI_API_KEY
+   npx wrangler pages secret put DEMO_ACCESS_CODE   --project-name veilguard   # 12+ characters, hard to guess
    make deploy
    ```
-   `DEMO_ACCESS_CODE`: đặt chuỗi khó đoán, từ 12 ký tự. Đổi mã = chạy lại lệnh `secret put` rồi `make deploy`.
 
-Chạy trên máy: `cp .dev.vars.example .dev.vars`, điền key, mã và `ALLOW_LOCALHOST=1`, rồi `make web-serve`. `.dev.vars` không vào git.
+Locally: `cp .dev.vars.example .dev.vars`, fill in the keys, the code and `ALLOW_LOCALHOST=1`, then `make web-serve`. `.dev.vars` is not in git.
 
-### Đăng nhập
+</details>
 
-Chat với AI cần tài khoản (server kiểm tra ở mỗi tin nhắn); trang Ẩn danh thì không, vì không tốn token. Không có tự đăng ký: nút *Đăng ký* chỉ báo liên hệ dev team 3T.
+<details>
+<summary>Settings (<code>wrangler.toml</code> <code>[vars]</code>, then <code>make deploy</code>)</summary>
 
-- Tài khoản nằm trong bảng `users` của D1, lần chạy đầu được nạp từ `proxy/accounts.json` (chỉ có muối và mã băm, không có mật khẩu).
-- Thêm hoặc đổi mật khẩu: `node proxy/accounts.mjs <tên> <mật khẩu>` in ra lệnh `wrangler d1 execute …` để chạy trên D1 thật. Xoá: `DELETE FROM users WHERE username = '…'` (phiên của tài khoản đó hết hiệu lực ngay).
-- Phiên là cookie HttpOnly, 7 ngày; D1 chỉ giữ mã băm của cookie. Sai quá `BAD_CODES_PER_HOUR` lần mỗi giờ mỗi IP thì bị chặn.
-- Lịch sử chat trong trình duyệt tách theo tài khoản. `make dev` dùng cùng danh sách tài khoản, phiên nằm trong RAM. `backend/scripts/login_check.py` kiểm tra cả luồng.
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `CHAT_PROVIDERS` | `openrouter,gemini,nemotron,groq,cerebras` | order, or leave some out |
+| `REQUIRE_LOGIN` | `1` | the chat needs an account |
+| `REQUIRE_ACCESS_CODE` | `0` | also ask for `DEMO_ACCESS_CODE` (the `/dpo` stats page always does) |
+| `RATE_LIMIT_PER_HOUR` · `OWN_LIMIT_PER_HOUR` | `30` · `120` | messages per IP per hour, shared provider · own key |
+| `MAX_INPUT_CHARS` · `MAX_OUTPUT_TOKENS` | `24000` · `2048` | size limits |
+| `BAD_CODES_PER_HOUR` · `PROVIDER_TIMEOUT_MS` | `30` · `15000` | wrong logins or codes per IP, wait for the first token |
+| `GROQ_MODEL`, `GROQ_BASE_URL`, … | `proxy/config.js` | model and endpoint per provider (`OPENROUTER_`, `NEMOTRON_`, `CEREBRAS_`, `GEMINI_`) |
 
-### Cài đặt của người dùng
+</details>
 
-Nút cài đặt trên mọi trang; trang chat có thêm **AI**, **Riêng tư**, **Kiểm tra** (`frontend/settings.js`, kiểm bằng `settings_check.py`).
+### Sign-in
 
-- **API của tôi:** key của người dùng đi kèm từng tin nhắn qua proxy (`proxy/own.js`), dùng một lần, không lưu, không log. Chỉ gọi nhà cung cấp có sẵn trong danh sách hoặc địa chỉ https công khai, không theo redirect, lỗi thì báo chứ không chuyển sang bên khác. Vẫn cần đăng nhập; giới hạn riêng `OWN_LIMIT_PER_HOUR` (120).
-- **Luôn che các từ này:** che trong tài liệu và tin nhắn dù các lớp phát hiện có thấy hay không (`mask_words` ở Python và JS).
-- **Chỉ gửi khi đã quét sâu**, **lịch sử mất khi đóng tab**, ngôn ngữ và độ dài câu trả lời.
-- **Kiểm tra:** thử từng phần, không gọi AI.
+The chat needs an account, checked on every message; the anonymize page does not. There is no self sign-up.
 
-### Chỉnh
+- Accounts live in the D1 `users` table, seeded on the first run from `proxy/accounts.json` (salts and hashes only, no passwords).
+- Add an account or change a password: `node proxy/accounts.mjs <name> <password>` prints the `wrangler d1 execute …` command to run.
+  Remove one: `DELETE FROM users WHERE username = '…'` (its sessions end at once).
+- Sessions are HttpOnly cookies for 7 days; D1 keeps only a hash of the cookie. Chat history in the browser is kept per account.
+- `make dev` uses the same accounts, with sessions in memory. `backend/scripts/login_check.py` tests the whole flow.
 
-| Muốn đổi | Sửa trong `wrangler.toml` `[vars]`, rồi `make deploy` |
-|---|---|
-| Thứ tự / bỏ bớt nhà cung cấp | `CHAT_PROVIDERS = "openrouter,gemini,nemotron,groq,cerebras"` |
-| Chat có hỏi mã truy cập hay không | `REQUIRE_ACCESS_CODE` (`"0"` = mở cho mọi người, đang dùng; `"1"` = hỏi `DEMO_ACCESS_CODE`). Trang `/dpo` luôn cần mã |
-| Chat có cần đăng nhập hay không | `REQUIRE_LOGIN` (`"1"` = cần, đang dùng; `"0"` = không) |
-| Lượt mỗi IP mỗi giờ (cả lớp sau một NAT dùng chung) | `RATE_LIMIT_PER_HOUR` (30) |
-| Độ dài input / output | `MAX_INPUT_CHARS` (24000) · `MAX_OUTPUT_TOKENS` (2048) |
-| Model hoặc endpoint | `GROQ_MODEL`, `GROQ_BASE_URL` (tương tự `OPENROUTER_`, `NEMOTRON_`, `CEREBRAS_`, `GEMINI_`); mặc định ở `proxy/config.js` |
-| Số lần nhập sai mã mỗi giờ, thời gian chờ | `BAD_CODES_PER_HOUR` (30) · `PROVIDER_TIMEOUT_MS` (15000) |
+<details>
+<summary>User settings</summary>
 
-Số lần gửi khi chưa quét sâu: mở `/dpo`, nhập mã truy cập demo.
+The settings button is on every page; the chat adds **AI**, **Privacy** and **Check** (`frontend/settings.js`).
 
-### Kiểm thử
+- **My API:** the user's key travels with each message through the proxy (`proxy/own.js`), used once, never stored or logged. Only listed providers or a public https address; no redirects; an error is reported, never silently sent elsewhere.
+- **Always mask these words:** masked in documents and messages whether a layer finds them or not.
+- **Only send after a deep scan**, **forget history when the tab closes**, answer language and length.
+- **Check:** tries each part without calling an AI.
 
-| Lệnh | Nội dung | Key thật |
-|---|---|---|
-| `make test-proxy` | Proxy thật trong `wrangler pages dev`, nhà cung cấp giả: streaming, chuỗi dự phòng, sai mã/hết lượt/sai origin, log không có nội dung | Không |
-| `make test-leak` | Chrome thật, chặn `/api/chat`: không giá trị canary nào trong mọi request | Không |
-| `make web-serve` + `.dev.vars`, rồi chat tay | Key, model id và hạn mức của từng nhà cung cấp | **Cần** |
+</details>
 
-### Câu cho hướng dẫn A4
+<details>
+<summary>3-minute demo</summary>
 
-Hiện không hỏi mã (`REQUIRE_ACCESS_CODE = "0"`): in link https://veilguard.pages.dev/chat kèm tài khoản được cấp. Khi bật lại mã, dùng câu:
+Sample files with fake data are in `backend/fixtures/` (`make fixtures` builds them).
 
-> Mở https://veilguard.pages.dev/chat, gửi tin nhắn đầu tiên. Khi hiện ô **“Mã truy cập demo”**, nhập mã: `____________` (mã do người tổ chức điền; chỉ cần nhập một lần cho mỗi tab).
+1. **Held back and detected.** Drop `hop_dong_tin_dung.pdf` into the chat. The review opens: names and ID numbers are highlighted with the layer that found them.
+   A few seconds later the LLM adds the **health record and income**, which no regex would catch.
+2. **Why the AI layer.** Turn the LLM layer off: health and income turn red, marked as leaking, and the right side shows them in clear. Sending is locked until it is back on.
+3. **The user stays in control.** Click a value to unmask it, or select text to mask more.
+4. **Still useful.** Send the masked version and ask "Summarize the contract, any health risks for the borrower?". The AI only sees `[Customer_1]`, `[Health_1]`…; **Show real data** puts the values back on your device.
+5. **Verify.** **View data sent** shows the exact JSON that left, with the check that no real value is in it. Ask again with a real name typed in: it is masked too.
+   Try `scan_giay_xac_nhan.pdf` (a scan, read by OCR on the device) and `scan_khong_doc_duoc.pdf` (blocked: nothing readable).
 
-## Định dạng file
+</details>
 
-| | Định dạng |
-|---|---|
-| Đưa vào | PDF (kể cả bản scan) · ảnh `.png` `.jpg` `.webp` · Word `.docx` · Excel `.xlsx` · PowerPoint `.pptx` · `.txt` `.md` `.csv` `.tsv` `.json` `.log` `.xml` (UTF-8 hoặc UTF-16) · tối đa 20 MB |
-| Xuất ra (trang Ẩn danh) | `.docx` · `.pdf` · `.txt` · `.md`; file bảng thêm `.xlsx` · `.csv`. Mặc định là định dạng của file gốc |
-| Bị chặn | scan hoặc ảnh không đọc được chữ, file có mật khẩu, `.doc` `.xls` `.ppt` đời cũ, Office chỉ có ảnh, file hỏng, định dạng khác |
+## Testing
 
-- Word đọc cả đầu trang, chân trang, chú thích, nhận xét, hộp chữ. Excel đọc mọi sheet (kể cả sheet ẩn), ngày tháng đổi về `dd/mm/yyyy`.
-- Xuất Word từ Word **giữ định dạng gốc** (kiểu chữ, bảng, đầu trang) và bỏ metadata, nhận xét, chữ đã xoá, ảnh, liên kết, tên người sửa.
-  File tạo ra được đọc lại và so với bản đã che; không khớp thì tạo file Word mới chỉ có chữ, và giao diện nói rõ.
-- Xuất PDF và Excel là file mới dựng từ bản đã che, không giữ bố cục gốc. Tên file tải về không lấy tên file gốc (hay chứa tên người).
-- Giới hạn: ô Excel dạng số làm mất số 0 ở đầu (CCCD còn 11 số) thì rule không nhận ra, trừ khi ô có định dạng `000…`.
+| Command | What it checks | Needs |
+| --- | --- | --- |
+| `make test-fast` | Python pipeline, masking, leak guard | nothing |
+| `make test` | the same with the real models | GPU, dev server stopped |
+| `make test-web` | the browser pipeline gives exactly the Python output | `make setup-web` |
+| `make test-proxy` | proxy under `wrangler pages dev` with fake providers: streaming, fallback, quotas, no bodies in logs | `make setup-web` |
+| `make test-leak` | real Chrome: no canary value ever reaches `/api/chat` | `make setup-web` |
+| `backend/scripts/ui_smoke.py` | Chrome runs the whole demo end to end (`--no-gpu`, `--server`) | `make dev` running |
 
-## Kịch bản demo 3 phút
+Merging follows [CONTRIBUTING.md](CONTRIBUTING.md): a branch per change, tests and evals green, `git merge --no-ff`.
 
-File mẫu (dữ liệu giả) nằm ở `backend/fixtures/`. Chạy `make fixtures` nếu chưa có.
-
-1. **Chặn và tự nhận diện.** Kéo `hop_dong_tin_dung.pdf` vào khung chat. File bị chặn lại, cửa sổ kiểm tra mở ra ngay. Tên và CCCD đã được tô màu, kèm biểu tượng lớp đã phát hiện ra chúng: 🤖 NER · 📏 rule · 🔁 lan truyền. Vài giây sau, 🧠 LLM phân tích xong ngữ cảnh và **bệnh án, thu nhập** sáng lên. Đây là những thứ regex không bao giờ bắt được.
-2. **Vì sao cần AI.** Bấm tắt nút 🧠 LLM. Bệnh án và thu nhập chuyển sang đỏ, gắn nhãn **LỌT**, và cột "Bản AI sẽ nhận" hiện nguyên văn: đây là thứ sẽ bị gửi đi nếu không có lớp AI. Nút gửi bị khóa cho tới khi bật lại.
-3. **Người dùng vẫn kiểm soát.** Bấm vào một mục để bỏ che, hoặc bôi đen một đoạn để che thêm. Cột bên phải luôn là đúng văn bản AI sẽ nhận.
-4. **Vẫn nhờ AI được.** Bấm *Gửi bản đã ẩn danh*, rồi hỏi: "Tóm tắt hợp đồng, bên vay có rủi ro sức khỏe gì không?". AI chỉ thấy `[Customer_1]`, `[Health_1]`… Bấm 👁 để đổi các mã về giá trị thật, ngay trên máy bạn.
-   Khỏi gõ tay: bấm *Mở tài liệu* (trên chip file) hoặc *Tài liệu đã ẩn danh* để mở bản đã che cạnh bản gốc, rồi bấm vào từ đã ẩn ở cột nào cũng được. **Mã** của nó (không phải giá trị thật) vào ngay ô chat, bấm bao nhiêu lần cũng được. Các mã trong câu trả lời cũng bấm được. Sau khi tải lại trang cần đính kèm lại file.
-5. **Kiểm chứng.** Mở 🔍 *Payload gửi đi*: đúng JSON đã gửi ra ngoài, kèm kết quả đối chiếu "không có giá trị thật nào". Hỏi tiếp bằng tên thật, ví dụ "Nguyễn Văn Anh bị viêm gan B thì sao?": server vẫn tự che. Thử thêm `scan_giay_xac_nhan.pdf` (bản scan, đọc bằng OCR ngay trên máy) và `scan_khong_doc_duoc.pdf`: file bị chặn vì không đọc được nội dung.
-
-## Kiến trúc
+## Project layout
 
 ```
-PDF ─▶ trích text ─┬─▶ 🤖 NER tiếng Việt (tên, địa chỉ)         ~0,1 s  ┐
-                   ├─▶ 🧠 LLM Qwen3-4B (ngữ cảnh: bệnh án,        ~2,8 s  ├─▶ kiểm chứng ─▶ gộp ─▶ lan truyền ─▶ [Label_N]
-                   │      thu nhập, người thứ 2/3…)                       │   (chống bịa)         ("anh Anh")      │
-                   └─▶ 📏 Rules (CCCD, SĐT, email, STK, MST)      <1 ms   ┘                                        ▼
-                                          chốt chặn cuối: payload còn giá trị thật nào không? ─▶ AI giả lập (echo | local)
+frontend/                 plain HTML, CSS and JavaScript, no build step
+  index.html, chat.html, anonymize.html, login.html, dpo.html   one file per page
+  local/                  the in-browser engine
+    gateway.js            plans the hardware, runs the pipeline, masks and restores, fails closed
+    pipeline.js           rules, merge, propagation, LLM parsing: a 1:1 port of backend/app
+    worker.js, ner.js     models in a Web Worker (Transformers.js)
+    pdf.js, docs.js, ocr*.js, export.js   read PDF / Office / scans, write the masked file
+  settings.js, prefs.js, en.js   settings, language (English strings live in en.js)
+  sw.js, _headers         offline cache, CSP
+proxy/                    chat proxy logic: providers, quotas, login, own key
+functions/api/            Cloudflare Pages Functions that call proxy/
+backend/
+  app/                    FastAPI baseline: pdf, docs, ocr, rules, ai_ner, ai_llm, pii, mask, auth, main
+  distill/                how the small LLM was made: generate, train, average, quantize, evaluate
+  scripts/                benchmarks, evals, browser checks, ONNX export, the user guide
+  fixtures/, tests/
+docs/                     plan and daily steps (Vietnamese), figures, screenshots, user guide
+PERF_REPORT.md            speed experiments on the server and why
+wrangler.toml, Makefile, .env.example
 ```
 
-- `backend/app/`: `pdf` (trích text, fail closed) · `ai_ner`, `ai_llm`, `rules` (3 lớp phát hiện) · `pii` (gộp, lan truyền) · `mask` (vault `[Label_N]`, khôi phục, chốt chặn) · `assistant` (AI giả lập) · `main` (API).
-- `frontend/`: HTML/CSS/JS thuần, không cần build. Backend serve luôn, hoặc host riêng.
-- API: `POST /api/scan?mode=fast|deep` · `POST /api/preview` · `POST /api/chat` (stream NDJSON) · `GET /api/config`.
+## Security notes
 
-## Kết quả đo (3 tài liệu mẫu, `backend/scripts/eval_layers.py`)
+- Real values stay in the browser: in a per-chat vault in memory, and in `localStorage` for the chat history unless
+  **forget history when the tab closes** is on. Anyone with access to that browser profile can read them.
+- The proxy and the AI only receive placeholders. If the user unmasks a value in the review, it is sent as is: that is their choice.
+- The Python baseline also masks typed messages on the server and checks the payload once more before it leaves (HTTP 422 if a real value is left).
+  Its `logs/audit.jsonl` records labels, counts, layers and times, never values.
+- Models and runtime code come from the site itself and jsDelivr; no document data goes to either.
 
-```
-layers                 recall  prec   giây   Customer  Health  Income
-rules                    0.67  1.00    0.0      0.40    0.00    0.00
-fast: rules+ner+prop     0.87  0.96    0.1      1.00    0.00    0.00
-llm                      0.93  1.00   22.3      0.80    1.00    1.00
-deep: all + prop         1.00  0.97   22.5      1.00    1.00    1.00
-```
+---
 
-Không lớp nào đủ một mình: riêng LLM vẫn sót tên mà NER bắt được, riêng NER không thấy bệnh án. Bộ mẫu chỉ có 3 tài liệu, nên đây là kiểm chứng tính đúng, chưa phải số liệu thống kê.
-
-## Bảo đảm an toàn
-
-- Không gọi AI đám mây ở đâu cả. Model chạy offline (`HF_HUB_OFFLINE=1`).
-- **Fail closed:** scan không đọc được, PDF có mật khẩu, file hỏng, hoặc lỗi khi nhận diện → chặn file. LLM quá giờ → trả kết quả `fast` kèm cảnh báo, không bao giờ khai là `deep`.
-- Server tự che cả câu gõ tay, không tin client. Trước khi "gửi ra ngoài" còn một **chốt chặn** dò lại payload; nếu còn giá trị thật thì chặn tin nhắn (HTTP 422).
-- `logs/audit.jsonl` chỉ ghi nhãn, số lượng, lớp phát hiện và thời gian, không ghi giá trị.
-- Test: `make test` (75 test, có leak test cho mọi nhãn, cần GPU) · `make test-fast` (không cần GPU) · `backend/scripts/ui_smoke.py` (Chrome chạy hết kịch bản demo).
-
-## Giới hạn hiện tại
-
-- OCR (Tesseract, chạy trên máy) đọc chữ in, không đọc chữ viết tay; có thể sai dấu, nên giao diện luôn nhắc so với bản gốc. Chi tiết: `docs/step-7-ocr.md`.
-- Deep scan khoảng 2,8 giây cho mỗi 2 trang (profile `fast`). GPU chỉ xử lý một yêu cầu tại một thời điểm, nhiều người dùng cùng lúc sẽ phải xếp hàng.
-- Vault và lịch sử chat nằm trong RAM của một process: mất khi khởi động lại, chưa có TTL hay đăng nhập.
-- Lịch sử chat phía trình duyệt (kể cả bản có dữ liệu thật để bật 👁) lưu trong `localStorage` của chính máy người dùng.
-- Chưa có Dockerfile hay HTTPS. Xem phần "Deploy" trong `docs/README.md`.
+<sub>Plan, daily progress and measurements, in Vietnamese: [docs/README.md](docs/README.md) · [PERF_REPORT.md](PERF_REPORT.md)</sub>
