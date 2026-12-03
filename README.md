@@ -7,9 +7,16 @@ Names, ID numbers, health records and salaries become codes like `[Customer_1]`;
 and the real values come back in its answer.
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-no%20build-F7DF1E?logo=javascript&logoColor=black)
-![Transformers.js](https://img.shields.io/badge/Transformers.js-WebGPU%20%7C%20WASM-FFD21E?logo=huggingface&logoColor=black)
-![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages-F38020?logo=cloudflare&logoColor=white)
-![Status](https://img.shields.io/badge/status-working%20demo-10B981)
+![Python](https://img.shields.io/badge/Python-3.10-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Cloudflare Pages](https://img.shields.io/badge/Cloudflare-Pages%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)
+![Status](https://img.shields.io/badge/status-working%20demo-10B981)<br>
+![PyTorch](https://img.shields.io/badge/PyTorch-2.14-EE4C2C?logo=pytorch&logoColor=white)
+![Transformers](https://img.shields.io/badge/%F0%9F%A4%97%20Transformers-Python%20%2B%20JS-FFD21E)
+![PEFT](https://img.shields.io/badge/PEFT-LoRA-FFD21E?logo=huggingface&logoColor=black)
+![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-WebGPU%20%7C%20WASM-005CED?logo=onnx&logoColor=white)
+![llama.cpp](https://img.shields.io/badge/llama.cpp-GGUF-555555)
+![Tesseract](https://img.shields.io/badge/Tesseract-OCR-3C8DBC)
 
 <img src="docs/screenshots/review.png" alt="A loan contract held back for review: detected values highlighted on the left, the masked version the AI will get on the right" width="860">
 
