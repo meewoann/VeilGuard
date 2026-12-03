@@ -97,6 +97,19 @@ def main():
         done()
         b = ask("một")
         assert b["prefer"] == "gemini" and b["style"] == {"lang": "en", "length": "detailed"} and "own" not in b
+        # the picker next to the message box: the same choice as the AI tab, both ways
+        expect(p.locator("#modelPick")).to_be_visible()
+        expect(p.locator("#modelPick")).to_have_value("gemini")
+        expect(p.locator("#modelPick option")).to_have_count(4)
+        p.select_option("#modelPick", "openrouter")
+        assert ask("hai")["prefer"] == "openrouter"
+        tab("ai")
+        expect(p.locator("#provider")).to_have_value("openrouter")
+        done()
+        p.select_option("#modelPick", "own")  # no key on this tab any more: the AI tab opens to set it up
+        expect(p.locator("#panel-ai")).to_be_visible()
+        expect(p.locator("#ownBox")).to_be_visible()
+        done()
         tab("ai")
         p.select_option("#provider", "own")
         p.select_option("#ownPreset", "groq")
