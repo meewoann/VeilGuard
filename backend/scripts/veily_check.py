@@ -55,6 +55,26 @@ def main():
 
         expect(page.locator("html")).to_have_attribute("lang", "en")
         state("IDLE")
+        # Sample the real CSS timeline: readable lift, matching shadow and a seamless loop.
+        motion = page.evaluate("""() => {
+          const body = document.querySelector('.veily-float'), shadow = document.getElementById('veily-shadow');
+          const a = body.getAnimations()[0], b = shadow.getAnimations()[0];
+          a.pause(); b.pause();
+          const samples = [0, .25, .5, .75, .9999, 1].map(phase => {
+            a.currentTime = b.currentTime = phase * a.effect.getTiming().duration;
+            return {y: new DOMMatrix(getComputedStyle(body).transform).f,
+              shadow: new DOMMatrix(getComputedStyle(shadow).transform).a,
+              opacity: Number(getComputedStyle(shadow).opacity)};
+          });
+          a.currentTime = b.currentTime = 0;
+          a.play(); b.play();
+          return samples;
+        }""")
+        assert motion[0]["y"] - motion[2]["y"] >= 5
+        assert motion[2]["y"] < motion[1]["y"] < motion[0]["y"]
+        assert motion[2]["shadow"] < motion[0]["shadow"] and motion[2]["opacity"] < motion[0]["opacity"]
+        assert abs(motion[-2]["y"] - motion[0]["y"]) < .01
+        assert motion[-1] == motion[0]
         page.clock.run_for(2800)
         expect(mascot).to_have_attribute("data-blink", "")
         page.clock.run_for(140)

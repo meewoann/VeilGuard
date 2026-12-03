@@ -92,11 +92,19 @@
 .veily[data-state="SUCCESS"] #veily-right-leg { transform: rotate(-8deg); }
 .veily[data-state="ERROR"] .veily-body { transform: rotate(5deg); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="off"]) .veily-float { animation: veily-breathe 4s ease-in-out infinite; }
+  :root:not([data-motion="off"]) .veily-float { animation: veily-breathe 3.2s ease-in-out infinite; will-change: transform; }
+  :root:not([data-motion="off"]) #veily-shadow { animation: veily-shadow 3.2s ease-in-out infinite; }
   :root:not([data-motion="off"]) .veily[data-state="LOADING"] .veily-float { animation: veily-wait 1.3s ease-in-out infinite; }
   :root:not([data-motion="off"]) .veily[data-state="ERROR"] .veily-float { animation: veily-shake 400ms ease-out 1; }
 }
-@keyframes veily-breathe { 50% { transform: translateY(-3px); } }
+@keyframes veily-breathe {
+  0%, 100% { transform: translateY(0) rotate(-.4deg); }
+  50% { transform: translateY(-6px) rotate(.4deg); }
+}
+@keyframes veily-shadow {
+  0%, 100% { transform: scaleX(1); opacity: 1; }
+  50% { transform: scaleX(.92); opacity: .7; }
+}
 @keyframes veily-wait { 25% { transform: rotate(-2deg); } 75% { transform: rotate(2deg); } }
 @keyframes veily-shake { 25% { transform: translateX(-3px); } 65% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { .veily *, .login-page .btn { animation: none !important; transition: none !important; } }
