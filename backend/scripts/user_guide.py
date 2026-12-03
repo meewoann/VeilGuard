@@ -26,7 +26,7 @@ BOX = """([sel, n, pad]) => {
     left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + 2 * pad}px;height:${r.height + 2 * pad}px`;
   if (n) d.innerHTML = `<b style="all:initial;position:absolute;top:-17px;left:-17px;width:32px;height:32px;border-radius:50%;background:#e11d48;
     color:#fff;font:700 18px/32px sans-serif;text-align:center">${n}</b>`;
-  (el.closest('dialog[open]') || document.body).append(d);  // a modal dialog sits above any z-index
+  (el.closest('dialog[open], :popover-open') || document.body).append(d);  // dialogs and popovers sit above any z-index
 }"""
 
 SELECT = """(word) => {  // what a user does with the mouse: select a phrase in the original, let go
@@ -56,8 +56,11 @@ T = {
         "ask": "Tóm tắt hợp đồng này giúp tôi", "follow": "có rủi ro gì không?",
         "intro": "Che tên, CCCD, số điện thoại, tài khoản, bệnh án… trong tài liệu <b>ngay trên máy bạn</b>, rồi mới gửi bản đã che cho AI. "
                  "Chỗ khoanh <i>đỏ</i> là chỗ cần bấm.",
-        "foot": "<b>Lần đầu mở</b>, trình duyệt tải AI về máy (vài phút), lần sau mở nhanh. Dùng Chrome hoặc Edge bản mới. "
-                "<b>Nếu bị chặn</b> (scan quá mờ, file có mật khẩu…), VeilGuard không gửi gì cả: hãy dùng file rõ hơn.",
+        "dl_title": "Lần đầu dùng: tải AI về máy",
+        "dl": "VeilGuard chạy AI <b>ngay trong trình duyệt</b>, nên lần đầu mở trang nó tự tải model về máy (vài phút). "
+              "Theo dõi ở ô trạng thái góc dưới bên trái <i>(1)</i>: <b>Đang tải AI …%</b>, tới <b>Sẵn sàng</b> là xong; lần sau mở lại không phải tải nữa. "
+              "Trong lúc tải vẫn gửi file được: có kết quả quét nhanh trước, quét sâu chạy khi AI tải xong. Nên dùng Chrome hoặc Edge bản mới, máy có GPU chạy nhanh hơn.",
+        "foot": "<b>Nếu bị chặn</b> (scan quá mờ, file có mật khẩu…), VeilGuard không gửi gì cả: hãy dùng file rõ hơn.",
         "steps": [
             ("Đăng nhập", "Mở <b>veilguard.pages.dev</b>, nhập tài khoản được cấp <i>(1)</i>. Chưa có thì bấm xin cấp tài khoản."),
             ("Gửi file", "Vào <b>Ẩn danh với chatbot</b>, bấm <b>kẹp giấy</b> <i>(1)</i> hoặc kéo thả file: PDF, Word, Excel, PowerPoint, ảnh, scan…"),
@@ -75,8 +78,11 @@ T = {
         "ask": "Summarize this contract for me", "follow": "any risks?",
         "intro": "Masks names, ID numbers, phone numbers, bank accounts, health records… in your documents <b>on your own device</b>, "
                  "and only then sends the masked version to the AI. Click where it is circled in <i>red</i>.",
-        "foot": "<b>The first time</b>, the browser downloads the AI to your device (a few minutes); after that it opens fast. Use a recent Chrome or Edge. "
-                "<b>If a file is blocked</b> (scan too blurry, password protected…), VeilGuard sends nothing: try a clearer file.",
+        "dl_title": "First time: download the AI to your device",
+        "dl": "VeilGuard runs its AI <b>inside your browser</b>, so the first time you open it, it downloads the models to your device (a few minutes). "
+              "Watch the status box at the bottom left <i>(1)</i>: <b>Loading AI …%</b>, then <b>Ready</b> means done; it is not downloaded again next time. "
+              "You can attach a file while it loads: the quick scan shows first, the deep scan runs once the AI is in. Use a recent Chrome or Edge; a GPU makes it faster.",
+        "foot": "<b>If a file is blocked</b> (scan too blurry, password protected…), VeilGuard sends nothing: try a clearer file.",
         "steps": [
             ("Log in", "Open <b>veilguard.pages.dev</b> and enter the account you were given <i>(1)</i>. No account? Click Request access."),
             ("Attach a file", "Choose <b>Anonymize with a chatbot</b>, click the <b>paperclip</b> <i>(1)</i> or drop a file: PDF, Word, Excel, PowerPoint, photos, scans…"),
@@ -102,7 +108,7 @@ def main():
     imgs = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disable-gpu"])
-        ctx = browser.new_context(viewport={"width": 1024, "height": 760}, device_scale_factor=2)
+        ctx = browser.new_context(viewport={"width": 1024, "height": 660}, device_scale_factor=2)
         ctx.add_init_script("try { localStorage.setItem('veilguard-gpu-guide-hide', '1');"
                             f" localStorage.setItem('veilguard.prefs', JSON.stringify({{lang: '{LANG}'}})); }} catch {{}}")
         me = {"required": True, "username": None}  # logged out for the login page, then "ban"
@@ -154,7 +160,12 @@ def main():
         page.click("#closeDoc")
         imgs.append(shot(page, "7-reveal", [(".msg.ai:last-of-type .reveal", "1", 6)]))
 
-        page.goto(f"{SITE}/chat")  # the AI settings exist in the browser build only (the public one)
+        page.goto(f"{SITE}/chat")  # model download and AI settings exist in the browser build only (the public one)
+        pill = page.locator("#statusPill")
+        expect(pill).to_contain_text(re.compile(r"\d+%"), timeout=60_000)  # the models start downloading by themselves
+        box = pill.bounding_box()
+        dl = shot(page, "0-download", [("#statusPill", "1", 4)],
+                  clip={"x": 0, "y": box["y"] - 150, "width": page.locator("#sidebar").bounding_box()["width"], "height": box["height"] + 164})
         page.select_option("#modelPick", "own")
         expect(page.locator("#ownBox")).to_be_visible()
         page.select_option("#ownPreset", index=1)
@@ -174,24 +185,29 @@ def main():
                         for i, ((t, d), b) in enumerate(zip(T["steps"], imgs), 1))
         doc = ctx.new_page()
         doc.set_content(f"""<!DOCTYPE html><html lang="{LANG}"><meta charset="utf-8"><style>
-          @page {{ size: A4; margin: 9mm 10mm 8mm; }}
+          @page {{ size: A4; margin: 7mm 9mm 6mm; }}
           body {{ font: 9pt/1.38 "Be Vietnam Pro", "Segoe UI", Arial, sans-serif; color: #173c50; margin: 0; }}
-          header {{ background: linear-gradient(120deg, #dff1f4, #e3edfb); border-radius: 14px; padding: 10px 16px; }}
+          header {{ background: linear-gradient(120deg, #dff1f4, #e3edfb); border-radius: 14px; padding: 7px 14px; }}
           h1 {{ font-size: 18pt; margin: 0; color: #0b6577; letter-spacing: -.02em; }}
           header p {{ margin: 3px 0 0; color: #4f5a61; }}
-          main {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }}
-          section {{ background: #f3f8f8; border: 1px solid #d5e8ec; border-radius: 12px; padding: 8px 9px 9px; }}
+          main {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }}
+          section {{ background: #f3f8f8; border: 1px solid #d5e8ec; border-radius: 12px; padding: 6px 8px 7px; }}
           h2 {{ font-size: 10.5pt; margin: 0 0 3px; display: flex; align-items: center; gap: 6px; color: #173c50; }}
           h2 span {{ background: #0b6577; color: #fff; border-radius: 50%; width: 19px; height: 19px; font-size: 9pt; flex: none;
                      display: inline-flex; align-items: center; justify-content: center; }}
-          section p {{ margin: 0 0 5px; min-height: 3.9em; }}
+          section p {{ margin: 0 0 4px; }}
+          .dl {{ display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; margin-top: 6px; background: #e3edfb; border-color: #c9dbf5; }}
+          .dl p {{ min-height: 0; margin: 0; }}
+          .dl img {{ height: 30mm; width: auto; }}
           i {{ color: #e11d48; font-style: normal; font-weight: 700; }}
           code {{ background: #d9eafb; border-radius: 4px; padding: 0 3px; font-size: 8pt; }}
           img {{ width: 100%; border: 1px solid #cfe1e6; border-radius: 8px; background: #fff; }}
-          footer {{ margin-top: 8px; padding: 7px 14px; background: #e3edfb; border-radius: 12px; }}
+          footer {{ margin-top: 6px; padding: 5px 14px; background: #e3edfb; border-radius: 12px; }}
           footer p {{ margin: 1px 0; }}
         </style>
         <header><h1>{T["title"]}</h1><p>{T["intro"]}</p></header>
+        <section class="dl"><div><h2><span>0</span>{T["dl_title"]}</h2><p>{T["dl"]}</p></div>
+          <img src="data:image/png;base64,{dl}"></section>
         <main>{steps}</main>
         <footer>
           <p>{T["foot"]}</p>
