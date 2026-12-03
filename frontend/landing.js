@@ -59,29 +59,21 @@ document.addEventListener("langchange", ({ detail }) => {
   for (const v of values) v.el.textContent = v[lang][Number(v.el.classList.contains("token"))];  // the frame stays at the step it is at
 });
 
-// headline: the kinds of data from the list further down, one after another (letters out, next word's letters in)
+// headline: the kinds of data from the list further down, typed one after another and deleted like with backspace
 const swap = document.querySelector(".swap");
+const typed = swap.firstChild;  // the text node; the caret span comes after it
 const kinds = [...document.querySelectorAll(".labels li")].map((li) => ({ vi: li.textContent, en: li.dataset.en }));
 const inSentence = (s) => (/^.\p{Ll}/u.test(s) ? s[0].toLocaleLowerCase() + s.slice(1) : s);  // "Số điện thoại" -> "số điện thoại", CCCD stays
 let kind = Math.max(0, kinds.findIndex((x) => x.vi === "CCCD"));
-function drawKind() {
-  let i = 0;
-  const words = inSentence(kinds[kind][lang]).split(" ").map((w) => {
-    const word = document.createElement("span");
-    word.className = "w";  // a line may break between words, never inside one
-    for (const c of w) {
-      const ch = word.appendChild(document.createElement("span"));
-      ch.className = "ch"; ch.textContent = c; ch.style.setProperty("--i", i++);
-    }
-    return word;
-  });
-  words.at(-1).append(".");  // the full stop stays with the last word
-  swap.replaceChildren(...words.flatMap((w, j) => (j ? [" ", w] : [w])));
-  swap.classList.remove("out");
+const word = () => [...`${inSentence(kinds[kind][lang])}.`];  // by character, so a letter with its accent is one step
+let shown = word().length, deleting = false, timer = null;
+function tick() {
+  const w = word();
+  if (!deleting && shown < w.length) shown++;
+  else if (!deleting) { deleting = true; return (timer = setTimeout(tick, 1700)); }  // hold the whole word
+  else if (shown > 0) shown--;
+  else { deleting = false; kind = (kind + 1) % kinds.length; return (timer = setTimeout(tick, 350)); }
+  typed.data = w.slice(0, shown).join("");
+  timer = setTimeout(tick, deleting ? 40 : 75 + Math.random() * 50);  // uneven, like a person typing
 }
-drawKind();
-document.addEventListener("langchange", drawKind);
-if (!still) setInterval(() => {
-  swap.classList.add("out");
-  setTimeout(() => { kind = (kind + 1) % kinds.length; drawKind(); }, 300 + swap.querySelectorAll(".ch").length * 18);
-}, 2800);
+document.addEventListener("langchange", () => { shown = word().length; deleting = false; typed.data = word().join(""); clearTimeout(timer); if (!still) timer = setTimeout(tick, 1700); });

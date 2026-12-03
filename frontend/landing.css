@@ -90,9 +90,9 @@ body::before { position: fixed; inset: 0; filter: blur(48px); opacity: .9;
               radial-gradient(26% 30% at 80% 75%, var(--bank), transparent 70%), radial-gradient(22% 26% at 35% 80%, var(--income), transparent 70%); }
 .hero::after { inset: 0; opacity: .5; background: radial-gradient(circle, var(--line) 1px, transparent 1.5px) 0 0 / 22px 22px;
   mask-image: radial-gradient(70% 60% at 50% 45%, #000 20%, transparent 75%); }
-/* the kinds of data, one after another: the letters of one fade away, the next one's come in */
+/* the kinds of data, typed and deleted one after another */
 .swapline { display: block; color: var(--accent); }
-.swap .w { display: inline-block; } .swap .ch { display: inline-block; }
+.caret { display: inline-block; width: .07em; height: .9em; margin-left: .06em; vertical-align: -.08em; background: currentColor; }
 .paper { position: relative; overflow: hidden; }
 .paper::after { content: ""; position: absolute; inset: 0 0 auto; height: 3.2em; pointer-events: none; opacity: 0;
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 22%, transparent) 85%, var(--accent) 100%); }
@@ -101,8 +101,7 @@ body::before { position: fixed; inset: 0; filter: blur(48px); opacity: .9;
   body::before { animation: drift 26s ease-in-out infinite alternate; }
   .hero > div > *, .demo { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
   .hero .lead { animation-delay: .12s; } .hero .cta { animation-delay: .24s; } .demo { animation-delay: .36s; }
-  .swap .ch { animation: letter-in .45s calc(var(--i) * 28ms) cubic-bezier(.2, .7, .2, 1) both; }
-  .swap.out .ch { animation: letter-out .3s calc(var(--i) * 18ms) ease-in both; }
+  .caret { animation: blink 1s steps(1) infinite; }
   .paper.scanning::after { animation: scan var(--scan, 1.4s) linear; }
   .btn { transition: transform .15s, background-color .15s; } .btn:hover { transform: translateY(-2px); }
   .labels li { transition: transform .15s, border-color .15s; } .labels li:hover { transform: translateY(-2px); border-color: var(--accent); }
@@ -111,7 +110,7 @@ body::before { position: fixed; inset: 0; filter: blur(48px); opacity: .9;
   }
 }
 @keyframes drift { 50% { transform: translate(3%, -4%) rotate(4deg) scale(1.06); } to { transform: translate(-4%, 3%) rotate(-3deg) scale(.97); } }
-@keyframes letter-in { from { opacity: 0; transform: translateY(.45em); filter: blur(6px); } }
-@keyframes letter-out { to { opacity: 0; transform: translateY(-.35em); filter: blur(6px); } }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .caret { display: none; } } :root[data-motion="off"] .caret { display: none; }  /* the word stays still: no cursor */
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @keyframes scan { 0% { opacity: 1; transform: translateY(var(--y0)); } 85% { opacity: 1; transform: translateY(var(--y1)); } to { opacity: 0; transform: translateY(var(--y1)); } }
