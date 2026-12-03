@@ -17,7 +17,7 @@ setup:      ## create .venv + install backend deps (no ensurepip/sudo here, so p
 	test -x $(PY) || python3 -m venv --without-pip .venv
 	test -x .venv/bin/pip || (python3 -m pip download -q --no-deps -d $(PIPWHL) pip && \
 		$(PY) $(PIPWHL)/pip-*.whl/pip install -q --no-index $(PIPWHL)/pip-*.whl)
-	.venv/bin/pip install -q -r backend/requirements.txt
+	.venv/bin/pip install -q -r requirements.txt
 
 setup-gguf: ## optional fast LLM backend (llama.cpp + CUDA 12 runtime from pip)
 	.venv/bin/pip install -q -r backend/requirements-gguf.txt
