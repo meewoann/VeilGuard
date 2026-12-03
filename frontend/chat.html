@@ -74,6 +74,7 @@
         <input type="file" id="fileInput" accept=".pdf,.docx,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.txt,.md,.csv,.tsv,.json,.log,.xml" hidden>
         <textarea id="input" rows="1" placeholder="Nhắn cho AI…" title="Enter để gửi, Shift+Enter xuống dòng"
                   aria-label="Tin nhắn"></textarea>
+        <select id="modelPick" class="model-pick" data-pref="provider" aria-label="Chọn model AI" title="Chọn model AI" hidden></select>
         <button type="submit" id="sendBtn" class="send-btn" aria-label="Gửi"><svg class="ic" aria-hidden="true"><use href="#send-horizontal"/></svg></button>
       </div>
       <span id="tokenSay" class="sr-only" role="status"></span>

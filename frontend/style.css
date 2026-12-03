@@ -149,6 +149,10 @@ a { color: var(--accent); text-decoration: none; }
   max-height: 200px; outline: none; }
 .send-btn { border: 0; background: var(--accent); color: var(--accent-fg); width: 36px; height: 36px; border-radius: 50%; }
 .send-btn:disabled { opacity: .4; cursor: not-allowed; }
+.model-pick { align-self: center; field-sizing: content; max-width: 20em; min-width: 0; border: 1px solid var(--line); border-radius: 999px; background: var(--bg-soft);
+  color: var(--fg); font: inherit; font-size: .8rem; padding: 5px 8px; text-overflow: ellipsis; cursor: pointer; }
+.model-pick:hover { border-color: var(--accent); }
+@media (max-width: 480px) { .model-pick { max-width: 7.5em; } }
 .composer-note { font-size: .75rem; color: var(--muted); text-align: center; margin: 6px 0 0; }
 .attach-chip { margin-bottom: 6px; }
 .attach-chip .file-chip { flex-wrap: wrap; }

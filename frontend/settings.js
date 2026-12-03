@@ -59,13 +59,18 @@
   let me = null;
   const fetchMe = async () => { try { const r = await fetch("api/me"); return r.ok ? await r.json() : null; } catch { return null; } };
 
-  function fillProviders() {
-    const select = $("#provider"), now = VG.prefs.provider;
+  /** The same choice in two places: the AI tab and the picker next to the message box. */
+  function fillChoices(select) {
+    const now = VG.prefs.provider;
     const list = [["auto", "Tự động"], ...(me?.providers ?? []).filter((p) => p.id !== "dev").map((p) => [p.id, `${p.name} (${p.model.split("/").pop().replace(/:free$/, "")})`]), ["own", "API của tôi"]];
     if (!list.some(([id]) => id === now)) list.splice(1, 0, [now, now]);  // chosen before, not offered now
     select.replaceChildren(...list.map(([id, name]) => new Option(name, id)));
     select.value = now;
-    $("#ownBox").hidden = now !== "own";
+  }
+  function fillProviders() {
+    fillChoices($("#provider"));
+    fillChoices($("#modelPick"));
+    $("#ownBox").hidden = VG.prefs.provider !== "own";
     $("#left").textContent = me?.left != null ? `${me.left}/${me.limit}` : "không rõ";
   }
   function fillOwn() {
@@ -93,6 +98,14 @@
     : ["ok", `Kết nối được ${r.name}, model ${c.model} sẵn sàng.`];
 
   if (chat) {
+    const pick = $("#modelPick");
+    pick.hidden = new URLSearchParams(location.search).get("assistant") === "echo";  // the stand-in AI answers whatever is picked
+    fillChoices(pick);
+    fetchMe().then((m) => { me = m; fillChoices(pick); });
+    // the user's own API, not set up yet: straight to where it is set up
+    pick.addEventListener("change", () => {  // runs before the document's listener saves the choice: save it first, the tab shows it
+      if (pick.value === "own" && ownProblem(own.load())) { VG.set("provider", "own"); VG.openSettings("ai"); }
+    });
     VG.tabs.push({ id: "ai", vi: "AI", en: "AI", html: `
       ${row("Nhà cung cấp", "Provider", `<select id="provider" data-pref="provider" aria-label="Nhà cung cấp"></select>`)}
       <div id="ownBox" class="own" hidden>
