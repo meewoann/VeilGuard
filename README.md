@@ -18,7 +18,7 @@ and the real values come back in its answer.
 ![llama.cpp](https://img.shields.io/badge/llama.cpp-GGUF-555555)
 ![Tesseract](https://img.shields.io/badge/Tesseract-OCR-3C8DBC)
 
-<img src="docs/screenshots/review.png" alt="A loan contract held back for review: detected values highlighted on the left, the masked version the AI will get on the right" width="860">
+<img src="frontend/assets/og-shield.jpg" alt="VeilGuard: redact sensitive information before sharing with AI" width="860">
 
 **Try it:** <https://veilguard.pages.dev> · **One-page guide:** [docs/user-guide.pdf](docs/user-guide.pdf)
 
