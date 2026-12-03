@@ -2,7 +2,7 @@
 <!-- Figure 4 of 5: how the two in-browser models were built (data: figure 3, metrics: figure 5). 1920x1080, rendered at 2x by
      .venv/bin/python docs/figures/render.py
      Facts: backend/distill/ (gen.py, gen_en.py, forms.py, train.py, average.py, quant.py, export_onnx.py), backend/scripts/export_ner_onnx.py,
-     docs/step-6 and step-8; sizes measured on frontend/models (LLM v2 q4 360 MiB, NER fp16 254 MiB). -->
+     docs/step-6 and step-8, train.py dataset() for preprocessing; sizes measured on frontend/models (LLM v2 q4 360 MiB, NER fp16 254 MiB). -->
 <html lang="en">
 <meta charset="utf-8">
 <title>How the in-browser models were built</title>
@@ -37,6 +37,11 @@
   svg.ic text { stroke: none; fill: currentColor; font: 700 3.9px BVP, sans-serif; text-anchor: middle; }
   .tall svg.ic { width: 80px; height: 80px; margin-bottom: 8px; }
   #wires { position: absolute; inset: 0; pointer-events: none; }
+  .pre .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; margin-top: 14px; }
+  .pre .grid > div { background: #f6f5fe; border-radius: 12px; padding: 12px 14px; }
+  .pre h3 { margin: 0 0 4px; font-size: 22px; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+  .pre h3 i { font-style: normal; width: 30px; height: 30px; border-radius: 50%; background: var(--ind); color: #fff; font-size: 17px; display: grid; place-items: center; }
+  .pre p { margin: 0; font-size: 18.5px; line-height: 1.4; }
 </style>
 <body>
 <svg width="0" height="0" style="position:absolute">
@@ -61,21 +66,19 @@
 <div class="band ner"></div>
 <div class="tab n">NER · Pretrained</div>
 
-<div class="box" style="left:36px; top:272px; width:320px; height:210px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#db"/></svg><h2 style="margin-top:20px">Synthetic PII</h2></div>
-  <ul style="margin-top:4px"><li>names, IDs, diseases, salaries, addresses</li><li>no real people</li></ul></div>
+<div class="box tall" style="left:36px; top:335px; width:262px; height:330px">
+  <svg class="ic" viewBox="0 0 24 24"><use href="#db"/></svg>
+  <h2>Generated<br>data</h2>
+  <ul><li><span class="pill">5,699</span> docs</li><li><span class="pill">5,993</span> forms</li><li>see the data figure</li></ul></div>
 
-<div class="box" style="left:385px; top:268px; width:292px; height:218px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>Teacher<br><span class="pill">Qwen3-4B</span></h2></div>
-  <ul style="margin-top:4px"><li>synthetic documents</li><li>VI / EN / mixed</li><li>on local GPU</li></ul></div>
-
-<div class="box" style="left:705px; top:272px; width:282px; height:210px">
-  <div class="row" style="gap:10px"><svg class="ic" viewBox="0 0 24 24" style="width:56px;height:56px"><use href="#funnel"/></svg><h2 style="margin-top:10px">Quality filtering</h2></div>
-  <ul style="margin-top:6px"><li>reject missing or invented values</li><li><span class="pill">5,699</span> docs</li></ul></div>
-
-<div class="box g" style="left:36px; top:530px; width:430px; height:185px">
-  <div class="row"><svg class="ic g" viewBox="0 0 24 24"><use href="#db"/></svg><div><h2 style="margin-top:4px">Generated forms</h2>
-  <ul style="margin-top:6px; padding-left:22px"><li>tables, CSV, chats</li><li>no-PII documents</li><li><span class="pill g">~6,000</span> exact labels</li></ul></div></div></div>
+<div class="box pre" style="left:336px; top:262px; width:676px; height:470px">
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:60px;height:60px"><use href="#funnel"/></svg><h2>Preprocessing<br><span class="pill">→ 14,004 examples</span></h2></div>
+  <div class="grid">
+    <div><h3><i>1</i>Clean labels</h3><p>keep values found word for word · add salaries a regex finds · drop a value inside a longer one</p></div>
+    <div><h3><i>2</i>Drop</h3><p>longer than one browser chunk (2,300 chars) · any doc holding a name from the eval sets</p></div>
+    <div><h3><i>3</i>Augment +20%</h3><p>two docs in one chunk · chunks cut mid-document, as the browser cuts them</p></div>
+    <div><h3><i>4</i>Format</h3><p>the browser's exact prompt → “Label: text” lines, or KHÔNG · ≤ 1,900 tokens, loss on the answer only</p></div>
+  </div></div>
 
 <div class="box tall" style="left:1048px; top:335px; width:282px; height:330px">
   <svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg>
@@ -111,10 +114,8 @@
 <svg id="wires" width="1920" height="1080">
   <defs><marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto"><path d="M1,1 L10,6 L1,11" fill="none" stroke="#2b2e4a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
   <g fill="none" stroke="#2b2e4a" stroke-width="3.5" stroke-linejoin="round" marker-end="url(#ah)">
-    <path d="M356,376 H380"/>
-    <path d="M677,376 H700"/>
-    <path d="M987,376 H1007 Q1015,376 1015,384 V492 Q1015,500 1023,500 H1043" marker-end="none"/>
-    <path d="M466,622 H1007 Q1015,622 1015,614 V508 Q1015,500 1023,500 H1043"/>
+    <path d="M298,500 H331"/>
+    <path d="M1012,500 H1043"/>
     <path d="M1330,500 H1360"/>
     <path d="M1605,500 H1635"/>
     <path d="M453,951 H500"/>
