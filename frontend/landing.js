@@ -16,9 +16,29 @@ function show(sent) {
     el.classList.toggle("token", sent);
   };
   timers = values.map((v, i) => setTimeout(swap, sent ? i * STEP_MS : 0, v));
+  if (sent && STEP_MS) scan();
   // "this is everything that is sent" only once every value has been replaced
   timers.push(setTimeout(() => demo.classList.toggle("sent", sent), sent ? values.length * STEP_MS : 0));
 }
+// a beam runs down the page while the values turn into codes
+const paper = demo.querySelector(".paper");
+function scan() {
+  // the beam's lower edge reaches each value as it turns into a code: from the first value's middle to the last one's
+  const top = paper.getBoundingClientRect().top, beam = parseFloat(getComputedStyle(paper, "::after").height);
+  const mid = (v) => { const r = v.el.getBoundingClientRect(); return r.top + r.height / 2 - top - beam; };
+  paper.style.setProperty("--y0", `${mid(values[0])}px`);
+  paper.style.setProperty("--y1", `${mid(values.at(-1))}px`);
+  paper.style.setProperty("--scan", `${((values.length - 1) * STEP_MS) / 0.85}ms`);
+  paper.classList.remove("scanning"); void paper.offsetWidth; paper.classList.add("scanning");
+}
+paper.addEventListener("animationend", (e) => { if (e.animationName === "scan") paper.classList.remove("scanning"); });  // the values' own animations bubble here too
+// a soft light follows the pointer over the frame
+demo.addEventListener("pointermove", (e) => {
+  const r = demo.getBoundingClientRect();
+  demo.style.setProperty("--mx", `${e.clientX - r.left}px`); demo.style.setProperty("--my", `${e.clientY - r.top}px`);
+  demo.classList.add("lit");
+});
+demo.addEventListener("pointerleave", () => demo.classList.remove("lit"));
 for (const input of demo.querySelectorAll("input")) input.addEventListener("change", () => { clearTimeout(auto); show(input.value === "sent"); });
 
 // once, by itself, when the frame is on screen; never against the visitor's motion setting or after a click
