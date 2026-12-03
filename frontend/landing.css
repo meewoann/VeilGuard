@@ -3,6 +3,7 @@
   --name: #fde3d0; --id: #fbdbe6; --phone: #d9eafb; --bank: #d9f0dc; --income: #fbeec2; --health: #e9e0fa;
   --fg: var(--ink); --muted: var(--soft); --bg-soft: var(--wash); /* the names prefs.css uses */
   font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif; color-scheme: light; }
+:root[data-theme="dark"] body::before { opacity: .7; }
 :root[data-theme="dark"] { --ink: #e8ecee; --soft: #a5b0b6; --line: #333b40; --wash: #1f2529; --accent: #5cc0d3; --accent-strong: #7fd0df; --accent-fg: #06222a; --bg: #14181b; --field: #66737a; --danger: #ff8a80;
   --name: #55341d; --id: #56243a; --phone: #1c3c58; --bank: #1f4527; --income: #4a3d10; --health: #3a2c5c; color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -27,7 +28,8 @@ p { margin: 0; }
 .btn.primary:hover { background: var(--accent-strong); }
 a:focus-visible, input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
 
-.demo { margin: 0; border: 1px solid var(--line); border-radius: 10px; }
+.demo { margin: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.demo.lit { background: radial-gradient(420px circle at var(--mx) var(--my), color-mix(in srgb, var(--accent) 9%, transparent), transparent 70%), var(--bg); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--line); }
 .file { font: 0.875rem "JetBrains Mono", monospace; color: var(--soft); }
 fieldset { display: flex; border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 3px; min-width: 0; }
@@ -78,3 +80,38 @@ dialog p { margin: 12px 0 24px; } dialog::backdrop { background: rgb(0 0 0 / .4)
   .paper { padding: 16px 12px; font-size: 0.9375rem; } figcaption { padding-inline: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .v.token { animation: none; } }
+
+/* Motion. Every animation ends where the static page already is, so "Reduced motion" (prefs.css: animation none) shows the same page. */
+.hero { position: relative; isolation: isolate; }
+body::before, .hero::after { content: ""; position: absolute; z-index: -1; pointer-events: none; }
+/* soft blobs in the colours of the data kinds (fixed behind the page: they can never widen it), and a dot grid that fades out towards the edges */
+body::before { position: fixed; inset: 0; filter: blur(48px); opacity: .9;
+  background: radial-gradient(28% 34% at 22% 30%, var(--phone), transparent 70%), radial-gradient(24% 30% at 70% 22%, var(--health), transparent 70%),
+              radial-gradient(26% 30% at 80% 75%, var(--bank), transparent 70%), radial-gradient(22% 26% at 35% 80%, var(--income), transparent 70%); }
+.hero::after { inset: 0; opacity: .5; background: radial-gradient(circle, var(--line) 1px, transparent 1.5px) 0 0 / 22px 22px;
+  mask-image: radial-gradient(70% 60% at 50% 45%, #000 20%, transparent 75%); }
+/* the words that get hidden: marked like the values in the demo, the marker colour walks through the kinds of data */
+.hot { padding: 0 .12em; margin: 0 -.06em; border-radius: .14em; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: linear-gradient(90deg, var(--id), var(--income), var(--bank), var(--phone), var(--health), var(--id)) 0 88% / 600% 42% no-repeat; }
+.paper { position: relative; overflow: hidden; }
+.paper::after { content: ""; position: absolute; inset: 0 0 auto; height: 3.2em; pointer-events: none; opacity: 0;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--accent) 22%, transparent) 85%, var(--accent) 100%); }
+
+@media (prefers-reduced-motion: no-preference) {
+  body::before { animation: drift 26s ease-in-out infinite alternate; }
+  .hot { animation: veil 1.7s .45s cubic-bezier(.6, 0, .2, 1) both, hue 14s 2.2s linear infinite; }
+  .hero > div > *, .demo { animation: rise .7s cubic-bezier(.2, .7, .2, 1) both; }
+  .hero .lead { animation-delay: .12s; } .hero .cta { animation-delay: .24s; } .demo { animation-delay: .36s; }
+  .paper.scanning::after { animation: scan var(--scan, 1.4s) linear; }
+  .btn { transition: transform .15s, background-color .15s; } .btn:hover { transform: translateY(-2px); }
+  .labels li { transition: transform .15s, border-color .15s; } .labels li:hover { transform: translateY(-2px); border-color: var(--accent); }
+  @supports (animation-timeline: view()) {
+    .facts > div, .labels h2, .labels li, .labels p { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% entry 70%; }
+  }
+}
+@keyframes drift { 50% { transform: translate(3%, -4%) rotate(4deg) scale(1.06); } to { transform: translate(-4%, 3%) rotate(-3deg) scale(.97); } }
+/* a redaction bar sweeps over the words, then lifts into a marker and lets them through */
+@keyframes veil { 0% { background-size: 0% 100%; color: transparent; } 40%, 62% { background-size: 100% 100%; color: transparent; } }
+@keyframes hue { to { background-position: 100% 88%; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+@keyframes scan { 0% { opacity: 1; transform: translateY(var(--y0)); } 85% { opacity: 1; transform: translateY(var(--y1)); } to { opacity: 0; transform: translateY(var(--y1)); } }

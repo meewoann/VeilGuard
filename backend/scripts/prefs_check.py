@@ -24,6 +24,8 @@ LEFT = r"""() => { const VI = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩ
   if (VI.test(document.title)) out.push('title: ' + document.title);
   return out.filter((s) => s !== 'Trần Minh Khoa'); }"""
 TEXTS = "() => [...document.body.querySelectorAll('*')].filter((e) => e.checkVisibility() && !e.closest('#status, .paper, #scanWarn')).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim())).filter(Boolean)"
+# the entrance animations (the landing headline starts hidden on purpose) have ended; endless and scroll-linked ones never do
+SETTLED = """() => Promise.all(document.getAnimations().filter((a) => a.timeline instanceof DocumentTimeline && a.effect.getComputedTiming().iterations !== Infinity).map((a) => a.finished))"""
 CONTRAST = r"""() => { const rgb = (s) => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = s; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
   const lum = (c) => { const f = c.slice(0, 3).map((v) => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
   const bgOf = (el) => { for (; el; el = el.parentElement) { const c = rgb(getComputedStyle(el).backgroundColor); if (c[3] > 250) return c; } return [255, 255, 255, 255]; };
@@ -134,6 +136,7 @@ def main():
         for path, name in PAGES.items():
             p.goto(URL + path)
             p.wait_for_timeout(1200)
+            p.evaluate(SETTLED)
             assert p.evaluate("() => document.documentElement.dataset.theme") == "dark"
             r, g, b = map(int, re.findall(r"\d+", p.evaluate("() => getComputedStyle(document.body).backgroundColor"))[:3])
             assert max(r, g, b) < 60, (name, r, g, b)
