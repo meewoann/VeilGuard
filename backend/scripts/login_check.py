@@ -38,24 +38,22 @@ def main():
             p.wait_for_url(re.compile(r"/chat$"))
             expect(p.locator("#account")).to_contain_text(name)
 
-        # landing -> register: only says whom to ask, in both languages
+        # landing -> register: the English login page only says whom to ask
         p.goto(URL)
         p.click("nav a >> nth=1")
         expect(p.locator("#registerDlg")).to_be_visible()
-        expect(p.locator("#registerDlg")).to_contain_text("liên hệ dev team 3T để lấy account")
+        expect(p.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
         p.screenshot(path=SHOTS / "14-register.png")
         p.click("#registerDlg button")
-        p.locator("header").get_by_text("ENG", exact=True).click()
         p.click("#registerBtn")
         expect(p.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
         p.click("#registerDlg button")
-        p.locator("header").get_by_text("VIE", exact=True).click()
 
         # the chat sends visitors to the login page; anonymizing stays open
         p.goto(URL + "chat")
         p.wait_for_url(re.compile(r"/login$"))
         log_in("admin1", "sai")
-        expect(p.locator("#loginError")).to_have_text("Sai tên đăng nhập hoặc mật khẩu.")
+        expect(p.locator("#loginError")).to_have_text("Wrong username or password.")
         p.screenshot(path=SHOTS / "14-login.png")
         p.goto(URL + "anonymize")
         expect(p.locator("#attachBtn")).to_be_visible()

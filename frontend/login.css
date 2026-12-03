@@ -1,0 +1,113 @@
+/* Login reuses landing typography, controls and theme tokens. Veily is one persistent SVG. */
+.login-page { --navy: #173c50; --login-wash: #f3f8f8; background: var(--login-wash); min-height: 100dvh; }
+:root[data-theme="dark"] .login-page { --login-wash: #182429; }
+.login-page::before { content: none; }
+.login-page header { max-width: 1280px; padding-block: 24px; }
+.login-page .brand { color: var(--accent); font-size: 1.125rem; letter-spacing: -.04em; }
+.home-link { color: var(--soft); font-size: .8125rem; }
+.home-link span { margin-left: 8px; }
+.login { padding-block: 16px 32px; }
+.login-card { width: min(100%, 444px); padding: 16px 36px 26px; background: var(--bg); border: 1px solid var(--line); border-radius: 24px; text-align: center; }
+.veily { width: 200px; height: 179px; margin: 0 auto 10px; }
+.veily svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.login-card .eyebrow { color: var(--accent); font-size: .625rem; font-weight: 700; letter-spacing: .18em; margin-bottom: 8px; }
+.login-card h1 { color: var(--navy); font-size: 1.875rem; letter-spacing: -.045em; }
+:root[data-theme="dark"] .login-card h1 { color: var(--ink); }
+.login-intro { color: var(--soft); font-size: .875rem; margin-top: 10px; }
+#loginForm { max-width: none; gap: 0; margin-top: 28px; text-align: left; }
+#loginForm label { display: block; font-size: .8125rem; margin-bottom: 7px; }
+#loginForm input { width: 100%; min-width: 0; height: 48px; font-size: .875rem; border-color: var(--line); border-radius: 9px; padding: 12px 14px; }
+#loginForm input::placeholder { color: var(--soft); opacity: .85; }
+#username { margin-bottom: 18px; }
+.password-field { position: relative; }
+#loginForm #password { padding-right: 72px; }
+#passwordToggle { position: absolute; right: 4px; top: 2px; min-width: 60px; min-height: 44px; padding: 8px; font: inherit; font-size: .75rem; font-weight: 600; color: var(--accent); border: 0; border-radius: 6px; background: transparent; cursor: pointer; }
+#passwordToggle:hover { background: var(--wash); }
+/* Reserve feedback space so errors and loading text never move the form. */
+.login-feedback { min-height: calc(3em + 16px); padding-block: 8px; font-size: .75rem; line-height: 1.5; }
+#loginStatus:empty { display: none; }
+.login-feedback .error { color: var(--danger); }
+#loginBtn { display: flex; justify-content: center; align-items: center; gap: 14px; min-height: 48px; margin-top: 20px; padding: 10px 18px; font-size: .875rem; border-radius: 9px; }
+.login-page .btn:hover { transform: none; }
+#loginBtn:disabled { cursor: wait; }
+.login-arrow { font-size: 1.125rem; line-height: 1; }
+.register-note { margin-top: 0; color: var(--soft); font-size: .75rem; }
+#registerBtn { font: inherit; font-weight: 600; color: var(--accent); border: 0; padding: 10px 2px; background: none; cursor: pointer; }
+#registerBtn:hover, .guest-link a:hover { text-decoration: underline; }
+.guest-link { display: grid; gap: 4px; margin-top: 14px; padding-top: 20px; border-top: 1px solid var(--line); }
+.guest-link a { font-size: .8125rem; font-weight: 500; }
+.guest-link a span { margin-left: 6px; color: var(--accent); }
+.guest-link > span { font-size: .6875rem; color: var(--soft); }
+.privacy-note { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--soft); font-size: .6875rem; margin-top: 22px; }
+.privacy-note svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+#registerDlg { text-align: left; }
+.login-page button:focus-visible, .login-page a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+
+/* Every joint has a fixed SVG-coordinate origin; nested groups keep breathing and poses independent. */
+.veily-body, .veily-arm, .veily-hand, .veily-face, .veily-eye, .veily-pupil, .veily-sparkles, #veily-shadow, .veily-limbs rect { transition: transform 350ms cubic-bezier(.22, .8, .3, 1), opacity 250ms ease; transform-box: view-box; }
+.veily-body, .veily-float { transform-origin: 140px 210px; }
+.veily-outline { fill: none; stroke: var(--navy); stroke-width: 4; stroke-linejoin: round; }
+.veily-redaction { fill: var(--navy); }
+.veily-limbs { fill: #66adbc; stroke: var(--navy); stroke-width: 3.5; }
+#veily-left-leg { transform-origin: 115px 204px; }
+#veily-right-leg { transform-origin: 164px 204px; }
+.veily-arm-left { transform-origin: 70px 140px; }
+.veily-arm-right { transform-origin: 210px 140px; }
+.veily-arm-outline, .veily-arm-fill { fill: none; stroke-linecap: round; }
+.veily-arm-outline { stroke-width: 24; }
+.veily-arm-fill { stroke: #66adbc; stroke-width: 17; }
+#veily-left-hand { transform-origin: 43px 183px; }
+#veily-right-hand { transform-origin: 237px 183px; }
+.veily-face { transform-origin: 140px 112px; }
+.veily-eye { fill: #f3fcfc; }
+#veily-left-eye { transform-origin: 113px 112px; }
+#veily-right-eye { transform-origin: 167px 112px; }
+.veily-pupil { fill: var(--navy); transform: translate(var(--gaze-x, 0px), var(--gaze-y, 0px)); }
+#veily-left-pupil { transform-origin: 114px 113px; }
+#veily-right-pupil { transform-origin: 168px 113px; }
+.veily-happy-eyes, .veily-sad-eyes { opacity: 0; fill: none; stroke: #f3fcfc; stroke-width: 4; stroke-linecap: round; }
+#veily-shadow { fill: #dbe8ec; transform-origin: 140px 233px; }
+:root[data-theme="dark"] #veily-shadow { fill: #30434c; }
+.veily-sparkles { opacity: 0; fill: none; stroke: #d69d3d; stroke-width: 4; stroke-linecap: round; transform-origin: 140px 125px; }
+.veily[data-blink] .veily-eye { transform: scaleY(.08); transition-duration: 100ms; }
+.veily[data-state="USERNAME_FOCUS"] .veily-face { transform: translateY(3px); }
+.veily[data-state="PASSWORD_FOCUS"] .veily-body { transform: rotate(-7deg); }
+.veily[data-state="PASSWORD_FOCUS"] .veily-face { transform: translate(-17px, -2px) rotate(-5deg); }
+.veily[data-state="PASSWORD_FOCUS"] .veily-pupil { transform: translate(-3px, -1px); }
+/* Hide eyes immediately while hands travel: even the transition never peeks at a visible password. */
+.veily[data-state="PASSWORD_VISIBLE"] .veily-eyes,
+.veily[data-state="PASSWORD_VISIBLE"] .veily-happy-eyes,
+.veily[data-state="PASSWORD_VISIBLE"] .veily-sad-eyes { visibility: hidden; }
+.veily[data-state="PASSWORD_VISIBLE"] .veily-arm-left { transform: rotate(-155deg); }
+.veily[data-state="PASSWORD_VISIBLE"] .veily-arm-right { transform: rotate(155deg); }
+.veily[data-state="LOADING"] .veily-eye { transform: scaleY(.65); }
+.veily[data-state="SUCCESS"] .veily-eyes,
+.veily[data-state="ERROR"] .veily-eyes { opacity: 0; }
+.veily[data-state="SUCCESS"] .veily-happy-eyes,
+.veily[data-state="SUCCESS"] .veily-sparkles,
+.veily[data-state="ERROR"] .veily-sad-eyes { opacity: 1; }
+.veily[data-state="SUCCESS"] .veily-arm-left { transform: rotate(130deg); }
+.veily[data-state="SUCCESS"] .veily-arm-right { transform: rotate(-130deg); }
+.veily[data-state="SUCCESS"] #veily-left-leg { transform: rotate(8deg); }
+.veily[data-state="SUCCESS"] #veily-right-leg { transform: rotate(-8deg); }
+.veily[data-state="ERROR"] .veily-body { transform: rotate(5deg); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion="off"]) .veily-float { animation: veily-breathe 4s ease-in-out infinite; }
+  :root:not([data-motion="off"]) .veily[data-state="LOADING"] .veily-float { animation: veily-wait 1.3s ease-in-out infinite; }
+  :root:not([data-motion="off"]) .veily[data-state="ERROR"] .veily-float { animation: veily-shake 400ms ease-out 1; }
+}
+@keyframes veily-breathe { 50% { transform: translateY(-3px); } }
+@keyframes veily-wait { 25% { transform: rotate(-2deg); } 75% { transform: rotate(2deg); } }
+@keyframes veily-shake { 25% { transform: translateX(-3px); } 65% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .veily *, .login-page .btn { animation: none !important; transition: none !important; } }
+:root[data-motion="off"] .veily * { animation: none !important; transition: none !important; }
+@media (max-width: 480px) {
+  .login-page header { padding-block: 18px; }
+  .login-page .brand { font-size: 1rem; }
+  .home-link { font-size: .75rem; }
+  .login { padding-top: 8px; }
+  .login-card { padding: 12px 22px 24px; border-radius: 20px; }
+  .veily { width: 180px; height: 161px; }
+  .login-card h1 { font-size: 1.75rem; }
+  .login-feedback { min-height: calc(4.5em + 16px); }
+}

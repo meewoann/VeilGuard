@@ -21,7 +21,7 @@ const VG = (() => {
   const dark = matchMedia("(prefers-color-scheme: dark)"), still = matchMedia("(prefers-reduced-motion: reduce)");
   const reducedMotion = () => prefs.motion === "off" || still.matches;
   function apply() {
-    root.lang = prefs.lang;
+    root.lang = root.dataset.language ?? prefs.lang;
     root.dataset.theme = prefs.theme === "system" ? (dark.matches ? "dark" : "light") : prefs.theme;
     root.dataset.motion = prefs.motion;
     root.dataset.width = prefs.width;

@@ -1,41 +1,104 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en" data-language="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
-  <title data-en="Log in · VeilGuard">Đăng nhập · VeilGuard</title>
+  <title>Log in · VeilGuard</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="assets/favicon.ico">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#f3f8f8">
   <link rel="stylesheet" href="assets/fonts/be-vietnam-pro.css">
   <link rel="stylesheet" href="landing.css">
   <link rel="stylesheet" href="prefs.css">
+  <link rel="stylesheet" href="login.css">
   <script src="prefs.js"></script>
   <script src="login.js" defer></script>
 </head>
-<body>
-<header><a class="brand" href="./"><img src="assets/logo.webp" alt="" width="28" height="28">VeilGuard</a>
-  <div class="tools" data-tools></div>
+<body class="login-page">
+<header>
+  <a class="brand" href="./"><img src="assets/logo.webp" alt="" width="30" height="30">VeilGuard</a>
+  <a class="home-link" href="./">Back to home <span aria-hidden="true">↗</span></a>
 </header>
 <main class="login">
-  <form id="loginForm" method="post">
-    <h1 data-en="Log in">Đăng nhập</h1>
-    <p data-en="Chatting with the AI needs an account. Anonymizing documents does not.">Chat với AI cần tài khoản. Ẩn danh tài liệu thì không.</p>
-    <label><span data-en="Username">Tên đăng nhập</span><input id="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required autofocus></label>
-    <label><span data-en="Password">Mật khẩu</span><input id="password" type="password" autocomplete="current-password" maxlength="200" required></label>
-    <p id="loginError" class="error" role="alert" hidden></p>
-    <button class="btn primary" id="loginBtn" data-en="Log in">Đăng nhập</button>
-    <button class="btn" type="button" id="registerBtn" data-en="Register">Đăng ký</button>
-    <a class="plain" href="anonymize" data-en="Anonymize a document without logging in">Ẩn danh tài liệu, không cần đăng nhập</a>
-  </form>
+  <section class="login-card" aria-labelledby="loginTitle">
+    <div id="veily" class="veily" data-state="IDLE" aria-hidden="true">
+      <svg viewBox="0 0 280 250" xmlns="http://www.w3.org/2000/svg" focusable="false">
+        <defs>
+          <clipPath id="veily-shield-clip"><path d="M140 35 C130 35 120 57 72 65 Q62 67 63 81 C64 145 76 183 132 214 Q140 219 148 214 C204 183 216 145 217 81 Q218 67 208 65 C160 57 150 35 140 35Z"/></clipPath>
+        </defs>
+        <ellipse id="veily-shadow" cx="140" cy="233" rx="73" ry="8"/>
+        <g class="veily-float">
+          <g id="veily-body" class="veily-body">
+            <g class="veily-limbs">
+              <rect id="veily-left-leg" x="103" y="194" width="25" height="35" rx="12"/>
+              <rect id="veily-right-leg" x="152" y="194" width="25" height="35" rx="12"/>
+            </g>
+            <g clip-path="url(#veily-shield-clip)">
+              <path fill="#9cdde0" d="M60 30H140V221H60Z"/>
+              <path fill="#66bdc9" d="M140 30H220V221H140Z"/>
+            </g>
+            <path class="veily-outline" d="M140 35 C130 35 120 57 72 65 Q62 67 63 81 C64 145 76 183 132 214 Q140 219 148 214 C204 183 216 145 217 81 Q218 67 208 65 C160 57 150 35 140 35Z"/>
+            <g class="veily-face">
+              <rect class="veily-redaction" x="91" y="96" width="98" height="33" rx="7"/>
+              <g class="veily-eyes">
+                <g id="veily-left-eye" class="veily-eye">
+                  <ellipse cx="113" cy="112" rx="7" ry="10"/>
+                  <circle id="veily-left-pupil" class="veily-pupil" cx="114" cy="113" r="3"/>
+                </g>
+                <g id="veily-right-eye" class="veily-eye">
+                  <ellipse cx="167" cy="112" rx="7" ry="10"/>
+                  <circle id="veily-right-pupil" class="veily-pupil" cx="168" cy="113" r="3"/>
+                </g>
+              </g>
+              <g class="veily-happy-eyes"><path d="M106 115 Q113 101 120 115 M160 115 Q167 101 174 115"/></g>
+              <g class="veily-sad-eyes"><path d="M106 110 Q113 121 120 110 M160 110 Q167 121 174 110"/></g>
+            </g>
+            <g class="veily-limbs">
+              <g id="veily-left-arm" class="veily-arm veily-arm-left">
+                <path d="M70 140 Q50 156 43 180" class="veily-arm-outline"/>
+                <path d="M70 140 Q50 156 43 180" class="veily-arm-fill"/>
+                <ellipse id="veily-left-hand" class="veily-hand" cx="43" cy="183" rx="17" ry="20"/>
+              </g>
+              <g id="veily-right-arm" class="veily-arm veily-arm-right">
+                <path d="M210 140 Q230 156 237 180" class="veily-arm-outline"/>
+                <path d="M210 140 Q230 156 237 180" class="veily-arm-fill"/>
+                <ellipse id="veily-right-hand" class="veily-hand" cx="237" cy="183" rx="17" ry="20"/>
+              </g>
+            </g>
+          </g>
+        </g>
+        <g id="veily-expression-effects" class="veily-sparkles"><path d="M38 65 V83 M29 74 H47 M239 48 V66 M230 57 H248 M230 202 V214 M224 208 H236"/></g>
+      </svg>
+    </div>
+    <p class="eyebrow">YOUR PRIVACY, FIRST</p>
+    <h1 id="loginTitle">Welcome back</h1>
+    <p class="login-intro">A little shield. A safer space.</p>
+    <form id="loginForm" method="post">
+      <label for="username">Username</label>
+      <input id="username" name="username" placeholder="Enter your username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+      <label for="password">Password</label>
+      <div class="password-field">
+        <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" maxlength="200" required>
+        <button id="passwordToggle" type="button" aria-controls="password" aria-pressed="false" aria-label="Show password">Show</button>
+      </div>
+      <button class="btn primary" id="loginBtn" type="submit"><span id="loginBtnText">Log in</span><span class="login-arrow" aria-hidden="true">→</span></button>
+    </form>
+    <div class="login-feedback">
+      <p id="loginError" class="error" role="alert" hidden></p>
+      <p id="loginStatus" role="status" aria-live="polite"></p>
+    </div>
+    <p class="register-note">Need an account? <button type="button" id="registerBtn">Request access</button></p>
+    <div class="guest-link"><a href="anonymize">Anonymize a document <span aria-hidden="true">↗</span></a><span>No account needed</span></div>
+  </section>
+  <p class="privacy-note"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg> A little privacy goes a long way.</p>
   <dialog id="registerDlg" aria-labelledby="registerTitle">
-    <h2 id="registerTitle" data-en="Register">Đăng ký</h2>
-    <p data-en="Due to limited tokens, please contact dev team 3T to get an account.">Do số lượng token có hạn (limited token), vui lòng liên hệ dev team 3T để lấy account.</p>
-    <form method="dialog"><button class="btn primary" data-en="OK">Đã hiểu</button></form>
+    <h2 id="registerTitle">Request access</h2>
+    <p>Due to limited tokens, please contact dev team 3T to get an account.</p>
+    <form method="dialog"><button class="btn primary">Got it</button></form>
   </dialog>
 </main>
 </body>
