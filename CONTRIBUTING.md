@@ -20,7 +20,7 @@
 - Không commit secret, model, dataset lớn, log (xem `.gitignore`).
 
 ## Cấm
-- `git push`: repo chỉ ở local, không có remote.
+- `git push` khi chưa được người dùng đồng ý. Remote `origin` = GitHub `meewoann/VeilGuard` (public), chỉ push `master`.
 - Force push, `git reset --hard` hay rebase trên main.
 - Xoá nhánh hoặc tag.
 - `git clean -fd`.
