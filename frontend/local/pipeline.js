@@ -302,7 +302,7 @@ export function nerEntities(text, found) {
 // task is in the weights, so the prompt is short. It must stay identical to the training prompt (backend/distill/prompt.py).
 export const LLM_SYSTEM_PROMPT = `Liệt kê mọi thông tin nhạy cảm của cá nhân trong văn bản, mỗi dòng một mục dạng "Nhãn: đoạn chép nguyên văn". Không có thì trả lời: KHÔNG
 Nhãn: Customer, IdentityNumber, Phone, Email, BankAccount, TaxCode, Address, DateOfBirth, Health, Income`;
-export const LLM_MODEL = "VeilGuard/Qwen3-0.6B-PII-v1";
+export const LLM_MODEL = "VeilGuard/Qwen3-0.6B-PII-v2";
 export const LLM_CHUNK_CHARS = 2400;  // profile "fast" (line format)
 export const LLM_MAX_NEW_TOKENS = 700;
 

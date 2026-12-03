@@ -22,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 from distill.quant import quantize  # noqa: E402
 
-NAME = "VeilGuard/Qwen3-0.6B-PII-v1"  # a new training run gets a new name: browsers cache by URL
+NAME = "VeilGuard/Qwen3-0.6B-PII-v2"  # a new training run gets a new name: browsers cache by URL
 MODELS = ROOT / "frontend" / "models"
 OUT = MODELS / NAME
 PART = 20 * 2**20
