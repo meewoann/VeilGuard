@@ -146,6 +146,8 @@ def main():
             assert max(r, g, b) < 60, (name, r, g, b)
             assert not p.evaluate(CONTRAST), (name, p.evaluate(CONTRAST))
             p.screenshot(path=SHOTS / f"15-dark-{name}.png")
+            if name == "login":  # no settings button on the login page (Veily card, English only)
+                continue
             p.locator("[data-settings]").first.click()
             assert not p.evaluate(CONTRAST), (name, "settings", p.evaluate(CONTRAST))
             p.screenshot(path=SHOTS / f"15-settings-{name}.png")
