@@ -1,11 +1,14 @@
 """One-page user guide PDF (Vietnamese, or English with --en): screenshots of the real UI with the controls to use boxed in red.
 
 Needs `make dev` running (server mode: full detection, no GPU in Chrome). The account check is stubbed in this
-Chrome only, nothing logs in. Output: docs/huong-dan-su-dung.pdf or docs/user-guide.pdf (shots in logs/guide/).
+Chrome only, nothing logs in. Output: docs/huong-dan-su-dung.pdf or docs/user-guide.pdf (shots in logs/guide/), and docs/test-files/: sample
+files with fake data to try the site with, handed out with the guide (generated, not committed).
 Run: .venv/bin/python backend/scripts/user_guide.py [--en] [SITE]
 """
 import base64
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,7 +20,11 @@ LANG = "en" if "--en" in sys.argv else "vi"
 SITE = (ARGS[0] if ARGS else "http://127.0.0.1:8000").rstrip("/")
 SHOTS = ROOT / "logs" / "guide" / LANG
 DEEP_DONE = re.compile("Đã phân tích ngữ cảnh|Context read")
-FILE = ROOT / "backend" / "fixtures" / "hop_dong_tin_dung.pdf"
+FX = ROOT / "backend" / "fixtures"
+FILE = FX / "hop_dong_tin_dung.pdf"
+SAMPLES = {"hop_dong_tin_dung.pdf": None, "ho_so_nhan_su.pdf": None, "holdout_phieu_kham.pdf": "phieu_kham.pdf",
+           "holdout_uy_nhiem_chi.pdf": "uy_nhiem_chi.pdf", "scan_giay_xac_nhan.pdf": None, "anh_chup.jpg": None,
+           "don_tro_cap.docx": None, "bang_nhan_su.xlsx": None, "bao_cao.pptx": None, "khach_hang.csv": None, "ghi_chu.txt": None}
 
 BOX = """([sel, n, pad]) => {
   const el = document.querySelector(sel), r = el.getBoundingClientRect(), d = document.createElement('div');
@@ -60,6 +67,7 @@ T = {
         "dl": "VeilGuard chạy AI <b>ngay trong trình duyệt</b>, nên lần đầu mở trang nó tự tải model về máy (vài phút). "
               "Theo dõi ở ô trạng thái góc dưới bên trái <i>(1)</i>: <b>Đang tải AI …%</b>, tới <b>Sẵn sàng</b> là xong; lần sau mở lại không phải tải nữa. "
               "Trong lúc tải vẫn gửi file được: có kết quả quét nhanh trước, quét sâu chạy khi AI tải xong. Nên dùng Chrome hoặc Edge bản mới, máy có GPU chạy nhanh hơn.",
+        "try": "<b>Muốn thử ngay?</b> Thư mục <b>test-files</b> gửi kèm hướng dẫn này có file mẫu PDF, Word, Excel, PowerPoint, CSV, TXT, ảnh chụp và bản scan, toàn dữ liệu giả.",
         "foot": "<b>Nếu bị chặn</b> (scan quá mờ, file có mật khẩu…), VeilGuard không gửi gì cả: hãy dùng file rõ hơn.",
         "steps": [
             ("Đăng nhập", "Mở <b>veilguard.pages.dev</b>, nhập tài khoản được cấp <i>(1)</i>. Chưa có thì bấm xin cấp tài khoản."),
@@ -82,6 +90,7 @@ T = {
         "dl": "VeilGuard runs its AI <b>inside your browser</b>, so the first time you open it, it downloads the models to your device (a few minutes). "
               "Watch the status box at the bottom left <i>(1)</i>: <b>Loading AI …%</b>, then <b>Ready</b> means done; it is not downloaded again next time. "
               "You can attach a file while it loads: the quick scan shows first, the deep scan runs once the AI is in. Use a recent Chrome or Edge; a GPU makes it faster.",
+        "try": "<b>Want to try it now?</b> The <b>test-files</b> folder that comes with this guide has sample PDF, Word, Excel, PowerPoint, CSV, TXT, photo and scan files, all with fake data.",
         "foot": "<b>If a file is blocked</b> (scan too blurry, password protected…), VeilGuard sends nothing: try a clearer file.",
         "steps": [
             ("Log in", "Open <b>veilguard.pages.dev</b> and enter the account you were given <i>(1)</i>. No account? Click Request access."),
@@ -105,6 +114,12 @@ T = {
 
 def main():
     SHOTS.mkdir(parents=True, exist_ok=True)
+    subprocess.run([sys.executable, FX / "make_fixtures.py"], check=True, capture_output=True)
+    out_dir = ROOT / "docs" / "test-files"
+    shutil.rmtree(out_dir, ignore_errors=True)
+    out_dir.mkdir()
+    for src, dst in SAMPLES.items():
+        shutil.copy(FX / src, out_dir / (dst or src))
     imgs = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="chrome", args=["--disable-gpu"])
@@ -210,6 +225,7 @@ def main():
           <img src="data:image/png;base64,{dl}"></section>
         <main>{steps}</main>
         <footer>
+          <p>{T["try"]}</p>
           <p>{T["foot"]}</p>
         </footer></html>""")
         out = ROOT / "docs" / T["out"]
