@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Figure 5 of 6: results of the in-browser LLM against the Qwen3-4B it replaced. 1920x1080, rendered at 2x by
+<!-- Figure 6 of 7: results of the in-browser LLM against the Qwen3-4B it replaced. 1920x1080, rendered at 2x by
      .venv/bin/python docs/figures/render.py
      Facts: docs/step-6 (size, speed, memory: v1, which has the same size as v2; Qwen3-4B quality at 8-bit on the server),
      docs/step-8 (v2 quality in Chrome, PhoNER test). Bar colors: validated pair (dataviz validate_palette.js), every bar carries its value. -->
@@ -46,13 +46,12 @@
 <div class="band b2"></div><div class="tab t2">Finds as much<small>higher is better</small></div>
 <div class="band b3"></div><div class="tab t3">Independent check<small>PhoNER_COVID19</small></div>
 
-<div class="sub" style="left:974px; top:784px">150 news documents labeled by VinAI (NAACL 2021), never used for training</div>
+<div class="sub" style="left:974px; top:784px">150 news docs by VinAI, never trained on</div>
 <div class="hero" style="left:974px"><b>0.95</b><span>of names found</span></div>
 <div class="hero" style="left:1250px"><b>0.72</b><span>of diseases &amp; symptoms</span></div>
-<div class="sub" style="left:1580px; top:822px; width:310px; line-height:1.4"><b style="color:var(--ink)">Masked by mistake</b><br>places 8.7%<br>organizations 5.2%<br>dates 3.0%<br><span style="font-size:17px">(unmask them in the review)</span></div>
+<div class="sub" style="left:1580px; top:822px; width:310px; line-height:1.4"><b style="color:var(--ink)">Masked by mistake</b><br>places 8.7%<br>organizations 5.2%<br>dates 3.0%</div>
 
-<div class="foot">Speed and memory: Chrome on an RTX 3060, measured on v1 (same size as today's v2). Quality: v2 in Chrome; Qwen3-4B at 8-bit on the server.<br>
-  Own eval and test sets are small and written by the team; PhoNER is the independent one. Sources: docs/step-6, docs/step-8.</div>
+<div class="foot">Chrome on an RTX 3060 · speed measured on v1 (same size) · Qwen3-4B quality at 8-bit on the server</div>
 
 <script>
   const add = (cls, style, html = "") => { const d = document.createElement("div"); d.className = cls; Object.assign(d.style, style); d.innerHTML = html; document.body.append(d); };

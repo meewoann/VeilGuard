@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Figure 2 of 6: how a document is processed (detection only; the trip to the cloud AI is figure 1). 1920x1080, rendered at 2x by
+<!-- Figure 2 of 7: how a document is processed (detection only; the trip to the cloud AI is figure 1). 1920x1080, rendered at 2x by
      .venv/bin/python docs/figures/render.py
      Facts: frontend/local/gateway.js (MAX_UPLOAD_BYTES, DEEP_TIMEOUT_MS, leaks), pipeline.js (rulesDetect, nerChunks, validate, plausible,
      merge, stripTitle, propagate, flagDisagreements, maskWords), pdf.js, docs.js, ocr.js. -->
@@ -39,47 +39,46 @@
 
 <!-- read -->
 <div class="box" style="left:40px; top:262px; width:324px; height:200px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#file"/></svg><h2>Document<small>up to 20 MB</small></h2></div>
-  <ul><li>PDF · Word · Excel</li><li>PowerPoint · text · images</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#file"/></svg><h2>Document<small>≤ 20 MB</small></h2></div>
+  <ul><li>PDF · Office · images</li></ul></div>
 <div class="box" style="left:40px; top:520px; width:324px; height:230px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#scan"/></svg><h2>Read text<small>in the browser</small></h2></div>
-  <ul><li>pdf.js · Office XML</li><li>scans and photos: OCR (Tesseract)</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#scan"/></svg><h2>Read text</h2></div>
+  <ul><li>pdf.js · Office</li><li>OCR for scans</li></ul></div>
 <div class="box r" style="left:40px; top:810px; width:324px; height:140px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:48px;height:48px"><use href="#ban"/></svg><h2>Blocked</h2></div>
-  <ul style="margin-top:6px"><li>password, unreadable, too big</li></ul></div>
+  <ul style="margin-top:6px"><li>unreadable file</li></ul></div>
 
 <!-- detect -->
 <div class="box a" style="left:452px; top:262px; width:410px; height:205px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#hash"/></svg><h2>Rules<small>regex · safety net</small></h2></div>
-  <ul><li>ID, phone, email, tax code, bank account, date of birth</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#hash"/></svg><h2>Rules<small>regex</small></h2></div>
+  <ul><li>ID · phone · email · bank</li></ul></div>
 <div class="tag a" style="left:848px; top:262px">quick</div>
 <div class="box g" style="left:452px; top:505px; width:410px; height:205px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--tea)"><use href="#net"/></svg><h2>NER<small>Electra-base · GPU or CPU</small></h2></div>
-  <ul><li>names · addresses</li><li>400-token chunks</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--tea)"><use href="#net"/></svg><h2>NER<small>Electra-base</small></h2></div>
+  <ul><li>names · addresses</li></ul></div>
 <div class="tag a" style="left:848px; top:505px">quick</div>
 <div class="box" style="left:452px; top:748px; width:410px; height:205px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>LLM<small>Qwen3-0.6B fine-tuned · GPU</small></h2></div>
-  <ul><li>health, income, what needs context</li><li>every answer checked against the text</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>LLM<small>Qwen3-0.6B fine-tuned</small></h2></div>
+  <ul><li>health · income · context</li></ul></div>
 <div class="tag i" style="left:848px; top:748px">deep</div>
 
 <div class="box key" style="left:922px; top:405px; width:414px; height:300px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#merge"/></svg><h2>Merge<small>one list of entities</small></h2></div>
-  <ul><li>overlaps: most layers agreeing wins</li><li>drop titles: <span class="pill">ông</span> <span class="pill">chị</span>…</li>
-    <li>mask every repeat of a value</li><li>flag doubts for review</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#merge"/></svg><h2>Merge</h2></div>
+  <ul><li>layers vote</li><li>mask every repeat</li><li>flag doubts</li></ul></div>
 <div class="box r" style="left:922px; top:800px; width:414px; height:150px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:48px;height:48px"><use href="#ban"/></svg><h2>Blocked</h2></div>
-  <ul style="margin-top:6px"><li>any detection error</li><li>LLM fails: quick result + warning</li></ul></div>
+  <ul style="margin-top:6px"><li>any detection error</li></ul></div>
 
 <!-- review & mask -->
 <div class="box" style="left:1424px; top:262px; width:456px; height:230px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#eye"/></svg><h2>You review<small>highlights on the document</small></h2></div>
-  <ul><li>click a value to unmask it</li><li>select text to mask more</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#eye"/></svg><h2>You review</h2></div>
+  <ul><li>click to unmask</li><li>select to mask more</li></ul></div>
 <div class="box key" style="left:1424px; top:540px; width:456px; height:210px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg><h2>Mask<small>vault per chat, in memory</small></h2></div>
-  <ul><li>Nguyễn Văn An → <span class="pill">[Customer_1]</span></li><li>same value, same placeholder</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg><h2>Mask</h2></div>
+  <ul><li>An → <span class="pill">[Customer_1]</span></li></ul></div>
 <div class="box" style="left:1424px; top:795px; width:456px; height:160px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:52px;height:52px"><use href="#shield"/></svg><h2>Leak check<small>before anything is sent</small></h2></div>
-  <ul style="margin-top:6px"><li>a real value left: <b style="color:var(--red)">blocked</b></li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:52px;height:52px"><use href="#shield"/></svg><h2>Leak check</h2></div>
+  <ul style="margin-top:6px"><li>real value left: <b style="color:var(--red)">blocked</b></li></ul></div>
 
 <svg id="wires" width="1920" height="1080">
   <defs>
@@ -105,7 +104,6 @@
   </g>
 </svg>
 
-<div class="foot"><b>Quick</b> results show at once; the <b>deep</b> scan adds the LLM and updates the review when ready (no GPU: quick only).
-  <b style="color:var(--red)">Fail closed</b>: when in doubt, nothing is sent.</div>
+<div class="foot"><b>Quick</b>: at once · <b>Deep</b>: + LLM when ready · <b style="color:var(--red)">Fail closed</b>: nothing is sent</div>
 </body>
 </html>

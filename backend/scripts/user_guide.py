@@ -3,7 +3,8 @@
 Needs `make dev` running (server mode: full detection, no GPU in Chrome). The account check is stubbed in this
 Chrome only, nothing logs in. Output: docs/huong-dan-su-dung.pdf or docs/user-guide.pdf (shots in logs/guide/), and docs/test-files/: sample
 files with fake data to try the site with, handed out with the guide (generated, not committed).
-Run: .venv/bin/python backend/scripts/user_guide.py [--en] [SITE]
+Run: .venv/bin/python backend/scripts/user_guide.py [--en] [--clean] [SITE]
+--clean: shots only, without the red boxes and without the PDF (logs/guide/<lang>-clean/, for the README).
 """
 import base64
 import re
@@ -18,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[2]
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 LANG = "en" if "--en" in sys.argv else "vi"
 SITE = (ARGS[0] if ARGS else "http://127.0.0.1:8000").rstrip("/")
-SHOTS = ROOT / "logs" / "guide" / LANG
+CLEAN = "--clean" in sys.argv
+SHOTS = ROOT / "logs" / "guide" / (LANG + ("-clean" if CLEAN else ""))
 DEEP_DONE = re.compile("Đã phân tích ngữ cảnh|Context read")
 FX = ROOT / "backend" / "fixtures"
 # docs/test-files zipped and uploaded by hand (Google Drive); upload again when the samples change
@@ -52,7 +54,7 @@ SELECT = """(word) => {  // what a user does with the mouse: select a phrase in 
 
 def shot(page, name, boxes, clip=None):
     """boxes: (selector, badge number or '', padding px); the boxes go away after the screenshot."""
-    for sel, n, pad in boxes:
+    for sel, n, pad in [] if CLEAN else boxes:
         page.evaluate(BOX, [sel, n, pad])
     path = SHOTS / f"{name}.png"
     page.screenshot(path=path, clip=clip)
@@ -198,6 +200,9 @@ def main():
         page.click("#confirmReview")
         expect(page.locator("#resultView")).to_contain_text("[IdentityNumber_1]")
         imgs.append(shot(page, "9-anonymize", [("#saveResult", "1", 6)]))
+        if CLEAN:
+            browser.close()
+            return print(SHOTS)
 
         steps = "".join(f'<section><h2><span>{i}</span>{t}</h2><p>{d}</p><img src="data:image/png;base64,{b}"></section>'
                         for i, ((t, d), b) in enumerate(zip(T["steps"], imgs), 1))

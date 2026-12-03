@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Figure 3 of 6: the data the in-browser LLM was trained and judged on. 1920x1080, rendered at 2x by
+<!-- Figure 4 of 7: the data the in-browser LLM was trained and judged on. 1920x1080, rendered at 2x by
      .venv/bin/python docs/figures/render.py
      Facts: backend/distill/ (gen.py, gen_en.py, forms.py, train.py dataset(): counts rebuilt from data/distill/teacher*.jsonl with 6,000 forms,
      planted values counted from their "gold"), backend/distill/evalset.py, backend/fixtures/, docs/step-6, docs/step-8. -->
@@ -22,8 +22,8 @@
   .ev { position: absolute; left: 1320px; width: 562px; height: 110px; display: flex; align-items: center; gap: 18px; padding: 0 18px; }
   .ev .n { width: 104px; flex: none; text-align: center; font-size: 44px; font-weight: 700; color: var(--amb); line-height: 1; }
   .ev .n small { display: block; font-size: 17px; font-weight: 600; color: #8a6a4c; margin-top: 4px; }
-  .ev h2 small { font-weight: 400; color: var(--text); font-size: 18.5px; }
-  .note { position: absolute; font-size: 19px; color: #5a5d7a; line-height: 1.4; }
+  .ev h2 small { font-weight: 400; color: var(--text); font-size: 21px; }
+  .note { position: absolute; font-size: 22px; color: #5a5d7a; line-height: 1.4; }
   .note b { color: var(--ink); }
 </style>
 <body>
@@ -44,29 +44,29 @@
 
 <!-- how a document is made -->
 <div class="box" style="left:40px; top:262px; width:350px; height:235px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#db"/></svg><h2>Fake values<small>planted in the prompt</small></h2></div>
-  <ul><li>people, IDs, phones, salaries: all made up</li><li><span class="pill">473</span> disease names</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#db"/></svg><h2>Fake values</h2></div>
+  <ul><li>made-up people, IDs</li><li><span class="pill">473</span> diseases</li></ul></div>
 <div class="box" style="left:440px; top:262px; width:350px; height:235px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>Teacher writes<small>Qwen3-4B, on our GPU</small></h2></div>
-  <ul><li><span class="pill">159</span> document types</li><li>must quote every value word for word</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>Teacher<small>Qwen3-4B writes</small></h2></div>
+  <ul><li><span class="pill">159</span> document types</li><li>quotes every value</li></ul></div>
 <div class="box" style="left:840px; top:262px; width:394px; height:235px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#funnel"/></svg><h2>Strict filter<small>label = planted value</small></h2></div>
-  <ul><li>drop if a value is missing</li><li>or a disease, salary is made up</li><li>round 2: <span class="pill">~60%</span> dropped</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#funnel"/></svg><h2>Strict filter</h2></div>
+  <ul><li>bad value → drop</li><li><span class="pill">~60%</span> dropped</li></ul></div>
 
 <!-- training set -->
 <div class="ct" style="left:44px; top:628px">Examples by source</div>
 <div class="ct" style="left:700px; top:628px">Values planted, by label</div>
-<div class="note" style="left:44px; top:912px"><b>2,064</b> examples have no personal data:<br>the model learns to answer “none”.</div>
+<div class="note" style="left:44px; top:912px"><b>2,064</b> with no PII: answer “none”</div>
 
 <!-- evaluation -->
-<div class="box a ev" style="top:262px"><div class="n">23<small>docs</small></div><h2>Own eval<small>139 values · used to pick the model</small></h2></div>
-<div class="box a ev" style="top:384px"><div class="n">10<small>docs</small></div><h2>Held-out test<small>50 values · never used to train or pick</small></h2></div>
-<div class="box a ev" style="top:506px"><div class="n">6<small>docs</small></div><h2>English<small>20 values · CVs, letters</small></h2></div>
-<div class="box a ev" style="top:628px"><div class="n">5<small>files</small></div><h2>Test files<small>PDF, Word, Excel, PowerPoint, photo</small></h2></div>
-<div class="box a ev" style="top:750px"><div class="n">150<small>docs</small></div><h2>PhoNER_COVID19<small>labeled by VinAI · 318 names, 1,136 diseases</small></h2></div>
-<div class="note" style="left:1324px; top:878px; width:570px">Every name in these sets is removed from training; no disease in the list appears in them.</div>
+<div class="box a ev" style="top:262px"><div class="n">23<small>docs</small></div><h2>Own eval<small>139 values · picks the model</small></h2></div>
+<div class="box a ev" style="top:384px"><div class="n">10<small>docs</small></div><h2>Held-out test<small>50 values · never seen</small></h2></div>
+<div class="box a ev" style="top:506px"><div class="n">6<small>docs</small></div><h2>English<small>20 values</small></h2></div>
+<div class="box a ev" style="top:628px"><div class="n">5<small>files</small></div><h2>Test files<small>PDF · Office · photo</small></h2></div>
+<div class="box a ev" style="top:750px"><div class="n">150<small>docs</small></div><h2>PhoNER_COVID19<small>independent, by VinAI</small></h2></div>
+<div class="note" style="left:1324px; top:878px; width:570px">Eval names never appear in training.</div>
 
-<div class="foot">Round 1: Vietnamese documents (gen.py). Round 2: English, mixed, symptoms, mental health (gen_en.py). Forms: tables, CSV, chats with exact labels (forms.py).</div>
+
 
 <svg id="wires" width="1920" height="1080">
   <defs><marker id="ah" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="7" markerHeight="7" orient="auto"><path d="M1,1 L10,6 L1,11" fill="none" stroke="#2b2e4a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>

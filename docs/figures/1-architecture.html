@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- Figure 1 of 6: system architecture (where each part runs, what crosses the network). 1920x1080, rendered at 2x by
+<!-- Figure 1 of 7: system architecture (where each part runs, what crosses the network). 1920x1080, rendered at 2x by
      .venv/bin/python docs/figures/render.py
      Facts: frontend/local/ (gateway, worker, ocr-worker), frontend/sw.js, wrangler.toml, functions/api/, proxy/ (chat, guard, auth, own, config). -->
 <html lang="en">
@@ -42,43 +42,43 @@
 
 <!-- browser -->
 <div class="box" style="left:40px; top:262px; width:470px; height:178px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#win"/></svg><h2>Web app<small>plain HTML / JS, no build</small></h2></div>
-  <ul><li>Landing · Chat · Anonymize</li><li>installable, works offline (PWA)</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#win"/></svg><h2>Web app</h2></div>
+  <ul><li>Chat · Anonymize</li><li>works offline</li></ul></div>
 
 <div class="box key" style="left:560px; top:262px; width:505px; height:178px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#shield"/></svg><h2>Gateway<small>gateway.js · fail closed</small></h2></div>
-  <ul><li>reads PDF, Office, scans · runs the pipeline</li><li>masks, then restores the answer</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#shield"/></svg><h2>Gateway<small>fail closed</small></h2></div>
+  <ul><li>runs the pipeline</li><li>masks, then restores</li></ul></div>
 
 <div class="box" style="left:40px; top:500px; width:325px; height:196px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>NER worker</h2></div>
-  <ul><li>Electra-base ONNX</li><li>WebGPU, or CPU (WASM)</li></ul></div>
+  <ul><li>Electra-base</li><li>GPU or CPU</li></ul></div>
 <div class="box" style="left:390px; top:500px; width:325px; height:196px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="color:var(--ind)"><use href="#net"/></svg><h2>LLM worker</h2></div>
-  <ul><li>Qwen3-0.6B, 4-bit</li><li>WebGPU only</li></ul></div>
+  <ul><li>Qwen3-0.6B</li><li>GPU only</li></ul></div>
 <div class="box" style="left:740px; top:500px; width:325px; height:196px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#scan"/></svg><h2>OCR workers</h2></div>
-  <ul><li>Tesseract (WASM)</li><li>pages in parallel</li></ul></div>
+  <ul><li>Tesseract</li></ul></div>
 
 <div class="box" style="left:40px; top:760px; width:325px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#drive"/></svg><h2>Cache Storage</h2></div>
-  <ul><li>model files <span class="pill">~0.6 GB</span></li><li>kept after first visit</li></ul></div>
+  <ul><li>models <span class="pill">~0.6 GB</span></li></ul></div>
 <div class="box" style="left:390px; top:760px; width:325px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#chat"/></svg><h2>localStorage</h2></div>
-  <ul><li>chats &amp; settings</li><li>or only until the tab closes</li></ul></div>
+  <ul><li>chats, settings</li></ul></div>
 <div class="box key" style="left:740px; top:760px; width:325px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#lock"/></svg><h2>Vault<small>in memory</small></h2></div>
-  <ul style="margin-top:6px"><li><span class="pill">[Customer_1]</span> ↔ value</li><li>one per chat</li></ul></div>
+  <ul style="margin-top:6px"><li>codes ↔ values</li></ul></div>
 
 <!-- cloudflare -->
 <div class="box g" style="left:1160px; top:262px; width:385px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#globe"/></svg><h2>Pages<small>veilguard.pages.dev</small></h2></div>
-  <ul><li>site + model parts &lt; 25 MiB</li><li>strict CSP</li></ul></div>
+  <ul><li>site + models</li></ul></div>
 <div class="box g" style="left:1160px; top:500px; width:385px; height:250px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#bolt"/></svg><h2>Functions<small>chat proxy · /api/chat</small></h2></div>
-  <ul><li>login required</li><li><span class="pill g">30</span> messages / hour / IP</li><li>size limits</li><li>bodies never logged</li></ul></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#bolt"/></svg><h2>Functions<small>chat proxy</small></h2></div>
+  <ul><li>login</li><li><span class="pill g">30</span> msgs / hour</li><li>no body logs</li></ul></div>
 <div class="box g" style="left:1160px; top:800px; width:385px; height:150px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24"><use href="#db"/></svg><h2>D1 database</h2></div>
-  <ul style="margin-top:6px"><li>accounts · sessions · counters</li></ul></div>
+  <ul style="margin-top:6px"><li>users · sessions · quotas</li></ul></div>
 
 <!-- third parties -->
 <div class="box a" style="left:1628px; top:262px; width:258px; height:300px">
@@ -86,9 +86,9 @@
   <ul style="margin-top:8px"><li>OpenRouter</li><li>Gemini</li><li>Nemotron</li><li>Groq</li><li>Cerebras</li></ul></div>
 <div class="box a" style="left:1628px; top:590px; width:258px; height:190px">
   <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:52px;height:52px"><use href="#key"/></svg><h2>Your API</h2></div>
-  <ul style="margin-top:8px"><li>OpenAI, Gemini, Mistral…</li><li>key not stored</li></ul></div>
+  <ul style="margin-top:8px"><li>key not stored</li></ul></div>
 <div class="box a" style="left:1628px; top:810px; width:258px; height:140px">
-  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:52px;height:52px"><use href="#pkg"/></svg><h2>jsDelivr<small>runtime code, no data</small></h2></div></div>
+  <div class="row"><svg class="ic" viewBox="0 0 24 24" style="width:52px;height:52px"><use href="#pkg"/></svg><h2>jsDelivr<small>code only</small></h2></div></div>
 
 <svg id="wires" width="1920" height="1080">
   <defs>
@@ -114,6 +114,6 @@
 </svg>
 <div class="tag" style="left:1112px; top:518px; font-size:17px; color:#4b4c9e; border-color:#9f9cdc; transform:translate(-50%,-50%) rotate(-90deg)">masked only</div>
 
-<div class="foot"><b>Real values never leave the browser:</b> the proxy and the AI only see placeholders. The same pipeline also runs as a Python backend (FastAPI + Qwen3-4B) for benchmarks.</div>
+<div class="foot"><b>Real values never leave the browser.</b></div>
 </body>
 </html>
