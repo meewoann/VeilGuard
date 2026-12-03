@@ -57,3 +57,6 @@ dist/
 frontend/tests/parity.json
 frontend/samples/
 docs/test-files/
+
+# slide figures (kept locally)
+docs/figures/
