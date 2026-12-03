@@ -20,10 +20,11 @@ INCOME = re.compile(r"(?:lương|thu nhập|trợ cấp|kiếm được|thù lao
 
 
 def holdout_values() -> list[str]:
-    vals = [g["text"] for _, _, gold in evalset.load() for g in gold if g["label"] == "Customer"]
+    vals = [g["text"] for docs in (evalset.DOCS, evalset.TEST, evalset.ENGLISH) for _, _, gold in evalset.load(docs) for g in gold if g["label"] == "Customer"]
     for f in ("expected.json", "holdout_expected.json"):
         vals += [g["text"] for gold in json.loads((ROOT / "backend/fixtures" / f).read_text()).values() for g in gold if g["label"] == "Customer"]
-    return [x for x in vals if len(x.split()) >= 3]
+    full = lambda x: len(x.split()) == 2 and all(w[0].isupper() for w in x.split()) and x.split()[0].lower() not in ("anh", "chị", "bà", "ông", "em", "cô", "chú", "bác")
+    return [x for x in vals if len(x.split()) >= 3 or full(x)]
 
 
 def clean_gold(text, gold, neg):
@@ -41,9 +42,11 @@ def target(gold): return "\n".join(f"{lb}: {x}" for lb, x in gold) or "KHÔNG"
 
 def dataset(n_forms, seed=5):
     r, rows, bad = random.Random(seed), [], holdout_values()
-    for line in open(ROOT / "data/distill/teacher.jsonl", encoding="utf-8"):
-        d = json.loads(line)
-        rows.append((d["text"], clean_gold(d["text"], d["gold"], d["neg"])))
+    for name in ("teacher.jsonl", "teacher_en.jsonl"):  # Vietnamese (gen.py), English and mixed (gen_en.py, if made)
+        path = ROOT / "data/distill" / name
+        for line in (open(path, encoding="utf-8") if path.exists() else []):
+            d = json.loads(line)
+            rows.append((d["text"], clean_gold(d["text"], d["gold"], d["neg"])))
     n_teacher = len(rows)
     for _ in range(n_forms):
         d = forms.make(r); rows.append((d["text"], clean_gold(d["text"], d["gold"], True)))

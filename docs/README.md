@@ -113,6 +113,7 @@ Python 3.10 (`.venv`) · FastAPI · PyMuPDF · transformers · torch 2.14 cu130 
 | 5 | ✅ | 2026-11-29 | Chạy trên trình duyệt: recall 1,00 mọi nhãn, precision 0,94 (bằng server); deep 28s/hợp đồng (server 2,4s); không GPU: NER WASM + rules. 3 chế độ E2E + kiểm tra mạng xanh, 78 test Python + 40 test JS |
 | 6 | ✅ | 2026-12-01 | Word/Excel/PowerPoint/văn bản vào + xuất docx/pdf/xlsx/csv; thanh tiến trình, hết giật; Qwen3-0.6B fine-tune 359 MB thay Qwen3-4B 3,7 GB trong trình duyệt, deep 28 s → 6,6 s, recall ≥ 4B. [step-6](step-6-formats-progress-small-llm.md) |
 | 7 | ✅ | 2026-12-01 | OCR ngay trên máy cho PDF scan và ảnh (Tesseract, model 531 KB, hai bên dùng chung); ký tự sai khoảng 1%, trang không đọc được bị bỏ và báo rõ; sửa lỗi pdf.js làm sập GPU, LLM tự nạp lại khi mất GPU. [step-7](step-7-ocr.md) |
+| 8 | ✅ | 2026-12-03 | Model trình duyệt v2: thêm 2700 tài liệu (tiếng Anh, trộn Việt-Anh, triệu chứng, tâm thần/khuyết tật); CV tiếng Anh precision 0,87 → 1,00; chấm độc lập PhoNER_COVID19 trong Chrome: bệnh 0,61 → 0,72, tên 0,94 → 0,95. [step-8](step-8-english-phoner.md) |
 
 ## Việc tiếp theo (gợi ý)
 

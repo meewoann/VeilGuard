@@ -92,6 +92,9 @@ def pwa(p) -> dict:
     page.goto(URL)
     expect(page.locator("#status")).to_contain_text("Chạy trên máy bạn", timeout=30_000)
     page.evaluate("() => navigator.serviceWorker.ready.then(() => true)")  # installable needs an active service worker
+    page.goto(urljoin(URL, "login"))  # the app opens the chat (start_url), which needs an account
+    page.fill("#username", "admin1"); page.fill("#password", "admintest1"); page.keyboard.press("Enter")
+    page.wait_for_url(urljoin(URL, "./"))
     cdp = ctx.new_cdp_session(page)
     manifest_id = urljoin(URL, "./")  # manifest "id": "./"
     out = {"persisted_before_install": page.evaluate("() => navigator.storage.persisted()")}
