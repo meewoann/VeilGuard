@@ -19,6 +19,8 @@
 #loginForm input { width: 100%; min-width: 0; height: 48px; font-size: .875rem; border-color: var(--line); border-radius: 9px; padding: 12px 14px; }
 #loginForm input::placeholder { color: var(--soft); opacity: .85; }
 #username { margin-bottom: 18px; }
+.field-hint { margin: -12px 0 18px; color: var(--soft); font-size: .75rem; }
+#passwordHint { margin: 8px 0 0; }
 .password-field { position: relative; }
 #loginForm #password { padding-right: 72px; }
 #passwordToggle { position: absolute; right: 4px; top: 2px; min-width: 60px; min-height: 44px; padding: 8px; font: inherit; font-size: .75rem; font-weight: 600; color: var(--accent); border: 0; border-radius: 6px; background: transparent; cursor: pointer; }

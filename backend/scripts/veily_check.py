@@ -30,10 +30,11 @@ def main():
         ctx.route("**/api/me", lambda r: r.fulfill(json={"username": None}))
 
         def hold_login(route):
-            requests.append(route.request.post_data_json)
+            requests.append(route.request.post_data_json | {"to": route.request.url.rsplit("/", 1)[-1]})
             pending.append(route)
 
         ctx.route("**/api/login", hold_login)
+        ctx.route("**/api/register", hold_login)
         page.clock.install()
         page.goto(URL + "login")
         mascot = page.locator("#veily")
@@ -127,7 +128,7 @@ def main():
         state("LOADING")
         page.locator("#loginForm").evaluate("f => f.requestSubmit()")
         assert len(requests) == 1, "duplicate submit while loading"
-        assert requests[-1] == {"username": "example", "password": "test-password"}
+        assert requests[-1] == {"username": "example", "password": "test-password", "to": "login"}
         respond(401, {"error": "bad_login"})
         state("ERROR")
         expect(page.locator("#loginError")).to_have_text("Wrong username or password.")
@@ -155,12 +156,38 @@ def main():
         expect(page.locator("#loginError")).to_contain_text("please try again later")
         state("ERROR")
 
-        # Dialog entry, native required validation, all responsive widths, dark and reduced motion.
+        # Sign-up entry: anyone may make an account; the browser checks the rules before anything is sent.
         page.goto(URL + "login#register")
         page.reload()  # Exercise a fresh entry; adding only a hash keeps the existing document.
-        expect(page.locator("#registerDlg")).to_be_visible()
-        expect(page.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
-        page.get_by_role("button", name="Got it").click()
+        expect(page.locator("#loginTitle")).to_have_text("Create your account")
+        expect(page.locator("#loginBtnText")).to_have_text("Create account")
+        expect(page.locator("#usernameHint")).to_be_visible()
+        expect(page.locator("#password")).to_have_attribute("autocomplete", "new-password")
+        count = len(requests)
+        page.click("#loginBtn")
+        for name, pw in (("a b", "matkhau-dai"), ("new.user", "short")):
+            page.locator("#username").fill(name)
+            page.locator("#password").fill(pw)
+            page.click("#loginBtn")
+        assert len(requests) == count  # required, pattern and minlength stopped all three
+        page.locator("#username").fill("New.User")
+        page.locator("#password").fill("matkhau-dai")
+        submit()
+        assert requests[-1] == {"username": "New.User", "password": "matkhau-dai", "to": "register"}
+        expect(page.locator("#loginBtnText")).to_have_text("Creating account…")
+        respond(409, {"error": "username_taken"})
+        expect(page.locator("#loginError")).to_contain_text("username is taken")
+        expect(page.locator("#username")).to_have_attribute("aria-invalid", "true")
+        expect(page.locator("#password")).not_to_have_attribute("aria-invalid", "true")
+        state("ERROR")
+        page.screenshot(path=SHOTS / "veily-signup.png")
+        page.click("#registerBtn")  # back to logging in: words, rules and the address follow
+        expect(page.locator("#loginTitle")).to_have_text("Welcome back")
+        expect(page.locator("#usernameHint")).to_be_hidden()
+        expect(page.locator("#loginError")).to_be_hidden()
+        assert page.locator("#username").get_attribute("pattern") is None and not page.url.endswith("#register")
+        page.locator("#username").fill("")
+        page.locator("#password").fill("")
         count = len(requests)
         page.click("#loginBtn")
         assert len(requests) == count
@@ -198,6 +225,7 @@ def main():
         page.locator("#username").fill("example")
         page.locator("#password").fill("correct")
         submit()
+        assert requests[-1]["to"] == "login"
         ctx.unroute("**/api/me")
         ctx.route("**/api/me", lambda r: r.fulfill(json={"username": "example"}))
         pending.pop(0).fulfill(json={"username": "example"})

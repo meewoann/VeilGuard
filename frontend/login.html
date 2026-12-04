@@ -72,30 +72,27 @@
     </div>
     <p class="eyebrow">YOUR PRIVACY, FIRST</p>
     <h1 id="loginTitle">Welcome back</h1>
-    <p class="login-intro">A little shield. A safer space.</p>
+    <p class="login-intro" id="loginIntro">A little shield. A safer space.</p>
     <form id="loginForm" method="post">
       <label for="username">Username</label>
-      <input id="username" name="username" placeholder="Enter your username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required>
+      <input id="username" name="username" placeholder="Enter your username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="64" required aria-describedby="usernameHint">
+      <p class="field-hint" id="usernameHint" hidden>3 to 32 characters: letters, digits, dot, underscore or hyphen.</p>
       <label for="password">Password</label>
       <div class="password-field">
         <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" maxlength="200" required>
         <button id="passwordToggle" type="button" aria-controls="password" aria-pressed="false" aria-label="Show password">Show</button>
       </div>
+      <p class="field-hint" id="passwordHint" hidden>At least 8 characters.</p>
       <button class="btn primary" id="loginBtn" type="submit"><span id="loginBtnText">Log in</span><span class="login-arrow" aria-hidden="true">→</span></button>
     </form>
     <div class="login-feedback">
       <p id="loginError" class="error" role="alert" hidden></p>
       <p id="loginStatus" role="status" aria-live="polite"></p>
     </div>
-    <p class="register-note">Need an account? <button type="button" id="registerBtn">Request access</button></p>
+    <p class="register-note"><span id="switchText">Need an account?</span> <button type="button" id="registerBtn">Sign up</button></p>
     <div class="guest-link"><a href="anonymize">Anonymize a document <span aria-hidden="true">↗</span></a><span>No account needed</span></div>
   </section>
   <p class="privacy-note"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="9" width="12" height="9" rx="2"/><path d="M7 9V6a3 3 0 0 1 6 0v3"/></svg> A little privacy goes a long way.</p>
-  <dialog id="registerDlg" aria-labelledby="registerTitle">
-    <h2 id="registerTitle">Request access</h2>
-    <p>Due to limited tokens, please contact dev team 3T to get an account.</p>
-    <form method="dialog"><button class="btn primary">Got it</button></form>
-  </dialog>
 </main>
 </body>
 </html>

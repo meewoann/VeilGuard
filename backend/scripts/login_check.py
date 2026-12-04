@@ -1,10 +1,11 @@
-"""Log in / register in a real Chrome. Checks the mode the server is in: open chat (REQUIRE_LOGIN = "0", the default) or
-closed without an account (REQUIRE_LOGIN = "1": conversations are kept per account).
+"""Log in / sign up in a real Chrome. Checks the mode the server is in: closed without an account (REQUIRE_LOGIN = "1", the
+default: anyone can sign up, conversations are kept per account) or open chat (REQUIRE_LOGIN = "0").
 
 Run: .venv/bin/python backend/scripts/login_check.py [URL]   (make web-serve, or http://127.0.0.1:8000/ under make dev). No AI is called.
 """
 import re
 import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
@@ -63,16 +64,19 @@ def main():
             print("login check passed (open chat)")
             return
 
-        # landing -> register: the English login page only says whom to ask
+        # landing -> register: anyone makes an account and is logged in at once; a name is taken only once
+        name = f"user{int(time.time()) % 10**8}"
         p.goto(URL)
         p.click("nav a >> nth=1")
-        expect(p.locator("#registerDlg")).to_be_visible()
-        expect(p.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
+        expect(p.locator("#loginTitle")).to_have_text("Create your account")
+        log_in(name, "matkhau-dai")
+        chat_open(name)
+        p.click("#logoutBtn")
+        p.wait_for_url(URL)
+        p.goto(URL + "login#register")
+        log_in(name.upper(), "khac-hoan-toan")
+        expect(p.locator("#loginError")).to_contain_text("username is taken")
         p.screenshot(path=SHOTS / "14-register.png")
-        p.click("#registerDlg button")
-        p.click("#registerBtn")
-        expect(p.locator("#registerDlg")).to_contain_text("please contact dev team 3T")
-        p.click("#registerDlg button")
 
         # the chat sends visitors to the login page; anonymizing stays open
         p.goto(URL + "chat")

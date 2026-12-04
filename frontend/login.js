@@ -1,15 +1,46 @@
 "use strict";
-// POST api/login sets an HttpOnly cookie; the mascot only observes UI state.
+// POST api/login (or api/register: anyone may sign up) sets an HttpOnly cookie; the mascot only observes UI state.
 const $ = (id) => document.getElementById(id);
 const HOME = "./";
 const ERRORS = {
   bad_login: "Wrong username or password.",
   too_many_logins: "Too many attempts, please try again in an hour.",
+  bad_username: "Usernames are 3 to 32 characters: letters, digits, dot, underscore or hyphen.",
+  weak_password: "Passwords need at least 8 characters.",
+  username_taken: "This username is taken, please pick another one.",
+  too_many_registers: "Too many accounts made from this network, please try again later.",
   network: "Cannot reach the server, check your connection and try again.",
   other: "The login server has a problem, please try again later.",
 };
 const form = $("loginForm"), username = $("username"), password = $("password"), veily = $("veily");
 let requestState = "IDLE";
+const INVALID = { bad_login: [username, password], bad_username: [username], username_taken: [username], weak_password: [password] };
+
+// Log in and sign up share the card: the same two fields, other words, and the browser checks the sign-up rules first
+let signingUp = false;
+const TEXT = {
+  login: { title: "Welcome back", intro: "A little shield. A safer space.", button: "Log in", busy: "Logging in…", status: "Signing you in…",
+    done: "You're signed in. Welcome back!", switchText: "Need an account?", switchBtn: "Sign up" },
+  signup: { title: "Create your account", intro: "Pick a username and a password. That is all.", button: "Create account", busy: "Creating account…",
+    status: "Creating your account…", done: "Your account is ready. Welcome!", switchText: "Already have an account?", switchBtn: "Log in" },
+};
+const words = () => TEXT[signingUp ? "signup" : "login"];
+function setMode(signUp) {
+  signingUp = signUp;
+  const t = words();
+  $("loginTitle").textContent = t.title;
+  $("loginIntro").textContent = t.intro;
+  $("loginBtnText").textContent = t.button;
+  $("switchText").textContent = t.switchText;
+  $("registerBtn").textContent = t.switchBtn;
+  document.title = `${signUp ? "Sign up" : "Log in"} · VeilGuard`;
+  $("usernameHint").hidden = $("passwordHint").hidden = !signUp;
+  password.autocomplete = signUp ? "new-password" : "current-password";
+  if (signUp) { username.pattern = "[A-Za-z0-9][A-Za-z0-9._\\-]{2,31}"; password.minLength = 8; }
+  else { username.removeAttribute("pattern"); password.removeAttribute("minlength"); }
+  history.replaceState(null, "", signUp ? "#register" : location.pathname + location.search);
+  if (requestState === "ERROR") { requestState = "IDLE"; showError(null); }
+}
 
 // Privacy takes precedence over every expression, including loading and errors.
 function renderVeily() {
@@ -26,12 +57,13 @@ function showError(code) {
   $("loginError").hidden = !code;
   $("loginError").textContent = code ? ERRORS[code] ?? ERRORS.other : "";
   for (const input of [username, password]) {
-    if (code === "bad_login") {
+    if (INVALID[code]?.includes(input)) {
       input.setAttribute("aria-invalid", "true");
-      input.setAttribute("aria-describedby", "loginError");
+      input.setAttribute("aria-describedby", input === username ? "loginError usernameHint" : "loginError");
     } else {
       input.removeAttribute("aria-invalid");
-      input.removeAttribute("aria-describedby");
+      if (input === username) input.setAttribute("aria-describedby", "usernameHint");
+      else input.removeAttribute("aria-describedby");
     }
   }
   if (code) {
@@ -89,29 +121,30 @@ form.addEventListener("submit", async (e) => {
   requestState = "LOADING";
   renderVeily();
   form.setAttribute("aria-busy", "true");
-  $("loginStatus").textContent = "Signing you in…";
-  $("loginBtnText").textContent = "Logging in…";
+  $("loginStatus").textContent = words().status;
+  $("loginBtnText").textContent = words().busy;
   $("loginBtn").disabled = true;
   try {
-    const r = await fetch("api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+    const r = await fetch(signingUp ? "api/register" : "api/login", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username: username.value, password: password.value }) });
     const data = await r.json().catch(() => ({}));
     if (r.ok) {
       requestState = "SUCCESS";
       renderVeily();
-      $("loginStatus").textContent = "You're signed in. Welcome back!";
+      $("loginStatus").textContent = words().done;
       VG.account.set(data.username);
       return location.replace(HOME);
     }
-    password.select();
+    (data.error === "bad_username" || data.error === "username_taken" ? username : password).select();
     showError(data.error ?? "other");
   } catch { showError("network"); }
   finally {
     form.removeAttribute("aria-busy");
     $("loginBtn").disabled = false;
-    $("loginBtnText").textContent = "Log in";
+    $("loginBtnText").textContent = words().button;
   }
 });
-$("registerBtn").addEventListener("click", () => $("registerDlg").showModal());
-if (location.hash === "#register") $("registerDlg").showModal();
-else fetch("api/me").then((r) => r.ok ? r.json() : {}).then((me) => { if (me.username) { VG.account.set(me.username); location.replace(HOME); } }).catch(() => {});
+$("registerBtn").addEventListener("click", () => { setMode(!signingUp); username.focus(); });
+addEventListener("hashchange", () => setMode(location.hash === "#register"));
+if (location.hash === "#register") setMode(true);
+fetch("api/me").then((r) => r.ok ? r.json() : {}).then((me) => { if (me.username) { VG.account.set(me.username); location.replace(HOME); } }).catch(() => {});
