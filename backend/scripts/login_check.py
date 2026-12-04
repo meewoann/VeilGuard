@@ -28,6 +28,8 @@ def main():
         def log_in(name, password):
             p.fill("#username", name)
             p.fill("#password", password)
+            if p.locator("#confirm").is_visible():  # signing up
+                p.fill("#confirm", password)
             p.keyboard.press("Enter")
 
         def chat_open(name):

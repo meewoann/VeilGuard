@@ -80,9 +80,13 @@
       <label for="password">Password</label>
       <div class="password-field">
         <input id="password" name="password" type="password" placeholder="Enter your password" autocomplete="current-password" maxlength="200" required>
-        <button id="passwordToggle" type="button" aria-controls="password" aria-pressed="false" aria-label="Show password">Show</button>
+        <button id="passwordToggle" type="button" aria-controls="password confirm" aria-pressed="false" aria-label="Show password">Show</button>
       </div>
       <p class="field-hint" id="passwordHint" hidden>At least 8 characters.</p>
+      <div id="confirmBox" hidden>
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" name="confirm" type="password" placeholder="Enter your password again" autocomplete="new-password" maxlength="200">
+      </div>
       <button class="btn primary" id="loginBtn" type="submit"><span id="loginBtnText">Log in</span><span class="login-arrow" aria-hidden="true">→</span></button>
     </form>
     <div class="login-feedback">
