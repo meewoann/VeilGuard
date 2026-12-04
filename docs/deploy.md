@@ -38,7 +38,7 @@ Locally: `cp .dev.vars.example .dev.vars`, fill in the keys, the code and `ALLOW
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `CHAT_PROVIDERS` | `openrouter,gemini,nemotron,groq,cerebras` | order, or leave some out |
-| `REQUIRE_LOGIN` | `1` | the chat needs an account |
+| `REQUIRE_LOGIN` | `0` | `1`: the chat needs an account |
 | `REQUIRE_ACCESS_CODE` | `0` | also ask for `DEMO_ACCESS_CODE` (the `/dpo` stats page always does) |
 | `RATE_LIMIT_PER_HOUR` · `OWN_LIMIT_PER_HOUR` | `30` · `120` | messages per IP per hour, shared provider · own key |
 | `MAX_INPUT_CHARS` · `MAX_OUTPUT_TOKENS` | `24000` · `2048` | size limits |

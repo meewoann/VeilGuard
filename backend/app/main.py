@@ -232,8 +232,8 @@ class LoginIn(BaseModel):
 def me(vg_session: str | None = Cookie(None)):
     user = auth.SESSIONS.get(vg_session)
     llm = MODELS["llm"]
-    more = {"providers": [{"id": "dev", "name": "AI trên máy (make dev)", "model": llm.name if llm else "giả lập"}]} if user else {}
-    return {"required": True, "username": user, **more}
+    more = {"providers": [{"id": "dev", "name": "AI trên máy (make dev)", "model": llm.name if llm else "giả lập"}]} if user or not config.REQUIRE_LOGIN else {}
+    return {"required": config.REQUIRE_LOGIN, "username": user, **more}
 
 
 @app.post("/api/login")
@@ -297,7 +297,7 @@ async def chat(req: ChatIn, vg_session: str | None = Cookie(None)):
     """Mask everything server-side (document + typed text), verify nothing known leaks, then stream the simulated
     AI's reply as NDJSON: meta -> delta* -> done{masked, display, payload} (or error)."""
     if req.messages is not None:
-        if vg_session not in auth.SESSIONS:
+        if config.REQUIRE_LOGIN and vg_session not in auth.SESSIONS:
             return JSONResponse({"error": "login_required", "message": "Bạn cần đăng nhập để chat"}, 401)
         if req.own:
             return OWN_DEV

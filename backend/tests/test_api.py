@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app import config
 from app.main import app
 
 FX = Path(__file__).parent.parent / "fixtures"
@@ -141,8 +142,16 @@ def test_clicked_placeholder_reaches_the_ai_as_it_is():
     assert meta["masked_message"].startswith("CCCD [IdentityNumber_1] và [IdentityNumber_1] của ai, gọi [Phone_")
 
 
-def test_browser_chat_works_on_the_dev_server():
-    """Same NDJSON as the Cloudflare proxy, so the default page chats under `make dev`."""
+def test_chat_is_open_by_default():
+    """Like the public site (REQUIRE_LOGIN = "0"): no account needed, no log in / register asked for."""
+    assert client.get("/api/me").json()["required"] is False and client.get("/api/me").json()["providers"]
+    r = client.post("/api/chat", json={"scan": "fast", "messages": [{"role": "user", "content": "Hỏi về [Customer_1]"}]})
+    assert json.loads(r.text.splitlines()[-1]) == {"type": "done", "truncated": False}
+
+
+def test_browser_chat_works_on_the_dev_server(monkeypatch):
+    """Same NDJSON as the Cloudflare proxy, so the default page chats under `make dev`; with VEILGUARD_REQUIRE_LOGIN=1, after logging in."""
+    monkeypatch.setattr(config, "REQUIRE_LOGIN", True)
     assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "x"}]}).json()["error"] == "login_required"
     assert client.post("/api/login", json={"username": "admin1", "password": "sai"}).status_code == 401
     assert client.post("/api/login", json={"username": "Admin1", "password": "admintest1"}).json() == {"username": "admin1"}

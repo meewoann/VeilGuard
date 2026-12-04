@@ -1,4 +1,5 @@
-"""Log in / register in a real Chrome: the chat is closed without an account, conversations are kept per account.
+"""Log in / register in a real Chrome. Checks the mode the server is in: open chat (REQUIRE_LOGIN = "0", the default) or
+closed without an account (REQUIRE_LOGIN = "1": conversations are kept per account).
 
 Run: .venv/bin/python backend/scripts/login_check.py [URL]   (make web-serve, or http://127.0.0.1:8000/ under make dev). No AI is called.
 """
@@ -37,6 +38,30 @@ def main():
             p.click(".cta a >> nth=1")
             p.wait_for_url(re.compile(r"/chat$"))
             expect(p.locator("#account")).to_contain_text(name)
+
+        if not p.request.get(URL + "api/me").json()["required"]:
+            # open: no log in / register links, the chat answers without an account; an existing account can still log in
+            p.goto(URL)
+            p.wait_for_timeout(1000)  # the page has asked the server
+            expect(p.locator("[data-account] a")).to_have_count(0)
+            p.screenshot(path=SHOTS / "14-open-landing.png")
+            p.click(".cta a >> nth=1")
+            p.wait_for_url(re.compile(r"/chat$"))
+            p.fill("#input", "xin chào")
+            p.keyboard.press("Enter")
+            expect(p.locator(".msg.ai").last).to_contain_text("xin chào", timeout=60_000)
+            assert p.url.endswith("/chat")
+            expect(p.locator("#account")).to_be_hidden()
+            p.goto(URL + "login")
+            log_in("admin1", "admintest1")
+            p.wait_for_url(URL)
+            expect(p.locator("[data-account]")).to_contain_text("Hello, admin1")
+            p.click("[data-account] button")
+            expect(p.locator("[data-account]")).not_to_contain_text("admin1")
+            expect(p.locator("[data-account] a")).to_have_count(0)
+            assert not errors, errors
+            print("login check passed (open chat)")
+            return
 
         # landing -> register: the English login page only says whom to ask
         p.goto(URL)
