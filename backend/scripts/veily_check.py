@@ -172,6 +172,18 @@ def main():
         assert len(requests) == count  # required, pattern and minlength stopped all three
         page.locator("#username").fill("New.User")
         page.locator("#password").fill("matkhau-dai")
+        expect(page.locator("#confirm")).to_be_visible()
+        page.locator("#confirm").fill("matkhau-khac")
+        state("PASSWORD_FOCUS")  # the second password is just as private
+        page.click("#loginBtn")
+        assert len(requests) == count  # the two passwords differ
+        assert page.locator("#confirm").evaluate("e => e.validationMessage") == "The passwords do not match."
+        page.locator("#passwordToggle").click()
+        expect(page.locator("#confirm")).to_have_attribute("type", "text")
+        state("PASSWORD_VISIBLE")
+        page.locator("#passwordToggle").click()
+        expect(page.locator("#confirm")).to_have_attribute("type", "password")
+        page.locator("#confirm").fill("matkhau-dai")
         submit()
         assert requests[-1] == {"username": "New.User", "password": "matkhau-dai", "to": "register"}
         expect(page.locator("#loginBtnText")).to_have_text("Creating account…")
@@ -184,6 +196,7 @@ def main():
         page.click("#registerBtn")  # back to logging in: words, rules and the address follow
         expect(page.locator("#loginTitle")).to_have_text("Welcome back")
         expect(page.locator("#usernameHint")).to_be_hidden()
+        expect(page.locator("#confirmBox")).to_be_hidden()
         expect(page.locator("#loginError")).to_be_hidden()
         assert page.locator("#username").get_attribute("pattern") is None and not page.url.endswith("#register")
         page.locator("#username").fill("")

@@ -12,7 +12,7 @@ const ERRORS = {
   network: "Cannot reach the server, check your connection and try again.",
   other: "The login server has a problem, please try again later.",
 };
-const form = $("loginForm"), username = $("username"), password = $("password"), veily = $("veily");
+const form = $("loginForm"), username = $("username"), password = $("password"), confirmPw = $("confirm"), veily = $("veily");
 let requestState = "IDLE";
 const INVALID = { bad_login: [username, password], bad_username: [username], username_taken: [username], weak_password: [password] };
 
@@ -34,7 +34,10 @@ function setMode(signUp) {
   $("switchText").textContent = t.switchText;
   $("registerBtn").textContent = t.switchBtn;
   document.title = `${signUp ? "Sign up" : "Log in"} · VeilGuard`;
-  $("usernameHint").hidden = $("passwordHint").hidden = !signUp;
+  $("usernameHint").hidden = $("passwordHint").hidden = $("confirmBox").hidden = !signUp;
+  confirmPw.required = signUp;
+  if (!signUp) confirmPw.value = "";
+  matchPasswords();
   password.autocomplete = signUp ? "new-password" : "current-password";
   if (signUp) { username.pattern = "[A-Za-z0-9][A-Za-z0-9._\\-]{2,31}"; password.minLength = 8; }
   else { username.removeAttribute("pattern"); password.removeAttribute("minlength"); }
@@ -46,7 +49,7 @@ function setMode(signUp) {
 function renderVeily() {
   veily.dataset.state = password.type === "text" ? "PASSWORD_VISIBLE"
     : requestState !== "IDLE" ? requestState
-    : document.activeElement === password ? "PASSWORD_FOCUS"
+    : document.activeElement === password || document.activeElement === confirmPw ? "PASSWORD_FOCUS"
     : document.activeElement === username ? "USERNAME_FOCUS" : "IDLE";
   if (veily.dataset.state !== "USERNAME_FOCUS") {
     veily.style.removeProperty("--gaze-x");
@@ -72,6 +75,12 @@ function showError(code) {
     renderVeily();
   }
 }
+// sign up: the browser refuses to send until both passwords are the same (the server only ever gets one)
+function matchPasswords() {
+  confirmPw.setCustomValidity(signingUp && confirmPw.value && confirmPw.value !== password.value ? "The passwords do not match." : "");
+}
+password.addEventListener("input", matchPasswords);
+confirmPw.addEventListener("input", matchPasswords);
 form.addEventListener("focusin", renderVeily);
 form.addEventListener("focusout", () => queueMicrotask(renderVeily));
 form.addEventListener("input", () => {
@@ -88,7 +97,7 @@ for (const event of ["input", "click", "keyup", "focus"]) username.addEventListe
 document.addEventListener("selectionchange", trackCaret);
 $("passwordToggle").addEventListener("click", () => {
   const visible = password.type === "password";
-  password.type = visible ? "text" : "password";
+  password.type = confirmPw.type = visible ? "text" : "password";
   $("passwordToggle").textContent = visible ? "Hide" : "Show";
   $("passwordToggle").setAttribute("aria-label", visible ? "Hide password" : "Show password");
   $("passwordToggle").setAttribute("aria-pressed", String(visible));
