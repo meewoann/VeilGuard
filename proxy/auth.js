@@ -1,4 +1,4 @@
-// Log in to chat: accounts and sessions in D1. There is no sign-up here on purpose (accounts are handed out by the team).
+// Log in to chat: accounts and sessions in D1. Anyone may sign up (a few accounts per IP and hour); the five team accounts are seeded.
 // Passwords are stored as salted PBKDF2, sessions as the hash of a random cookie. Nothing here is logged.
 import accounts from "./accounts.json" with { type: "json" };
 import { hashPassword, randomHex } from "./accounts.mjs";
@@ -50,27 +50,51 @@ export const handleMe = guarded(async ({ request, env }, cfg) => {
   return json({ required: cfg.requireLogin, username, ...more });
 });
 
-export const handleLogin = guarded(async ({ request, env }, cfg) => {
+/** Origin, size and shape of a log in / sign up request; who is calling (salted IP hash). */
+async function credentials(request, env, cfg) {
   checkOrigin(request, cfg);
   if (!(Number(request.headers.get("content-length")) <= 2000)) throw new Refusal("bad_request");
-  const { key, win, retry } = await checkCode(request, env, cfg, false);  // who is calling (salted IP hash)
+  const caller = await checkCode(request, env, cfg, false);
   let body;
   try { body = JSON.parse(await request.text()); } catch { throw new Refusal("bad_request"); }
   if (typeof body?.username !== "string" || typeof body?.password !== "string") throw new Refusal("bad_request");
   await tables(env.DB);
+  return { ...caller, body };
+}
+/** A new session cookie for username; `more` runs in the same batch. */
+async function startSession(request, env, username, more = []) {
+  const token = randomHex(32);
+  await env.DB.batch([
+    ...more,
+    env.DB.prepare("DELETE FROM sessions WHERE expires <= ?").bind(now()),
+    env.DB.prepare("INSERT INTO sessions (id, username, expires) VALUES (?, ?, ?)").bind(await idOf(token), username, now() + DAYS * 86400),
+  ]);
+  return json({ username }, { "set-cookie": cookie(request, token, DAYS * 86400) });
+}
+
+export const USERNAME = /^[a-z0-9][a-z0-9._-]{2,31}$/, MIN_PASSWORD = 8;
+export const handleRegister = guarded(async ({ request, env }, cfg) => {
+  const { key, win, retry, body } = await credentials(request, env, cfg);
+  const username = body.username.trim().toLowerCase();
+  if (!USERNAME.test(username)) throw new Refusal("bad_username");
+  if (body.password.length < MIN_PASSWORD || body.password.length > 200) throw new Refusal("weak_password");
+  // counted before the insert, so sign-ups sent in parallel count too
+  if ((await bump(env.DB, `register:${key}`, win)) > cfg.registersPerHour) throw new Refusal("too_many_registers", retry);
+  const salt = randomHex(16), hash = await hashPassword(body.password, salt);
+  const added = await env.DB.prepare("INSERT INTO users (username, salt, hash) VALUES (?, ?, ?) ON CONFLICT (username) DO NOTHING").bind(username, salt, hash).run();
+  if (!added.meta.changes) throw new Refusal("username_taken");
+  return startSession(request, env, username);
+});
+
+export const handleLogin = guarded(async ({ request, env }, cfg) => {
+  const { key, win, retry, body } = await credentials(request, env, cfg);
   // counted before the check, so guesses sent in parallel count too; a right password gives its own try back
   if ((await bump(env.DB, `login:${key}`, win)) > cfg.badCodesPerHour) throw new Refusal("too_many_logins", retry);
   const username = body.username.trim().toLowerCase();
   const user = await env.DB.prepare("SELECT salt, hash FROM users WHERE username = ?").bind(username).first();
   const hash = await hashPassword(body.password, user?.salt ?? "00".repeat(16));  // same work for a name that does not exist
   if (!user || !(await sameSecret(hash, user.hash))) throw new Refusal("bad_login");
-  const token = randomHex(32);
-  await env.DB.batch([
-    env.DB.prepare("UPDATE rate SET n = n - 1 WHERE k = ? AND win = ?").bind(`login:${key}`, win),
-    env.DB.prepare("DELETE FROM sessions WHERE expires <= ?").bind(now()),
-    env.DB.prepare("INSERT INTO sessions (id, username, expires) VALUES (?, ?, ?)").bind(await idOf(token), username, now() + DAYS * 86400),
-  ]);
-  return json({ username }, { "set-cookie": cookie(request, token, DAYS * 86400) });
+  return startSession(request, env, username, [env.DB.prepare("UPDATE rate SET n = n - 1 WHERE k = ? AND win = ?").bind(`login:${key}`, win)]);
 });
 
 export const handleLogout = guarded(async ({ request, env }, cfg) => {

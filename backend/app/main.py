@@ -240,8 +240,25 @@ def me(vg_session: str | None = Cookie(None)):
 def login(req: LoginIn):
     if (found := auth.login(req.username, req.password)) is None:
         return JSONResponse({"error": "bad_login", "message": "Sai tên đăng nhập hoặc mật khẩu"}, 401)
-    r = JSONResponse({"username": found[0]})
-    r.set_cookie(auth.COOKIE, found[1], max_age=auth.DAYS * 86400, path="/api", httponly=True, samesite="strict")
+    return _signed_in(*found)
+
+
+REGISTER_REFUSALS = {"bad_username": (400, "Tên đăng nhập từ 3 đến 32 ký tự: chữ thường, số, dấu chấm, gạch dưới, gạch ngang"),
+                     "weak_password": (400, "Mật khẩu cần ít nhất 8 ký tự"), "username_taken": (409, "Tên đăng nhập này đã có người dùng")}
+
+
+@app.post("/api/register")
+def register(req: LoginIn):
+    found = auth.register(req.username, req.password)
+    if isinstance(found, str):
+        status, message = REGISTER_REFUSALS[found]
+        return JSONResponse({"error": found, "message": message}, status)
+    return _signed_in(*found)
+
+
+def _signed_in(username: str, token: str) -> JSONResponse:
+    r = JSONResponse({"username": username})
+    r.set_cookie(auth.COOKIE, token, max_age=auth.DAYS * 86400, path="/api", httponly=True, samesite="strict")
     return r
 
 

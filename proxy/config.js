@@ -36,6 +36,7 @@ export function settings(env) {
     ownPerHour: num(env.OWN_LIMIT_PER_HOUR, 120),  // with the user's own API key
     ownTimeoutMs: num(env.OWN_TIMEOUT_MS, 45000),  // reasoning models think before the first word
     badCodesPerHour: num(env.BAD_CODES_PER_HOUR, 30),
+    registersPerHour: num(env.REGISTERS_PER_HOUR, 5),  // new accounts per IP
     maxInputChars: num(env.MAX_INPUT_CHARS, 24000),
     maxOutputTokens: num(env.MAX_OUTPUT_TOKENS, 2048),  // includes the model's (low-effort) reasoning
     timeoutMs: num(env.PROVIDER_TIMEOUT_MS, 15000),     // until the first token; then the same limit between tokens
