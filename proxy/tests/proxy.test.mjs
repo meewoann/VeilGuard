@@ -65,7 +65,7 @@ before(async () => {
   main = await startProxy(8791);  // one after the other: two wranglers starting together can pick the same free port
   tight = await startProxy(8792, { RATE_LIMIT_PER_HOUR: "2", BAD_CODES_PER_HOUR: "3", MAX_INPUT_CHARS: "500" });
   open = await startProxy(8797, { REQUIRE_ACCESS_CODE: "0", RATE_LIMIT_PER_HOUR: "2" });
-  login = await startProxy(8798, { REQUIRE_ACCESS_CODE: "0", REQUIRE_LOGIN: "1", BAD_CODES_PER_HOUR: "4" });
+  login = await startProxy(8798, { REQUIRE_ACCESS_CODE: "0", REQUIRE_LOGIN: "1", BAD_CODES_PER_HOUR: "4", REGISTERS_PER_HOUR: "4" });
   mine = await startProxy(8799, { REQUIRE_ACCESS_CODE: "0", ALLOW_LOCALHOST: "1", RATE_LIMIT_PER_HOUR: "3", OWN_LIMIT_PER_HOUR: "40", OWN_TIMEOUT_MS: "1500" });
   router = await startProxy(8796, { CHAT_PROVIDERS: "openrouter,nemotron,groq", OPENROUTER_API_KEY: "k-or",
     OPENROUTER_BASE_URL: `http://127.0.0.1:${mock.address().port}/openrouter`, NEMOTRON_BASE_URL: `http://127.0.0.1:${mock.address().port}/nemotron` });
@@ -270,6 +270,28 @@ test("login: the five accounts, chat only with a session, logout ends it", async
   await fetch(`${login.url}/api/logout`, { method: "POST", headers: { origin: OK_ORIGIN, cookie: cookies[0] } });
   await refused(await chatAs(login, cookies[0]), 401, "login_required");
   assert.equal((await chatAs(login, cookies[1])).status, 200);  // the others stay logged in
+});
+
+const signUp = (s, username, password, origin = OK_ORIGIN) => fetch(`${s.url}/api/register`, { method: "POST", headers: { "content-type": "application/json", ...(origin && { origin }) }, body: JSON.stringify({ username, password }) });
+
+test("sign up: anyone gets an account and is logged in; names are unique, rules checked, a few per IP and hour", async () => {
+  const r = await signUp(login, " New.User ", "matkhau-dai");
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { username: "new.user" });
+  const cookie = r.headers.get("set-cookie").split(";")[0];
+  assert.equal((await me(login, cookie)).username, "new.user");
+  assert.equal((await chatAs(login, cookie)).status, 200);
+  assert.equal((await signIn(login, "new.user", "matkhau-dai")).status, 200);  // and can log in again later
+  await refused(await signUp(login, "new.user", "khac-hoan-toan"), 409, "username_taken");
+  await refused(await signUp(login, "ADMIN1", "chiem-tai-khoan"), 409, "username_taken");  // a team account cannot be taken over
+  assert.equal((await signIn(login, "admin1", "admintest1")).status, 200);  // ... and keeps its password
+  for (const name of ["ab", "có-dấu", "a b", "x".repeat(33), "-dash", "a';DROP TABLE users;--"]) await refused(await signUp(login, name, "matkhau-dai"), 400, "bad_username");
+  await refused(await signUp(login, "short.pass", "1234567"), 400, "weak_password");
+  await refused(await signUp(login, "other.site", "matkhau-dai", "https://evil.example"), 403, "bad_origin");
+  await refused(await fetch(`${login.url}/api/register`, { method: "POST", headers: { origin: OK_ORIGIN }, body: "{}" }), 400, "bad_request");
+  assert.equal((await signUp(login, "second", "matkhau-dai")).status, 200);  // 4 counted so far: 1 + 2 taken + this one
+  await refused(await signUp(login, "fifth", "matkhau-dai"), 429, "too_many_registers");
+  assert.ok(!login.log.includes("matkhau"));
 });
 
 test("login: wrong passwords, unknown names, injections and other sites are refused; guessing stops working", async () => {

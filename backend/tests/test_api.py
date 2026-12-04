@@ -142,16 +142,30 @@ def test_clicked_placeholder_reaches_the_ai_as_it_is():
     assert meta["masked_message"].startswith("CCCD [IdentityNumber_1] và [IdentityNumber_1] của ai, gọi [Phone_")
 
 
-def test_chat_is_open_by_default():
-    """Like the public site (REQUIRE_LOGIN = "0"): no account needed, no log in / register asked for."""
+def test_chat_can_be_open(monkeypatch):
+    """VEILGUARD_REQUIRE_LOGIN=0, like REQUIRE_LOGIN = "0" on the public site: no account needed."""
+    monkeypatch.setattr(config, "REQUIRE_LOGIN", False)
     assert client.get("/api/me").json()["required"] is False and client.get("/api/me").json()["providers"]
     r = client.post("/api/chat", json={"scan": "fast", "messages": [{"role": "user", "content": "Hỏi về [Customer_1]"}]})
     assert json.loads(r.text.splitlines()[-1]) == {"type": "done", "truncated": False}
 
 
-def test_browser_chat_works_on_the_dev_server(monkeypatch):
-    """Same NDJSON as the Cloudflare proxy, so the default page chats under `make dev`; with VEILGUARD_REQUIRE_LOGIN=1, after logging in."""
-    monkeypatch.setattr(config, "REQUIRE_LOGIN", True)
+def test_anyone_can_sign_up_on_the_dev_server():
+    """Same rules and answers as proxy/auth.js handleRegister."""
+    r = client.post("/api/register", json={"username": " Dev.User ", "password": "matkhau-dai"})
+    assert r.json() == {"username": "dev.user"} and client.get("/api/me").json()["username"] == "dev.user"
+    assert client.post("/api/chat", json={"scan": "fast", "messages": [{"role": "user", "content": "x"}]}).status_code == 200
+    client.post("/api/logout")
+    assert client.post("/api/register", json={"username": "dev.user", "password": "khac-hoan-toan"}).json()["error"] == "username_taken"
+    assert client.post("/api/register", json={"username": "admin1", "password": "chiem-tai-khoan"}).status_code == 409
+    assert client.post("/api/register", json={"username": "có dấu", "password": "matkhau-dai"}).json()["error"] == "bad_username"
+    assert client.post("/api/register", json={"username": "short.pass", "password": "1234567"}).json()["error"] == "weak_password"
+    assert client.post("/api/login", json={"username": "dev.user", "password": "matkhau-dai"}).status_code == 200
+    client.post("/api/logout")
+
+
+def test_browser_chat_works_on_the_dev_server():
+    """Same NDJSON as the Cloudflare proxy, so the default page chats under `make dev` (after logging in)."""
     assert client.post("/api/chat", json={"messages": [{"role": "user", "content": "x"}]}).json()["error"] == "login_required"
     assert client.post("/api/login", json={"username": "admin1", "password": "sai"}).status_code == 401
     assert client.post("/api/login", json={"username": "Admin1", "password": "admintest1"}).json() == {"username": "admin1"}

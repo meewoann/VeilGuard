@@ -16,8 +16,8 @@ MAX_UPLOAD_BYTES = int(os.environ.get("VEILGUARD_MAX_UPLOAD_MB", "20")) * 1024 *
 FRONTEND_DIR = os.environ.get("VEILGUARD_FRONTEND_DIR", str(ROOT / "frontend"))
 # Only needed when the frontend is hosted on a different origin than the API.
 CORS_ORIGINS = _list("VEILGUARD_CORS_ORIGINS")
-# "1": the chat needs an account (like REQUIRE_LOGIN of the Cloudflare proxy); open to anyone by default
-REQUIRE_LOGIN = os.environ.get("VEILGUARD_REQUIRE_LOGIN", "0") == "1"
+# "0": the chat needs no account (like REQUIRE_LOGIN of the Cloudflare proxy); by default it does, anyone can sign up
+REQUIRE_LOGIN = os.environ.get("VEILGUARD_REQUIRE_LOGIN", "1") != "0"
 # Deep scan (local LLM) budget per file; on timeout the fast result is returned with a warning.
 DEEP_TIMEOUT_S = float(os.environ.get("VEILGUARD_DEEP_TIMEOUT_S", "120"))
 # Simulated cloud AI: "echo" (deterministic, quotes what it received) or "local" (the on-device Qwen answers

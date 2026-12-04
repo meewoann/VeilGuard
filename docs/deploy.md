@@ -38,24 +38,27 @@ Locally: `cp .dev.vars.example .dev.vars`, fill in the keys, the code and `ALLOW
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `CHAT_PROVIDERS` | `openrouter,gemini,nemotron,groq,cerebras` | order, or leave some out |
-| `REQUIRE_LOGIN` | `0` | `1`: the chat needs an account |
+| `REQUIRE_LOGIN` | `1` | the chat needs an account (anyone can sign up); `0`: open to anyone |
 | `REQUIRE_ACCESS_CODE` | `0` | also ask for `DEMO_ACCESS_CODE` (the `/dpo` stats page always does) |
 | `RATE_LIMIT_PER_HOUR` · `OWN_LIMIT_PER_HOUR` | `30` · `120` | messages per IP per hour, shared provider · own key |
 | `MAX_INPUT_CHARS` · `MAX_OUTPUT_TOKENS` | `24000` · `2048` | size limits |
 | `BAD_CODES_PER_HOUR` · `PROVIDER_TIMEOUT_MS` | `30` · `15000` | wrong logins or codes per IP, wait for the first token |
+| `REGISTERS_PER_HOUR` | `5` | new accounts per IP |
 | `GROQ_MODEL`, `GROQ_BASE_URL`, … | `proxy/config.js` | model and endpoint per provider (`OPENROUTER_`, `NEMOTRON_`, `CEREBRAS_`, `GEMINI_`) |
 
 </details>
 
 ## Sign-in
 
-The chat needs an account, checked on every message; the anonymize page does not. There is no self sign-up.
+The chat needs an account, checked on every message; the anonymize page does not. Anyone can sign up on `/login#register`
+(the landing page's *Register* link): username 3 to 32 characters (`a-z 0-9 . _ -`, stored lowercase), password at least 8 characters,
+`REGISTERS_PER_HOUR` new accounts per IP. A taken name (team accounts included) is refused, never overwritten.
 
 - Accounts live in the D1 `users` table, seeded on the first run from `proxy/accounts.json` (salts and hashes only, no passwords).
 - Add an account or change a password: `node proxy/accounts.mjs <name> <password>` prints the `wrangler d1 execute …` command to run.
   Remove one: `DELETE FROM users WHERE username = '…'` (its sessions end at once).
 - Sessions are HttpOnly cookies for 7 days; D1 keeps only a hash of the cookie. Chat history in the browser is kept per account.
-- `make dev` uses the same accounts, with sessions in memory. `backend/scripts/login_check.py` tests the whole flow.
+- `make dev` uses the same accounts and rules; sessions and new accounts live in memory until it stops. `backend/scripts/login_check.py` tests the whole flow.
 
 ## User settings
 
