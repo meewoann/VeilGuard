@@ -187,8 +187,9 @@ const VG = (() => {
     },
   };
   /** [data-account]: the log in / register links in the page, or the greeting and "log out". */
+  let open = false;  // the chat needs no account: nothing to log in to, no links
   function greet(box, links, name) {
-    if (!name) { box.replaceChildren(...links); return; }
+    if (!name) { box.replaceChildren(...(open ? [] : links)); return; }
     const hello = Object.assign(document.createElement("span"), { className: "hello", textContent: `Hello, ${name}` });
     hello.setAttribute("translate", "no");
     const out = Object.assign(document.createElement("button"), { type: "button", className: "plain-btn" });
@@ -203,7 +204,7 @@ const VG = (() => {
     show();  // at once, from the last visit; then what the server says
     document.addEventListener("langchange", show);
     addEventListener("storage", (e) => { if (e.key === USER) show(); });
-    fetch("api/me").then((r) => r.ok ? r.json() : null).then((me) => { if (me) { account.set(me.username); show(); } }).catch(() => { /* offline */ });
+    fetch("api/me").then((r) => r.ok ? r.json() : null).then((me) => { if (me) { open = me.required === false; account.set(me.username); show(); } }).catch(() => { /* offline */ });
   }
 
   addEventListener("DOMContentLoaded", () => {
